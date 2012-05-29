@@ -398,8 +398,9 @@ static void fb_ledtrig_backlight_notify_blank(struct fb_info *info)
 
 int fb_blank(struct fb_info *info, int blank)
 {
+	struct fb_event event;
 	int old_blank = info->blank;
-	int ret;
+	int ret, early_ret;
 
 	if (!info->fbops->fb_blank)
 		return -EINVAL;
@@ -407,12 +408,21 @@ int fb_blank(struct fb_info *info, int blank)
 	if (blank > FB_BLANK_POWERDOWN)
 		blank = FB_BLANK_POWERDOWN;
 
+	event.info = info;
+	event.data = &blank;
+
+	early_ret = fb_notifier_call_chain(FB_EARLY_EVENT_BLANK, &event);
+
 	info->blank = blank;
 
 	ret = info->fbops->fb_blank(blank, info);
-	if (ret)
+	if (ret) {
+		if (!early_ret)
+			fb_notifier_call_chain(FB_R_EARLY_EVENT_BLANK, &event);
 		goto err;
+	}
 
+	fb_notifier_call_chain(FB_EVENT_BLANK, &event);
 	fb_bl_notify_blank(info, old_blank);
 	fb_lcd_notify_blank(info);
 	fb_ledtrig_backlight_notify_blank(info);

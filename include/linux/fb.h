@@ -136,6 +136,13 @@ struct fb_cursor_user {
 #define FB_EVENT_FB_UNREGISTERED        0x06
 #endif
 
+/*      A display blank is requested       */
+#define FB_EVENT_BLANK                  0x09
+/*      A hardware display blank early change occurred */
+#define FB_EARLY_EVENT_BLANK            0x10
+/*      A hardware display blank revert early change occurred */
+#define FB_R_EARLY_EVENT_BLANK          0x11
+
 struct fb_event {
 	struct fb_info *info;
 	void *data;
@@ -290,9 +297,17 @@ struct fb_ops {
 	int (*fb_ioctl)(struct fb_info *info, unsigned int cmd,
 			unsigned long arg);
 
+	/* perform fb specific ioctl v2 (optional) - provides file param */
+	int (*fb_ioctl_v2)(struct fb_info *info, unsigned int cmd,
+			   unsigned long arg, struct file *file);
+
 	/* Handle 32bit compat ioctl (optional) */
 	int (*fb_compat_ioctl)(struct fb_info *info, unsigned cmd,
 			unsigned long arg);
+
+	/* Handle 32bit compat ioctl v2 (optional) - provides file param */
+	int (*fb_compat_ioctl_v2)(struct fb_info *info, unsigned cmd,
+				  unsigned long arg, struct file *file);
 
 	/* perform fb specific mmap */
 	int (*fb_mmap)(struct fb_info *info, struct vm_area_struct *vma);
@@ -506,6 +521,8 @@ struct fb_info {
 	struct fbcon_par *fbcon_par;    /* fbcon use-only private area */
 	/* From here on everything is device dependent */
 	void *par;
+
+	struct file *file;		/* current file node */
 
 	bool skip_vt_switch; /* no VT switch on suspend/resume required */
 	bool skip_panic; /* Do not write to the fb after a panic */
