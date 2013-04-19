@@ -940,7 +940,6 @@ struct mdss_overlay_private {
 	struct kernfs_node *ad_bl_event_sd;
 	int borderfill_enable;
 	int hw_refresh;
-	void *cpu_pm_hdl;
 
 	struct mdss_data_type *mdata;
 	struct mutex ov_lock;

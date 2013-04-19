@@ -1550,10 +1550,6 @@ end:
 	return rc;
 }
 
-static void mdss_mdp_overlay_update_pm(struct mdss_overlay_private *mdp5_data)
-{
-}
-
 static void __unstage_pipe_and_clean_buf(struct msm_fb_data_type *mfd,
 	struct mdss_mdp_pipe *pipe, struct mdss_mdp_data *buf)
 {
@@ -2620,7 +2616,6 @@ int mdss_mdp_overlay_kickoff(struct msm_fb_data_type *mfd,
 		goto commit_fail;
 
 	mutex_unlock(&mdp5_data->ov_lock);
-	mdss_mdp_overlay_update_pm(mdp5_data);
 
 	ATRACE_BEGIN("display_wait4comp");
 	ret = mdss_mdp_display_wait4comp(mdp5_data->ctl);
@@ -6411,7 +6406,6 @@ int mdss_mdp_overlay_init(struct msm_fb_data_type *mfd)
 	struct device *dev = mfd->fbi->dev;
 	struct msm_mdp_interface *mdp5_interface = &mfd->mdp;
 	struct mdss_overlay_private *mdp5_data = NULL;
-	struct irq_info *mdss_irq;
 	int rc;
 
 	mdp5_data = kzalloc(sizeof(struct mdss_overlay_private), GFP_KERNEL);
@@ -6597,9 +6591,6 @@ int mdss_mdp_overlay_init(struct msm_fb_data_type *mfd)
 
 	kobject_uevent(&dev->kobj, KOBJ_ADD);
 	pr_debug("vsync kobject_uevent(KOBJ_ADD)\n");
-
-	mdss_irq = mdss_intr_line();
-	mdp5_data->cpu_pm_hdl = NULL;
 
 	if (mfd->panel_info->cont_splash_enabled) {
 		rc = mdss_mdp_overlay_handoff(mfd);

@@ -3,6 +3,10 @@
 
 #define pr_fmt(fmt)	"%s: " fmt, __func__
 
+#include <linux/cpuidle.h>
+#include <linux/irq.h>
+#include <linux/of.h>
+#include <linux/topology.h>
 #include <linux/iopoll.h>
 #include <linux/delay.h>
 #include <linux/kernel.h>
@@ -67,6 +71,7 @@ struct mdss_mdp_video_ctx {
 	bool polling_en;
 	u32 poll_cnt;
 	struct completion vsync_comp;
+	bool wake_capable;
 	int wait_pending;
 
 	atomic_t vsync_ref;
@@ -1205,6 +1210,70 @@ static int mdss_mdp_video_pollwait(struct mdss_mdp_ctl *ctl)
 	return rc;
 }
 
+struct mdss_idle_hint {
+	unsigned int cpu;
+	ktime_t wake_at;
+};
+
+/* SDM660 per-core power collapse exit latencies from sdm660-pm.dtsi. */
+static unsigned int mdss_pc_exit_us(unsigned int cpu)
+{
+	return topology_cluster_id(cpu) ? 324 : 376;
+}
+
+static void mdss_video_hint_idle(struct mdss_mdp_ctl *ctl,
+				 struct mdss_mdp_video_ctx *ctx,
+				 struct mdss_idle_hint *irq,
+				 struct mdss_idle_hint *waiter)
+{
+	const struct cpumask *mask;
+	struct irq_info *line;
+	ktime_t vsync, now;
+	unsigned int cpu;
+
+	if (!ctx->wake_capable || !ctx->timegen_en || !ctx->wait_pending ||
+	    !ctl->is_video_mode || !ctl->panel_data || !ctl->mfd ||
+	    ctl->mfd->index || completion_done(&ctx->vsync_comp))
+		return;
+
+	line = mdss_intr_line();
+	if (!line || !line->irq)
+		return;
+
+	mask = irq_get_effective_affinity_mask(line->irq);
+	if (!mask)
+		return;
+
+	cpu = cpumask_first_and(mask, cpu_active_mask);
+	if (cpu >= nr_cpu_ids)
+		return;
+
+	/* Ignore invalid scan positions outside the primary 60 Hz frame. */
+	now = ktime_get();
+	if (mdss_mdp_display_wakeup_time(ctl, &vsync) ||
+	    !ktime_after(vsync, now) || ktime_us_delta(vsync, now) > 20000 ||
+	    completion_done(&ctx->vsync_comp))
+		return;
+
+	irq->cpu = cpu;
+	irq->wake_at = ktime_sub_us(vsync, mdss_pc_exit_us(cpu));
+
+	/* The FIFO commit thread usually resumes on the same runqueue. */
+	waiter->cpu = get_cpu();
+	/* Do not request two power-collapse exits at the same instant. */
+	if (cpu != waiter->cpu &&
+	    topology_cluster_id(cpu) == topology_cluster_id(waiter->cpu))
+		irq->wake_at = ktime_sub_us(irq->wake_at, mdss_pc_exit_us(cpu));
+	if (!cpuidle_set_irq_wakeup(irq->cpu, irq->wake_at))
+		irq->wake_at = 0;
+	if (cpu != waiter->cpu) {
+		waiter->wake_at = ktime_sub_us(vsync, mdss_pc_exit_us(waiter->cpu));
+		if (!cpuidle_set_irq_wakeup(waiter->cpu, waiter->wake_at))
+			waiter->wake_at = 0;
+	}
+	put_cpu();
+}
+
 static int mdss_mdp_video_wait4comp(struct mdss_mdp_ctl *ctl, void *arg)
 {
 	struct mdss_mdp_video_ctx *ctx;
@@ -1221,9 +1290,16 @@ static int mdss_mdp_video_wait4comp(struct mdss_mdp_ctl *ctl, void *arg)
 	if (ctx->polling_en) {
 		rc = mdss_mdp_video_pollwait(ctl);
 	} else {
+		struct mdss_idle_hint irq = {}, waiter = {};
+
+		mdss_video_hint_idle(ctl, ctx, &irq, &waiter);
 		mutex_unlock(&ctl->lock);
 		rc = wait_for_completion_timeout(&ctx->vsync_comp,
 				usecs_to_jiffies(VSYNC_TIMEOUT_US));
+		if (waiter.wake_at)
+			cpuidle_clear_irq_wakeup(waiter.cpu, waiter.wake_at);
+		if (irq.wake_at)
+			cpuidle_clear_irq_wakeup(irq.cpu, irq.wake_at);
 		mutex_lock(&ctl->lock);
 		if (rc == 0) {
 			pr_warn("vsync wait timeout %d, fallback to poll mode\n",
@@ -2078,6 +2154,9 @@ static int mdss_mdp_video_ctx_setup(struct mdss_mdp_ctl *ctl,
 	struct dsc_desc *dsc = NULL;
 
 	ctx->ctl = ctl;
+	ctx->wake_capable = IS_ENABLED(CONFIG_CPU_IDLE_IRQ_HINT) &&
+		IS_ENABLED(CONFIG_MACH_XIAOMI) &&
+		ctl->intf_type == MDSS_INTF_DSI;
 	ctx->intf_type = ctl->intf_type;
 	init_completion(&ctx->vsync_comp);
 	spin_lock_init(&ctx->vsync_lock);

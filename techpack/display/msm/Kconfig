@@ -20,6 +20,7 @@ config FB_MSM_MDSS_COMMON
 config FB_MSM_MDSS
 	bool "MDSS HW"
 	select FB_MSM_MDSS_COMMON
+	select CPU_IDLE_IRQ_HINT if MACH_XIAOMI && CPU_IDLE && HIGH_RES_TIMERS && SMP
 	select MDSS_IO_UTIL
 	select FB_NOTIFY
 	select SYNC_FILE
