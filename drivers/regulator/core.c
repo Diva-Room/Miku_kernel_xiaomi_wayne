@@ -3588,6 +3588,24 @@ int regulator_list_voltage(struct regulator *regulator, unsigned selector)
 }
 EXPORT_SYMBOL_GPL(regulator_list_voltage);
 
+int regulator_list_corner_voltage(struct regulator *regulator, int corner)
+{
+	struct regulator_dev *rdev = regulator->rdev;
+	int ret;
+
+	if (corner < rdev->constraints->min_uV ||
+	    corner > rdev->constraints->max_uV ||
+	    !rdev->desc->ops->list_corner_voltage)
+		return -EINVAL;
+
+	regulator_lock(rdev);
+	ret = rdev->desc->ops->list_corner_voltage(rdev, corner);
+	regulator_unlock(rdev);
+
+	return ret;
+}
+EXPORT_SYMBOL(regulator_list_corner_voltage);
+
 /**
  * regulator_get_regmap - get the regulator's register map
  * @regulator: regulator source
