@@ -190,6 +190,9 @@ $(BOOT_TARGETS): vmlinux
 Image.%: Image
 	$(Q)$(MAKE) $(build)=$(boot) $(boot)/$@
 
+Image-dtb: vmlinux dtbs Image
+	$(Q)$(MAKE) $(build)=$(boot) $(boot)/$@
+
 Image.gz-dtb: vmlinux dtbs Image.gz
 	$(Q)$(MAKE) $(build)=$(boot) $(boot)/$@
 
