@@ -1282,6 +1282,10 @@ static int adreno_of_parse_pwrlevels(struct adreno_device *adreno_dev)
 	struct kgsl_device *device = KGSL_DEVICE(adreno_dev);
 	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
 	struct device *dev = &device->pdev->dev;
+	static const char * const core_clk_names[] = { "core", NULL };
+	static const char * const legacy_clk_names[] = { "core_clk", NULL };
+	static const char * const gfx_reg_names[] = { "vdd_gfx", NULL };
+	struct dev_pm_opp_config opp_config = {};
 	struct dev_pm_opp *opp;
 	u32 index = 0, count = 0, i;
 	unsigned long freq = ULONG_MAX;
@@ -1300,12 +1304,19 @@ static int adreno_of_parse_pwrlevels(struct adreno_device *adreno_dev)
 			 * If we got this far in probing, it's a given one of
 			 * them exists.
 			 */
-			ret = devm_pm_opp_set_clkname(dev, "core_clk");
-		} else
-			ret = devm_pm_opp_set_clkname(dev, "core");
+			opp_config.clk_names = legacy_clk_names;
+		} else {
+			opp_config.clk_names = core_clk_names;
+		}
+	}
 
+	if (of_property_present(dev->of_node, "vdd_gfx-supply"))
+		opp_config.regulator_names = gfx_reg_names;
+
+	if (opp_config.clk_names || opp_config.regulator_names) {
+		ret = devm_pm_opp_set_config(dev, &opp_config);
 		if (ret) {
-			dev_err(dev, "Failed to set OPP clock name, ret: %d\n", ret);
+			dev_err(dev, "Failed to configure OPP table, ret: %d\n", ret);
 			return ret;
 		}
 	}
