@@ -94,6 +94,8 @@ struct clk_parent_map {
  * @enable_count:      Reference count of enables.
  * @prepare_count:     Reference count of prepares.
  * @protect_count:     Protection reference count against disable.
+ * @need_handoff_enable:  True if enable count is held for boot handoff.
+ * @need_handoff_prepare: True if prepare count is held for boot handoff.
  * @min_rate:          Minimum supported clock rate (Hz).
  * @max_rate:          Maximum supported clock rate (Hz).
  * @accuracy:          Accuracy of the clock rate (parts per billion).
@@ -137,6 +139,8 @@ struct clk_core {
 	unsigned int		enable_count;
 	unsigned int		prepare_count;
 	unsigned int		protect_count;
+	bool			need_handoff_enable;
+	bool			need_handoff_prepare;
 	unsigned long		min_rate;
 	unsigned long		max_rate;
 	unsigned long		accuracy;
@@ -1243,6 +1247,19 @@ int clk_prepare(struct clk *clk)
 	if (!clk)
 		return 0;
 
+	/*
+	 * setting CLK_ENABLE_HAND_OFF flag triggers this conditional
+	 *
+	 * need_handoff_prepare implies this clk was already prepared by
+	 * __clk_init. now we have a proper user, so unset the flag in our
+	 * internal bookkeeping. See CLK_ENABLE_HAND_OFF flag in clk-provider.h
+	 * for details.
+	 */
+	if (clk->core->need_handoff_prepare) {
+		clk->core->need_handoff_prepare = false;
+		return 0;
+	}
+
 	return clk_core_prepare_lock(clk->core);
 }
 EXPORT_SYMBOL_GPL(clk_prepare);
@@ -1464,6 +1481,19 @@ int clk_enable(struct clk *clk)
 {
 	if (!clk)
 		return 0;
+
+	/*
+	 * setting CLK_ENABLE_HAND_OFF flag triggers this conditional
+	 *
+	 * need_handoff_enable implies this clk was already enabled by
+	 * __clk_init. now we have a proper user, so unset the flag in our
+	 * internal bookkeeping. See CLK_ENABLE_HAND_OFF flag in clk-provider.h
+	 * for details.
+	 */
+	if (clk->core->need_handoff_enable) {
+		clk->core->need_handoff_enable = false;
+		return 0;
+	}
 
 	return clk_core_enable_lock(clk->core);
 }
@@ -3633,6 +3663,7 @@ static const struct {
 	ENTRY(CLK_IS_CRITICAL),
 	ENTRY(CLK_OPS_PARENT_ENABLE),
 	ENTRY(CLK_DUTY_CYCLE_PARENT),
+	ENTRY(CLK_ENABLE_HAND_OFF),
 #undef ENTRY
 };
 
@@ -4142,6 +4173,31 @@ static int __clk_core_init(struct clk_core *core)
 			clk_core_unprepare(core);
 			goto out;
 		}
+	}
+
+	/*
+	 * enable clocks with the CLK_ENABLE_HAND_OFF flag set
+	 *
+	 * This flag causes the framework to enable the clock at registration
+	 * time, which is sometimes necessary for clocks that would cause a
+	 * system crash when gated (e.g. cpu, memory, etc). The prepare_count
+	 * is migrated over to the first clk consumer to call clk_prepare().
+	 * Similarly the clk's enable_count is migrated to the first consumer
+	 * to call clk_enable().
+	 */
+	if (core->flags & CLK_ENABLE_HAND_OFF) {
+		ret = clk_core_prepare(core);
+		if (ret)
+			goto out;
+
+		ret = clk_core_enable_lock(core);
+		if (ret) {
+			clk_core_unprepare(core);
+			goto out;
+		}
+
+		core->need_handoff_prepare = true;
+		core->need_handoff_enable = true;
 	}
 
 	clk_core_reparent_orphans_nolock();
