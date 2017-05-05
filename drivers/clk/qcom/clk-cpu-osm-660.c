@@ -28,6 +28,8 @@
 #include <linux/panic_notifier.h>
 #include <linux/slab.h>
 #include <linux/cpufreq-dt.h>
+#include <linux/cpufreq.h>
+#include <linux/units.h>
 #include <linux/firmware/qcom/qcom_scm.h>
 #include <dt-bindings/clock/qcom,cpu-osm.h>
 
@@ -670,6 +672,30 @@ static int clk_osm_search_table(struct osm_entry *table, int entries, long rate)
 	return -EINVAL;
 }
 
+/* Shared by CCF during boot and CPUFreq after the OSM tables are sealed. */
+static void clk_osm_set_index(struct clk_osm *cpuclk, u32 index)
+{
+	if (cpuclk->llm_sw_overr[0]) {
+		clk_osm_write_reg(cpuclk, cpuclk->llm_sw_overr[0],
+				  LLM_SW_OVERRIDE_REG);
+		clk_osm_write_reg(cpuclk, cpuclk->llm_sw_overr[1],
+				  LLM_SW_OVERRIDE_REG);
+		udelay(1);
+	}
+
+	/* Choose index and send request to OSM hardware */
+	clk_osm_write_reg(cpuclk, index, DCVS_PERF_STATE_DESIRED_REG);
+
+	if (cpuclk->llm_sw_overr[0]) {
+		udelay(1);
+		clk_osm_write_reg(cpuclk, cpuclk->llm_sw_overr[2],
+				  LLM_SW_OVERRIDE_REG);
+	}
+
+	/* Make sure the write goes through before proceeding */
+	clk_osm_mb(cpuclk, OSM_BASE);
+}
+
 static int clk_osm_set_rate(struct clk_hw *hw, unsigned long rate,
 				    unsigned long parent_rate)
 {
@@ -695,25 +721,7 @@ static int clk_osm_set_rate(struct clk_hw *hw, unsigned long rate,
 	}
 	pr_debug("rate: %lu --> index %d\n", rate, index);
 
-	if (cpuclk->llm_sw_overr[0]) {
-		clk_osm_write_reg(cpuclk, cpuclk->llm_sw_overr[0],
-							LLM_SW_OVERRIDE_REG);
-		clk_osm_write_reg(cpuclk, cpuclk->llm_sw_overr[1],
-							  LLM_SW_OVERRIDE_REG);
-		udelay(1);
-	}
-
-	/* Choose index and send request to OSM hardware */
-	clk_osm_write_reg(cpuclk, index, DCVS_PERF_STATE_DESIRED_REG);
-
-	if (cpuclk->llm_sw_overr[0]) {
-		udelay(1);
-		clk_osm_write_reg(cpuclk, cpuclk->llm_sw_overr[2],
-							  LLM_SW_OVERRIDE_REG);
-	}
-
-	/* Make sure the write goes through before proceeding */
-	clk_osm_mb(cpuclk, OSM_BASE);
+	clk_osm_set_index(cpuclk, index);
 
 	return 0;
 }
@@ -755,6 +763,8 @@ static unsigned long clk_osm_recalc_rate(struct clk_hw *hw,
 	int index = 0;
 
 	index = clk_osm_read_reg(cpuclk, DCVS_PERF_STATE_DESIRED_REG);
+	if (unlikely((u32)index >= OSM_TABLE_SIZE))
+		return 0;
 
 	pr_debug("%s: Index %d, freq %ld\n", __func__, index,
 				cpuclk->osm_table[index].frequency);
@@ -2650,6 +2660,124 @@ static int populate_opp_table(struct platform_device *pdev)
 	return populate_cluster_opps(&perfcl_clk, &perfcl_mask, "perf");
 }
 
+static bool osm_native_cpufreq(void)
+{
+	return IS_BUILTIN(CONFIG_CLOCK_CPU_OSM_660) &&
+	       IS_BUILTIN(CONFIG_CPU_FREQ) &&
+	       IS_ENABLED(CONFIG_MACH_XIAOMI_SDM660);
+}
+
+#if IS_BUILTIN(CONFIG_CLOCK_CPU_OSM_660) && IS_BUILTIN(CONFIG_CPU_FREQ)
+/*
+ * Only the clock controller knows the mapping between the shared OPP
+ * table and the OSM LUT. A rate can occur in multiple rows (different
+ * core counts), so resolve the hardware index at policy initialization.
+ * OSM handles voltage and the memory access sequence in hardware.
+ */
+static int osm_cpufreq_target_index(struct cpufreq_policy *policy,
+				    unsigned int index)
+{
+	struct clk_osm *c = policy->driver_data;
+	u32 row = policy->freq_table[index].driver_data;
+
+	if (unlikely(row >= c->num_entries))
+		return -EINVAL;
+
+	clk_osm_set_index(c, row);
+	return 0;
+}
+
+static int osm_cpufreq_init(struct cpufreq_policy *policy)
+{
+	struct device *dev = get_cpu_device(policy->cpu);
+	struct cpufreq_frequency_table *entry;
+	struct clk_osm *c;
+	struct clk *clk;
+	int ret;
+
+	if (!dev)
+		return -ENODEV;
+	clk = logical_cpu_to_clk(policy->cpu);
+	if (!clk)
+		return -ENODEV;
+	if (clk == pwrcl_clk.hw.clk)
+		c = &pwrcl_clk;
+	else if (clk == perfcl_clk.hw.clk)
+		c = &perfcl_clk;
+	else
+		return -ENODEV;
+
+	ret = dev_pm_opp_get_sharing_cpus(dev, policy->cpus);
+	if (ret)
+		return ret;
+
+	ret = dev_pm_opp_init_cpufreq_table(dev, &policy->freq_table);
+	if (ret)
+		return ret;
+
+	cpufreq_for_each_valid_entry(entry, policy->freq_table) {
+		ret = clk_osm_search_table(c->osm_table, c->num_entries,
+					   (unsigned long)entry->frequency * HZ_PER_KHZ);
+		if (ret < 0) {
+			dev_pm_opp_free_cpufreq_table(dev, &policy->freq_table);
+			return ret;
+		}
+		entry->driver_data = ret;
+	}
+
+	policy->driver_data = c;
+	policy->clk = clk;
+	policy->cpuinfo.transition_latency =
+		dev_pm_opp_get_max_transition_latency(dev) ?:
+		CPUFREQ_DEFAULT_TRANSITION_LATENCY_NS;
+	policy->suspend_freq = dev_pm_opp_get_suspend_opp_freq(dev) / HZ_PER_KHZ;
+	policy->dvfs_possible_from_any_cpu = true;
+
+	return 0;
+}
+
+static void osm_cpufreq_exit(struct cpufreq_policy *policy)
+{
+	dev_pm_opp_free_cpufreq_table(get_cpu_device(policy->cpu),
+				      &policy->freq_table);
+}
+
+static struct cpufreq_driver osm_cpufreq_driver = {
+	.name = "qcom-osm-660",
+	.flags = CPUFREQ_NEED_INITIAL_FREQ_CHECK | CPUFREQ_IS_COOLING_DEV |
+		 CPUFREQ_HAVE_GOVERNOR_PER_POLICY,
+	.verify = cpufreq_generic_frequency_table_verify,
+	.init = osm_cpufreq_init,
+	.exit = osm_cpufreq_exit,
+	.get = cpufreq_generic_get,
+	.target_index = osm_cpufreq_target_index,
+	.register_em = cpufreq_register_em_with_opp,
+	.suspend = cpufreq_generic_suspend,
+	.set_boost = cpufreq_boost_set_sw,
+};
+
+static void osm_unregister_cpufreq(void *driver)
+{
+	cpufreq_unregister_driver(driver);
+}
+
+static int osm_register_cpufreq(struct device *dev)
+{
+	int ret = cpufreq_register_driver(&osm_cpufreq_driver);
+
+	if (ret)
+		return ret;
+
+	return devm_add_action_or_reset(dev, osm_unregister_cpufreq,
+					&osm_cpufreq_driver);
+}
+#else
+static int osm_register_cpufreq(struct device *dev)
+{
+	return -ENODEV;
+}
+#endif
+
 static int debugfs_get_trace_enable(void *data, u64 *val)
 {
 	struct clk_osm *c = data;
@@ -3435,6 +3563,12 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 	atomic_notifier_chain_register(&panic_notifier_list,
 				       &perfcl_clk.panic_notifier);
 
+	/* CPUFreq writes the requested state without taking the CCF lock. */
+	if (osm_native_cpufreq()) {
+		osm_clks_init[0].flags |= CLK_GET_RATE_NOCACHE;
+		osm_clks_init[1].flags |= CLK_GET_RATE_NOCACHE;
+	}
+
 	/* Register OSM pwr and perf clocks with Clock Framework */
 	for (i = 0; i < num_clks; i++) {
 		clk = devm_clk_register(&pdev->dev, osm_qcom_clk_hws[i]);
@@ -3538,6 +3672,15 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 
 	pr_info("OSM driver initialize\n");
 	cpus_read_unlock();
+
+	if (!rc && osm_native_cpufreq()) {
+		int err = osm_register_cpufreq(&pdev->dev);
+
+		if (!err)
+			return 0;
+		dev_warn(&pdev->dev, "OSM CPUFreq unavailable (%d), using cpufreq-dt\n",
+			 err);
+	}
 
 #if IS_ENABLED(CONFIG_CPUFREQ_DT)
 	if (!rc) {
