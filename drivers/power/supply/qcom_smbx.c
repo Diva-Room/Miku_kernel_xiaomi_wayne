@@ -640,9 +640,13 @@ static int smb_enable_otg_wa(struct smb_chip *chip)
 			if (ret)
 				goto disable_otg;
 
-			if (status & BOOST_SOFTSTART_DONE_BIT)
-				return smb_set_otg_current_limit(
+			if (status & BOOST_SOFTSTART_DONE_BIT) {
+				ret = smb_set_otg_current_limit(
 						chip, OTG_CURRENT_DEFAULT_UA);
+				if (ret)
+					goto disable_otg;
+				return 0;
+			}
 		}
 
 		ret = regmap_write(chip->regmap, chip->base + CMD_OTG, 0);
