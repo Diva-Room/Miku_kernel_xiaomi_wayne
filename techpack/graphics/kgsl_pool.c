@@ -227,6 +227,14 @@ _kgsl_pool_add_page(struct kgsl_page_pool *pool, struct page *p)
 		return;
 	}
 
+	/*
+	 * Zero and clean before publishing to the pool. KGSL's virtual
+	 * DMA device outlives the pools. Nothing writes the data while
+	 * the pool owns the page exclusively.
+	 */
+	if (IS_ENABLED(CONFIG_MACH_XIAOMI))
+		kgsl_zero_page(p, pool->pool_order, &kgsl_driver.virtdev);
+
 	if (__kgsl_pool_add_page(pool, p)) {
 		__free_pages(p, pool->pool_order);
 		trace_kgsl_pool_free_page(pool->pool_order);
@@ -453,6 +461,7 @@ int kgsl_pool_alloc_page(int *page_size, struct page **pages,
 	int order = get_order(*page_size);
 	int pool_idx;
 	size_t size = 0;
+	bool from_pool = false;
 
 	if ((pages == NULL) || pages_len < (*page_size >> PAGE_SHIFT))
 		return -EINVAL;
@@ -498,6 +507,7 @@ int kgsl_pool_alloc_page(int *page_size, struct page **pages,
 
 	pool_idx = kgsl_get_pool_index(order);
 	page = _kgsl_pool_get_page(pool);
+	from_pool = IS_ENABLED(CONFIG_MACH_XIAOMI) && page;
 
 	/* Allocate a new page if not allocated from pool */
 	if (page == NULL) {
@@ -518,7 +528,10 @@ int kgsl_pool_alloc_page(int *page_size, struct page **pages,
 	}
 
 done:
-	kgsl_zero_page(page, order, dev);
+	if (!from_pool)
+		kgsl_zero_page(page, order, dev);
+	else if (dev != &kgsl_driver.virtdev)
+		kgsl_page_sync(dev, page, PAGE_SIZE << order, DMA_TO_DEVICE);
 
 	for (j = 0; j < (*page_size >> PAGE_SHIFT); j++) {
 		p = kgsl_nth_page(page, j);
