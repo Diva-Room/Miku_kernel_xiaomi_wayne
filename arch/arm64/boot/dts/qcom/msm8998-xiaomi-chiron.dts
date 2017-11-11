@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Device tree for Xiaomi Mi MIX 2 (chiron).
+ */
+
+/dts-v1/;
+
+#include "xiaomi/msm8998/chiron/chiron-base.dtsi"
+
+/ {
+	model = "Xiaomi Mi MIX 2";
+	compatible = "xiaomi,chiron", "qcom,msm8998";
+	/* Required for bootloader to select correct board */
+	qcom,board-id = <32 0>;
+};

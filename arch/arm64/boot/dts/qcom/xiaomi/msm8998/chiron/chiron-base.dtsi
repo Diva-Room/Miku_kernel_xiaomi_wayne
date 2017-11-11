@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "../msm8998-xiaomi-common.dtsi"
+#include "../display/dsi-panel-jdi-fhd-nt35596s-video.dtsi"
+#include "../display/dsi-panel-jdi-fhd-nt35596s-pro-video.dtsi"
+
+&fp_vdd_vreg {
+	gpio = <&tlmm 77 0>;
+	regulator-always-on;
+};
+
+/ {
+	fingerprint_fpc {
+		pinctrl-0 = <&msm_gpio_78>;
+		pinctrl-1 = <&msm_gpio_78_output_high>;
+		fpc,gpio_rst = <&tlmm 78 0x0>;
+	};
+
+	fingerprint_goodix {
+		fp-gpio-reset = <&tlmm 78 0>;
+	};
+};
+
+&tlmm {
+	msm_gpio_78: fp-reset-78-low-state {
+		pins = "gpio78";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	msm_gpio_78_output_high: fp-reset-78-high-state {
+		pins = "gpio78";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+};
+
+&battery {
+	charge-full-design-microamp-hours = <3400000>;
+};
+
+&mdss_dsi0 {
+	qcom,dsi-pref-prim-pan = <&dsi_jdi_fhd_nt35596s_video>;
+};
+
+&blsp1_i2c5 {
+	synaptics_dsi_i2c@20 {
+		synaptics,disp-power-hold;
+		synaptics,mdss-dsi-reset = <&tlmm 94 0>;
+		synaptics,short-jdi-25 = "000: 0xff\n001: 0xff\n002: 0xff\n003: 0xf7\n004: 0x03\n005: 0x00\n006: 0x00";
+		synaptics,short-jdi-26 = "000: 0x03\n001: 0x00\n002: 0x00\n003: 0x00\n004: 0x03\n005: 0x00\n006: 0x00";
+		synaptics,cfg_1 {
+			synaptics,fw-name = "synaptics_jdi_3330_chiron.fw";
+		};
+	};
+
+	ft5x46_i2c@38 {
+		compatible = "ft,ft5x46_i2c";
+		reg = <0x38>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <125 0x2008>;
+		vddio-supply = <&vreg_l6a_1p8>;
+		vdd-supply = <&vreg_l14a_1p8>;
+		lab-supply = <&lab>;
+		ibb-supply = <&ibb>;
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend";
+		pinctrl-0 = <&ts_active_state>;
+		pinctrl-1 = <&ts_int_suspend_state &ts_reset_suspend_state>;
+		ft5x46_i2c,i2c-pull-up;
+		ft5x46_i2c,irqflags = <0x2008>;
+		ft5x46_i2c,x-max = <1080>;
+		ft5x46_i2c,y-max = <2160>;
+		ft5x46_i2c,z-max = <255>;
+		ft5x46_i2c,w-max = <200>;
+		ft5x46_i2c,reset-gpio = <&tlmm 89 0x00>;
+		ft5x46_i2c,irq-gpio = <&tlmm 125 0x2008>;
+		ft5x46_i2c,skip-reset-in-resume;
+		ft5x46_i2c,landing-jiffies = <1000>;
+		ft5x46_i2c,landing-threshold = <16>;
+		ft5x46_i2c,staying-threshold = <8>;
+		ft5x46_i2c,raw-min = <7000>;
+		ft5x46_i2c,raw-max = <10000>;
+		ft5x46_i2c,open-min = <60>;
+		ft5x46_i2c,open-max = <200>;
+		ft5x46_i2c,short-min = <200>;
+		ft5x46_i2c,short-max = <100000000>;
+		ft5x46_i2c,fw-delay-55-ms = <2>;
+		ft5x46_i2c,fw-delay-aa-ms = <2>;
+		ft5x46_i2c,fw-upgrade-id1 = <0xE7>;
+		ft5x46_i2c,fw-upgrade-id2 = <0xA6>;
+		ft5x46_i2c,fw-delay-readid-ms = <20>;
+		ft5x46_i2c,firmware-array-size = <1>;
+		ft5x46_i2c,cfg_0 {
+			ft5x46_i2c,chip = <0x87>;
+			ft5x46_i2c,vendor = <0x32>;
+			ft5x46_i2c,tp-vendor = <0x41>;
+			ft5x46_i2c,lcd-vendor = <0x37>;
+			ft5x46_i2c,fw-name = "ft8716_ebbg_incell_ebbg_chiron.fw";
+			ft5x46_i2c,tx-num = <24>;
+			ft5x46_i2c,rx-num = <13>;
+		};
+	};
+};
+
+&blsp2_i2c4 {
+	status = "okay";
+
+	tas2559@4c {
+		compatible = "ti,tas2559";
+		reg = <0x4c>;
+		ti,tas2559-reset-gpio = <&tlmm 41 0>;
+		ti,tas2559-irq-gpio = <&tlmm 42 0>;
+		ti,tas2560-irq-gpio = <&tlmm 11 0>;
+		ti,tas2559-addr = <0x4c>;
+		ti,tas2560-addr = <0x4d>;
+		ti,tas2559-channel = <0>;
+		ti,tas2560-channel = <1>;
+		ti,ycrc-enable = <1>;
+		ti,echo-ref = <0>;
+		ti,bit-rate = <16>;
+	};
+};
+
+&soc {
+	dsi_panel_pwr_supply_jdi_nt35596s: dsi_panel_pwr_supply_jdi_nt35596s {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		qcom,panel-supply-entry@0 {
+			reg = <0>;
+			qcom,supply-name = "wqhd-vddio";
+			qcom,supply-min-voltage = <1800000>;
+			qcom,supply-max-voltage = <1800000>;
+			qcom,supply-enable-load = <32000>;
+			qcom,supply-disable-load = <80>;
+			qcom,supply-post-on-sleep = <1>;
+			qcom,supply-pre-off-sleep = <15>;
+		};
+
+		qcom,panel-supply-entry@1 {
+			reg = <1>;
+			qcom,supply-name = "lab";
+			qcom,supply-min-voltage = <4600000>;
+			qcom,supply-max-voltage = <6000000>;
+			qcom,supply-enable-load = <100000>;
+			qcom,supply-disable-load = <100>;
+		};
+
+		qcom,panel-supply-entry@2 {
+			reg = <2>;
+			qcom,supply-name = "ibb";
+			qcom,supply-min-voltage = <4600000>;
+			qcom,supply-max-voltage = <6000000>;
+			qcom,supply-enable-load = <100000>;
+			qcom,supply-disable-load = <100>;
+			qcom,supply-pre-off-sleep = <5>;
+		};
+	};
+};
+
+&dsi_jdi_fhd_nt35596s_video {
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply_jdi_nt35596s>;
+};
+
+&dsi_jdi_fhd_nt35596s_pro_video {
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply_jdi_nt35596s>;
+};
+
+#include "chiron-camera-sensor.dtsi"
+
+&pmi8998_wled {
+	qcom,enabled-strings = <0 1 2 3>;
+	qcom,ovp-millivolt = <19600>;
+};
+
+&pmi8998_haptics {
+	qcom,vmax-mv = <2552>;
+	qcom,play-rate-us = <4878>;
+
+	wf_0 {
+		qcom,wf-vmax-mv = <2552>;
+		qcom,wf-pattern = [28 28];
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_1 {
+		qcom,wf-vmax-mv = <2552>;
+		qcom,wf-pattern = [2c 02 02 02 02 02 02 02];
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_2 {
+		qcom,wf-vmax-mv = <2552>;
+		qcom,wf-pattern = [24 24];
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_3 {
+		qcom,wf-vmax-mv = <2552>;
+		qcom,wf-pattern = [28 28 28];
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_4 {
+		qcom,wf-vmax-mv = <2552>;
+		qcom,wf-pattern = [26 26];
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_5 {
+		qcom,wf-vmax-mv = <2552>;
+		qcom,wf-pattern = [2c 2c 2c 2c];
+		qcom,wf-play-rate-us = <4878>;
+	};
+};
+
+&soc {
+	vreg_pa_p_5p0: vreg_pa_p_5p0 {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_pa_p_5p0";
+		startup-delay-us = <2000>;
+		gpio = <&tlmm 24 0>;
+		enable-active-high;
+	};
+
+	vreg_pa_n_5p0: vreg_pa_n_5p0 {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_pa_n_5p0";
+		startup-delay-us = <4000>;
+		gpio = <&tlmm 23 0>;
+		enable-active-high;
+	};
+};
+
+&rcv_id_pin {
+	status = "disabled";
+};
+
+&spk_id_pin {
+	status = "disabled";
+};
+
+&snd_9335 {
+	qcom,audio-routing =
+		"AIF4 VI", "MCLK",
+		"RX_BIAS", "MCLK",
+		"MADINPUT", "MCLK",
+		"AMIC1", "MIC BIAS4",
+		"MIC BIAS4", "Handset Mic",
+		"AMIC2", "MIC BIAS2",
+		"MIC BIAS2", "Headset Mic",
+		"AMIC3", "MIC BIAS4",
+		"MIC BIAS4", "ANCRight Headset Mic",
+		"AMIC4", "MIC BIAS1",
+		"MIC BIAS1", "ANCLeft Headset Mic",
+		"AMIC5", "MIC BIAS1",
+		"MIC BIAS1", "Handset Mic",
+		"AMIC6", "MIC BIAS4",
+		"MIC BIAS4", "Analog Mic6";
+	qcom,asel-gpio = <&tlmm 91 0x00>;
+	qcom,asel-p1-gpio = <&tlmm 34 0x00>;
+	vreg_pa_p_5p0-supply = <&vreg_pa_p_5p0>;
+	vreg_pa_n_5p0-supply = <&vreg_pa_n_5p0>;
+	/delete-property/ qcom,hsdet-gpio;
+	/delete-property/ qcom,spk-id-pin;
+	/delete-property/ qcom,rcv-id-pin;
+};

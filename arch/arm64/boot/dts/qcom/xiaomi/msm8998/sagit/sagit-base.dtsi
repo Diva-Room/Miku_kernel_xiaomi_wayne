@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "../msm8998-xiaomi-common.dtsi"
+#include "../display/dsi-panel-jdi-fhd-r63452-cmd.dtsi"
+#include "../display/dsi-panel-lgd-fhd-td4322-cmd.dtsi"
+
+&battery {
+	charge-full-design-microamp-hours = <3350000>;
+};
+
+&blsp1_i2c5 {
+	synaptics_dsi_i2c@20 {
+		synaptics,cap-button-codes = <158 139 102>;
+	};
+};
+
+&pmi8998_lpg {
+	led@3 {
+		reg = <3>;
+		label = "button-backlight";
+		color = <LED_COLOR_ID_BLUE>;
+		function = LED_FUNCTION_KBD_BACKLIGHT;
+	};
+
+	led@4 {
+		reg = <4>;
+		label = "button-backlight1";
+		color = <LED_COLOR_ID_GREEN>;
+		function = LED_FUNCTION_KBD_BACKLIGHT;
+	};
+};
+
+&blsp1_spi2 {
+	status = "okay";
+
+	peel_ir@0 {
+		compatible = "peel_ir";
+		reg = <0>;
+		spi-max-frequency = <19200000>;
+		lr-gpios = <&tlmm 73 GPIO_ACTIVE_HIGH>;
+		peel_ir,spi-bpw = <32>;
+		peel_ir,spi-clk-speed = <960000>;
+		peel_ir,spi-mode = <0>;
+		peel_ir,peel-field = <2345>;
+		status = "okay";
+	};
+};
+
+&dsi_jdi_fhd_r63452_cmd {
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&dsi_lgd_fhd_td4322_cmd {
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply_lgd_td4322>;
+};
+
+&blsp2_i2c4 {
+	status = "okay";
+
+	tfa98xx@34 {
+		compatible = "nxp,tfa98xx";
+		reg = <0x34>;
+		reset-gpio = <&tlmm 41 0>;
+		irq-gpio = <&tlmm 42 0>;
+		spk-id = <&spk_id_pin>;
+	};
+};
+
+#include "sagit-camera-sensor.dtsi"
