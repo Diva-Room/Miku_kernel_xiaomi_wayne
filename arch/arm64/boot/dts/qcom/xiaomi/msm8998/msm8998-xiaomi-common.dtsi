@@ -145,6 +145,16 @@
 			iommu-addresses = <&smmu_mdp_unsec 0x9d400000 0x2400000>;
 		};
 
+		/* For getting crash logs across warm resets */
+		ramoops@b0000000 {
+			compatible = "ramoops";
+			reg = <0x0 0xb0000000 0x0 0x200000>;
+			no-map;
+			console-size = <0x100000>;
+			pmsg-size = <0x80000>;
+			record-size = <0x20000>;
+		};
+
 		/*
 		 * The following memory regions on downstream are "dynamically allocated"
 		 * but given the same addresses every time. Hard code them as these addresses
