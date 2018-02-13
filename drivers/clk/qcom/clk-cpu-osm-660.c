@@ -2687,6 +2687,27 @@ static int osm_cpufreq_target_index(struct cpufreq_policy *policy,
 	return 0;
 }
 
+static unsigned int osm_cpufreq_fast_switch(struct cpufreq_policy *policy,
+					    unsigned int target_freq)
+{
+	unsigned int min = READ_ONCE(policy->min);
+	unsigned int max = READ_ONCE(policy->max);
+	int index;
+
+	if (unlikely(min > max))
+		return 0;
+
+	index = cpufreq_frequency_table_target(policy, target_freq, min, max,
+					       CPUFREQ_RELATION_L);
+	if (index < 0 || !cpufreq_is_in_limits(policy, min, max, index))
+		return 0;
+
+	if (osm_cpufreq_target_index(policy, index))
+		return 0;
+
+	return policy->freq_table[index].frequency;
+}
+
 static int osm_cpufreq_init(struct cpufreq_policy *policy)
 {
 	struct device *dev = get_cpu_device(policy->cpu);
@@ -2732,6 +2753,7 @@ static int osm_cpufreq_init(struct cpufreq_policy *policy)
 		CPUFREQ_DEFAULT_TRANSITION_LATENCY_NS;
 	policy->suspend_freq = dev_pm_opp_get_suspend_opp_freq(dev) / HZ_PER_KHZ;
 	policy->dvfs_possible_from_any_cpu = true;
+	policy->fast_switch_possible = true;
 
 	return 0;
 }
@@ -2751,6 +2773,7 @@ static struct cpufreq_driver osm_cpufreq_driver = {
 	.exit = osm_cpufreq_exit,
 	.get = cpufreq_generic_get,
 	.target_index = osm_cpufreq_target_index,
+	.fast_switch = osm_cpufreq_fast_switch,
 	.register_em = cpufreq_register_em_with_opp,
 	.suspend = cpufreq_generic_suspend,
 	.set_boost = cpufreq_boost_set_sw,
