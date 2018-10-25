@@ -1,2 +1,3 @@
 # SPDX-License-Identifier: GPL-2.0-only
+source "techpack/display/pll/Kconfig"
 source "techpack/display/msm/Kconfig"

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config MDSS_PLL
+	bool "MDSS pll programming"
+	depends on COMMON_CLK_QCOM
+	select MDSS_IO_UTIL
+	help
+	  It provides support for 14nm and 10nm DSI interface PLL programming on
+	  MDSS hardware. It also handles PLL-specific resources and turns them
+	  on/off when MDSS PLL clients enable or disable PLL clocks.
