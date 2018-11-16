@@ -13338,6 +13338,26 @@ static inline void calculate_imbalance(struct lb_env *env, struct sd_lb_stats *s
  *            different in groups.
  */
 
+/*
+ * Energy-aware wakeups may concentrate bursts on one CPU while its
+ * siblings have already gone idle. Let the regular load balancer
+ * decide whether work can move inside the cluster.
+ */
+static bool eas_balance_siblings(struct lb_env *env, struct sched_group *sg,
+				 struct sg_lb_stats *sgs)
+{
+	int src;
+
+	if (!IS_ENABLED(CONFIG_MACH_XIAOMI) ||
+	    env->idle != CPU_NEWLY_IDLE ||
+	    sgs->group_weight != 1 || sgs->sum_nr_running < 2)
+		return false;
+
+	src = cpumask_first(sched_group_span(sg));
+	return cpumask_test_cpu(src, topology_cluster_cpumask(env->dst_cpu)) &&
+	       arch_scale_cpu_capacity(src) == arch_scale_cpu_capacity(env->dst_cpu);
+}
+
 /**
  * sched_balance_find_src_group - Returns the busiest group within the sched_domain
  * if there is an imbalance.
@@ -13374,7 +13394,8 @@ static struct sched_group *sched_balance_find_src_group(struct lb_env *env)
 
 	trace_android_rvh_sched_balance_find_src_group(sds.busiest, env->dst_rq, &out_balance);
 	if (!is_rd_overutilized(env->dst_rq->rd) &&
-	    rcu_dereference_all(env->dst_rq->rd->pd) && out_balance)
+	    rcu_dereference_all(env->dst_rq->rd->pd) && out_balance &&
+	    !eas_balance_siblings(env, sds.busiest, busiest))
 		goto out_balanced;
 
 	/* ASYM feature bypasses nice load balance check */
