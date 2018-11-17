@@ -1552,6 +1552,62 @@ static bool rt_task_fits_cpu(struct task_struct *p, int cpu)
 	return rt_task_fits_capacity(p, cpu) && !cpu_busy_with_softirqs(cpu);
 }
 
+static DEFINE_PER_CPU(cpumask_var_t, local_cpu_mask);
+
+#if defined(CONFIG_MACH_XIAOMI) && defined(CONFIG_UCLAMP_TASK_GROUP)
+/*
+ * The affinity CPU may be running a latency-sensitive fair thread
+ * from the same process. Look only at idle siblings in the lowest
+ * eligible priority class. The caller holds RCU and the wakee's pi_lock.
+ */
+static int rt_idle_peer(struct task_struct *p, struct task_struct *victim,
+			int cpu)
+{
+	struct cpumask *mask = this_cpu_cpumask_var_ptr(local_cpu_mask);
+	struct uclamp_se uc_req;
+	unsigned int latency = UINT_MAX;
+	int i, best = cpu;
+
+	if (!mask || p->nr_cpus_allowed < 2 || (p->flags & PF_KTHREAD) ||
+	    READ_ONCE(victim->sched_class) != &fair_sched_class ||
+	    READ_ONCE(victim->prio) > NICE_TO_PRIO(-10) ||
+	    !task_is_running(victim))
+		return cpu;
+
+	if (!same_thread_group(p, victim))
+		return cpu;
+
+	uc_req = READ_ONCE(victim->uclamp_req[UCLAMP_MIN]);
+	if (!READ_ONCE(css_tg(task_css(victim, cpu_cgrp_id))->latency_sensitive) &&
+	    !(uc_req.user_defined && uc_req.value > 0))
+		return cpu;
+
+	if (!cpupri_find_fitness(&task_rq(p)->rd->cpupri, p, p, mask, rt_task_fits_cpu))
+		return cpu;
+
+	for_each_cpu_and(i, mask, topology_cluster_cpumask(cpu)) {
+		struct cpuidle_state *state;
+		unsigned int ns;
+
+		if (i == cpu || !cpu_active(i) || !available_idle_cpu(i) ||
+		    arch_scale_cpu_capacity(i) != arch_scale_cpu_capacity(cpu) ||
+		    !rt_task_fits_cpu(p, i))
+			continue;
+
+		state = idle_get_state(cpu_rq(i));
+		ns = state ? state->exit_latency_ns : 0;
+		if (ns < latency) {
+			best = i;
+			latency = ns;
+			if (!ns)
+				break;
+		}
+	}
+
+	return best;
+}
+#endif
+
 static int
 select_task_rq_rt(struct task_struct *p, int cpu, int flags)
 {
@@ -1638,6 +1694,11 @@ select_task_rq_rt(struct task_struct *p, int cpu, int flags)
 		if (target != -1 &&
 		    p->prio < cpu_rq(target)->rt.highest_prio.curr)
 			cpu = target;
+#if defined(CONFIG_MACH_XIAOMI) && defined(CONFIG_UCLAMP_TASK_GROUP)
+	} else if ((flags & WF_TTWU) && curr && curr == donor &&
+		   !READ_ONCE(rq->rt.rt_nr_running)) {
+		cpu = rt_idle_peer(p, curr, cpu);
+#endif
 	}
 
 out_unlock:
@@ -1860,8 +1921,6 @@ struct task_struct *pick_highest_pushable_task(struct rq *rq, int cpu)
 	return NULL;
 }
 EXPORT_SYMBOL_GPL(pick_highest_pushable_task);
-
-static DEFINE_PER_CPU(cpumask_var_t, local_cpu_mask);
 
 static int find_lowest_rq(struct task_struct *sched_ctx, struct task_struct *exec_ctx)
 {
