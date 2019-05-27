@@ -1365,6 +1365,7 @@ static inline __u64 v4l2_timeval_to_ns(const struct timeval *tv)
 
 /* Vendor extensions */
 #define V4L2_BUF_FLAG_CODECCONFIG		0x00020000
+#define V4L2_BUF_FLAG_END_OF_SUBFRAME		0x00000080
 #define V4L2_BUF_FLAG_DATA_CORRUPT		0x00400000
 #define V4L2_BUF_INPUT_UNSUPPORTED		0x01000000
 #define V4L2_BUF_FLAG_EOS			0x02000000
