@@ -1371,6 +1371,7 @@ static inline __u64 v4l2_timeval_to_ns(const struct timeval *tv)
 #define V4L2_BUF_FLAG_EOS			0x02000000
 #define V4L2_BUF_FLAG_READONLY		0x04000000
 #define V4L2_BUF_FLAG_PERF_MODE		0x20000000
+#define V4L2_BUF_FLAG_CVPMETADATA_SKIP		0x40000000
 
 #define V4L2_QCOM_BUF_FLAG_EOSEQ                0x00040000
 #define V4L2_QCOM_BUF_TIMESTAMP_INVALID         0x00080000
