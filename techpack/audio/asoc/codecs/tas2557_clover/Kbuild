@@ -1,0 +1,22 @@
+AUDIO_ROOT := $(srctree)/techpack/audio
+UAPI_INC := -I$(AUDIO_ROOT)/include/uapi
+COMMON_INC := -I$(AUDIO_ROOT)/include
+
+TAS2557_STEREO_OBJS += tas2557-core.o
+TAS2557_STEREO_OBJS += tas2557-regmap.o
+TAS2557_STEREO_OBJS += tas2557-codec.o
+TAS2557_STEREO_OBJS += tas2557-misc.o
+TAS2557_STEREO_OBJS += tiload.o
+
+ccflags-y += $(COMMON_INC) $(UAPI_INC) -I$(srctree)/include/linux \
+	-DANI_LITTLE_BYTE_ENDIAN \
+	-DANI_LITTLE_BIT_ENDIAN \
+	-DDOT11F_LITTLE_ENDIAN_HOST \
+	-DANI_COMPILER_TYPE_GCC \
+	-DANI_OS_TYPE_ANDROID=6 \
+	-DPTT_SOCK_SVC_ENABLE \
+	-D__linux__ \
+	-Wno-unused-function -Wno-unused-variable
+
+obj-$(CONFIG_SND_SOC_TAS2557_STEREO) += tas2557_stereo_dlkm.o
+tas2557_stereo_dlkm-y := $(TAS2557_STEREO_OBJS)
