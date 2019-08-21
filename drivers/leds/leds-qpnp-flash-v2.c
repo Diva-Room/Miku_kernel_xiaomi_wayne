@@ -272,6 +272,19 @@ struct flash_switch_data {
 	bool				symmetry_en;
 };
 
+#ifdef CONFIG_MACH_LONGCHEER
+struct flashlight_node_data {
+	struct platform_device		*pdev;
+	const char			**torch_name;
+	const char			**switch_name;
+	u8				num_torch;
+	u8				num_switch;
+	struct led_classdev		cdev;
+	u8				id;
+	bool				led_on;
+};
+#endif
+
 /*
  * Flash LED configuration read from device tree
  */
@@ -339,6 +352,9 @@ struct qpnp_flash_led {
 	struct regmap			*regmap;
 	struct flash_node_data		*fnode;
 	struct flash_switch_data	*snode;
+#ifdef CONFIG_MACH_LONGCHEER
+	struct flashlight_node_data	*flashlight_node;
+#endif
 	struct power_supply		*usb_psy;
 	struct iio_channel		**iio_channels;
 	struct power_supply		*batt_psy;
@@ -346,6 +362,9 @@ struct qpnp_flash_led {
 	spinlock_t			lock;
 	int				num_fnodes;
 	int				num_snodes;
+#ifdef CONFIG_MACH_LONGCHEER
+	int				num_flashlight_nodes;
+#endif
 	int				enable;
 	int				total_current_ma;
 	int				pmic_type;
@@ -2021,8 +2040,86 @@ static void qpnp_flash_led_brightness_set(struct led_classdev *led_cdev,
 		qpnp_flash_led_node_set(fnode, value);
 	}
 
+#ifdef CONFIG_MACH_LONGCHEER
+	if (!strcmp("led:switch_0", led_cdev->name) && !value)
+		if (led->flashlight_node != NULL)
+			led->flashlight_node->cdev.brightness = value;
+#endif
+
 	spin_unlock(&led->lock);
 }
+
+#ifdef CONFIG_MACH_LONGCHEER
+static void qpnp_flashlight_led_brightness_set(struct led_classdev *led_cdev,
+						enum led_brightness value)
+{
+	struct flashlight_node_data *flashlight_data = NULL;
+	struct qpnp_flash_led *led = NULL;
+	int rc;
+	int i, j;
+
+	if (!strcmp("flashlight", led_cdev->name)) {
+		flashlight_data = container_of(led_cdev,
+				struct flashlight_node_data, cdev);
+		led = dev_get_drvdata(&flashlight_data->pdev->dev);
+	}
+
+	if (!led) {
+		pr_err("Failed to get flash driver data\n");
+		return;
+	}
+
+	spin_lock(&led->lock);
+	if (flashlight_data) {
+		for (i = 0; i < flashlight_data->num_switch; ++i)
+			for (j = 0; j < led->num_snodes; ++j) {
+				pr_debug(" switch name[%d] = %s, snode name[%d] = %s\n",
+					i, flashlight_data->switch_name[i],
+					j, led->snode[j].cdev.name);
+				if (!strcmp(flashlight_data->switch_name[i],
+						led->snode[j].cdev.name)) {
+					rc = qpnp_flash_led_switch_set(
+							&led->snode[j], false);
+					if (rc < 0)
+						pr_err("Failed to set flash LED switch rc=%d\n",
+							rc);
+					break;
+				}
+			}
+
+		for (i = 0; i < flashlight_data->num_torch; ++i)
+			for (j = 0; j < led->num_fnodes; ++j) {
+				pr_debug(" torch name[%d] = %s, fnode name[%d] = %s\n",
+					i, flashlight_data->torch_name[i],
+					j, led->fnode[j].cdev.name);
+				if (!strcmp(flashlight_data->torch_name[i],
+						led->fnode[j].cdev.name)) {
+					qpnp_flash_led_node_set(&led->fnode[j],
+								value);
+					break;
+				}
+			}
+
+		for (i = 0; i < flashlight_data->num_switch; ++i)
+			for (j = 0; j < led->num_snodes; ++j) {
+				pr_debug(" switch name[%d] = %s, snode name[%d] = %s\n",
+					i, flashlight_data->switch_name[i],
+					j, led->snode[j].cdev.name);
+				if (!strcmp(flashlight_data->switch_name[i],
+						led->snode[j].cdev.name)) {
+					rc = qpnp_flash_led_switch_set(
+							&led->snode[j],
+							value > 0);
+					if (rc < 0)
+						pr_err("Failed to set flash LED switch rc=%d\n",
+							rc);
+					break;
+				}
+			}
+	}
+	spin_unlock(&led->lock);
+}
+#endif
 
 static ssize_t qpnp_flash_led_prepare_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t count)
@@ -2483,6 +2580,104 @@ static int qpnp_flash_led_parse_each_led_dt(struct qpnp_flash_led *led,
 
 	return 0;
 }
+
+#ifdef CONFIG_MACH_LONGCHEER
+static int qpnp_flashlight_led_parse_and_register(struct qpnp_flash_led *led,
+			struct flashlight_node_data *flashlight_node,
+			struct device_node *node)
+{
+	int rc, i, count;
+	u32 val;
+	const char **temp_name;
+
+	flashlight_node->pdev = led->pdev;
+	flashlight_node->cdev.brightness_set =
+		qpnp_flashlight_led_brightness_set;
+	flashlight_node->cdev.brightness_get = qpnp_flash_led_brightness_get;
+
+	rc = of_property_read_string(node, "qcom,led-name",
+					&flashlight_node->cdev.name);
+	if (rc < 0) {
+		pr_err("Unable to read flash LED names\n");
+		return rc;
+	}
+
+	count = of_property_count_strings(node, "qcom,torch-name");
+	if (count <= 0) {
+		pr_err("%s:%d number of entries is 0 or not present in dts\n",
+			__func__, __LINE__);
+		return -EINVAL;
+	}
+	flashlight_node->num_torch = count;
+	pr_debug("%s qcom,torch-name count %d\n", __func__,
+		flashlight_node->num_torch);
+
+	temp_name = devm_kcalloc(&led->pdev->dev, count,
+				sizeof(*flashlight_node->torch_name),
+				GFP_KERNEL);
+	if (!temp_name)
+		return -ENOMEM;
+
+	flashlight_node->torch_name = temp_name;
+	for (i = 0; i < count; ++i) {
+		rc = of_property_read_string_index(node, "qcom,torch-name", i,
+						&flashlight_node->torch_name[i]);
+		if (rc < 0) {
+			pr_err("Unable to read qcom,torch-name[%d], rc=%d\n",
+				i, rc);
+			return rc;
+		}
+		pr_debug("%s torch_name[%d] = %s\n", __func__, i,
+			flashlight_node->torch_name[i]);
+	}
+
+	count = of_property_count_strings(node, "qcom,switch-name");
+	if (count <= 0) {
+		pr_err("%s:%d number of entries is 0 or not present in dts\n",
+			__func__, __LINE__);
+		return -EINVAL;
+	}
+	flashlight_node->num_switch = count;
+	pr_debug("%s qcom,switch-name count %d\n", __func__, count);
+
+	temp_name = devm_kcalloc(&led->pdev->dev, count,
+				sizeof(*flashlight_node->switch_name),
+				GFP_KERNEL);
+	if (!temp_name)
+		return -ENOMEM;
+
+	flashlight_node->switch_name = temp_name;
+	for (i = 0; i < count; ++i) {
+		rc = of_property_read_string_index(node, "qcom,switch-name", i,
+						&flashlight_node->switch_name[i]);
+		if (rc < 0) {
+			pr_err("Unable to read qcom,switch-name[%d], rc=%d\n",
+				i, rc);
+			return rc;
+		}
+		pr_debug("%s switch_name[%d] = %s\n", __func__, i,
+			flashlight_node->switch_name[i]);
+	}
+
+	rc = of_property_read_u32(node, "qcom,id", &val);
+	if (!rc) {
+		flashlight_node->id = (u8)val;
+	} else {
+		pr_err("Unable to read flashlight LED ID\n");
+		return rc;
+	}
+
+	rc = led_classdev_register(&led->pdev->dev, &flashlight_node->cdev);
+	if (rc < 0) {
+		pr_err("Unable to register flashlight node %d\n",
+			flashlight_node->id);
+		return rc;
+	}
+
+	flashlight_node->cdev.dev->of_node = node;
+	return 0;
+}
+#endif
 
 static int qpnp_flash_led_parse_and_register_switch(struct qpnp_flash_led *led,
 						struct flash_switch_data *snode,
@@ -3184,6 +3379,9 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 	struct device_node *node, *temp;
 	const char *temp_string;
 	int rc, i = 0, j = 0;
+#ifdef CONFIG_MACH_LONGCHEER
+	int k = 0;
+#endif
 
 	node = pdev->dev.of_node;
 	if (!node) {
@@ -3240,6 +3438,10 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 		} else if (!strcmp("flash", temp_string) ||
 				!strcmp("torch", temp_string)) {
 			led->num_fnodes++;
+#ifdef CONFIG_MACH_LONGCHEER
+		} else if (!strcmp("flashlight", temp_string)) {
+			led->num_flashlight_nodes++;
+#endif
 		} else {
 			pr_err("Invalid label for led node\n");
 			return -EINVAL;
@@ -3261,9 +3463,23 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 	if (!led->snode)
 		return -ENOMEM;
 
+#ifdef CONFIG_MACH_LONGCHEER
+	if (led->num_flashlight_nodes) {
+		led->flashlight_node = devm_kcalloc(&pdev->dev,
+					led->num_flashlight_nodes,
+					sizeof(*led->flashlight_node),
+					GFP_KERNEL);
+		if (!led->flashlight_node)
+			return -ENOMEM;
+	}
+#endif
+
 	temp = NULL;
 	i = 0;
 	j = 0;
+#ifdef CONFIG_MACH_LONGCHEER
+	k = 0;
+#endif
 	for_each_available_child_of_node(node, temp) {
 		rc = of_property_read_string(temp, "label", &temp_string);
 		if (rc < 0) {
@@ -3293,16 +3509,29 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 			}
 			j++;
 		}
+
+#ifdef CONFIG_MACH_LONGCHEER
+		if (!strcmp("flashlight", temp_string)) {
+			rc = qpnp_flashlight_led_parse_and_register(led,
+					&led->flashlight_node[k], temp);
+			if (rc < 0) {
+				pr_err("Unable to parse and register flashlight node, rc=%d\n",
+					rc);
+				goto error_flashlight_register;
+			}
+			k++;
+		}
+#endif
 	}
 
 	rc = qpnp_flash_led_register_interrupts(led);
 	if (rc < 0)
-		goto error_switch_register;
+		goto error_flashlight_register;
 
 	rc = qpnp_flash_led_init_settings(led);
 	if (rc < 0) {
 		pr_err("Failed to initialize flash LED, rc=%d\n", rc);
-		goto error_switch_register;
+		goto error_flashlight_register;
 	}
 
 	for (i = 0; i < led->num_snodes; i++) {
@@ -3332,6 +3561,14 @@ sysfs_fail:
 	}
 
 	j = led->num_snodes;
+#ifdef CONFIG_MACH_LONGCHEER
+	k = led->num_flashlight_nodes;
+#endif
+error_flashlight_register:
+#ifdef CONFIG_MACH_LONGCHEER
+	while (k > 0)
+		led_classdev_unregister(&led->flashlight_node[--k].cdev);
+#endif
 error_switch_register:
 	while (j > 0)
 		led_classdev_unregister(&led->snode[--j].cdev);
@@ -3357,6 +3594,11 @@ static int qpnp_flash_led_remove(struct platform_device *pdev)
 			qpnp_flash_led_regulator_enable(led,
 					&led->snode[i], false);
 	}
+
+#ifdef CONFIG_MACH_LONGCHEER
+	for (j = 0; j < led->num_flashlight_nodes; j++)
+		led_classdev_unregister(&led->flashlight_node[j].cdev);
+#endif
 
 	while (i > 0)
 		led_classdev_unregister(&led->snode[--i].cdev);
