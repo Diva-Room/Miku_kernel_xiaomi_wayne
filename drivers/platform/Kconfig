@@ -22,3 +22,7 @@ source "drivers/platform/arm64/Kconfig"
 source "drivers/platform/raspberrypi/Kconfig"
 
 source "drivers/platform/wmi/Kconfig"
+
+if ARCH_QCOM
+source "drivers/platform/xiaomi/Kconfig"
+endif

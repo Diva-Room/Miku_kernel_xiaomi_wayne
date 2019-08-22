@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config MACH_XIAOMI
+	bool
+	depends on ARCH_QCOM
+
+config MACH_XIAOMI_SDM660
+	bool "Xiaomi SDM660 family"
+	depends on ARCH_QCOM
+	select MACH_XIAOMI
+
+menu "Xiaomi board selection"
+
+config MACH_MI
+	bool
+	select MACH_XIAOMI_SDM660
+
+config MACH_LONGCHEER
+	bool
+	select MACH_XIAOMI_SDM660
+
+endmenu
