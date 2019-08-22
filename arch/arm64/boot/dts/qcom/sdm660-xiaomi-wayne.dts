@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Device tree for Xiaomi Mi 6X (wayne).
+ */
+
+/dts-v1/;
+
+#include "xiaomi/longcheer/wayne/wayne-common-base.dtsi"
+
+/ {
+	model = "Xiaomi Mi 6X";
+	compatible = "xiaomi,wayne", "qcom,sdm660";
+	chassis-type = "handset";
+
+	/* Required for Xiaomi bootloader to select the appended DTB */
+	qcom,msm-id = <317 0x0>;
+	qcom,board-id = <0x50008 0>;
+	qcom,pmic-id = <0x0001001b 0x0101011a 0x0 0x0>,
+		       <0x0001001b 0x0201011a 0x0 0x0>,
+		       <0x0001001b 0x0102001a 0x0 0x0>;
+
+	aliases {
+		/delete-property/ mmc1;
+	};
+};
+
+&blsp_spi7 {
+	status = "okay";
+
+	spidev@1 {
+		compatible = "rohm,dh2228fv";
+		reg = <1>;
+		spi-max-frequency = <1000000>;
+		spi-cpol;
+	};
+};

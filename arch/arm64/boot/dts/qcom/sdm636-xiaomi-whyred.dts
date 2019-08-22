@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Device tree for Xiaomi Redmi Note 5 Pro (whyred).
+ */
+
+/dts-v1/;
+
+#define SDM636_SOC 1
+#include "xiaomi/longcheer/whyred/whyred-base.dtsi"
+
+/ {
+	model = "Xiaomi Redmi Note 5 Pro";
+	compatible = "xiaomi,whyred", "qcom,sdm636";
+	chassis-type = "handset";
+
+	/* Required for Xiaomi bootloader to select the appended DTB */
+	qcom,msm-id = <345 0x0>;
+	qcom,board-id = <0x30008 0>;
+	qcom,pmic-id = <0x0001001b 0x0101011a 0x0 0x0>,
+		       <0x0001001b 0x0201011a 0x0 0x0>,
+		       <0x0001001b 0x0102001a 0x0 0x0>;
+};

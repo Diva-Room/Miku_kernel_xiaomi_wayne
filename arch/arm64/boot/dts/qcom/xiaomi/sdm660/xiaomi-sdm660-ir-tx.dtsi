@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Common mainline gpio-ir-tx blaster configuration for Xiaomi SDM660/SDM636.
+ */
+
+/ {
+	ir-led {
+		compatible = "gpio-ir-tx";
+		gpios = <&tlmm 24 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&ir_led_default>;
+	};
+};
+
+&tlmm {
+	ir_led_default: ir-led-default-state {
+		pins = "gpio24";
+		function = "gpio";
+		drive-strength = <16>;
+		bias-disable;
+		output-low;
+	};
+};

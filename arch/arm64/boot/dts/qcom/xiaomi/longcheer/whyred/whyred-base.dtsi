@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "../../sdm660/xiaomi-sdm660-common.dtsi"
+#include "../../sdm660/xiaomi-sdm660-sdhc2.dtsi"
+#include "../../sdm660/xiaomi-sdm660-ir-tx.dtsi"
+#include "../common/display/dsi-panel-nt36672-tianma-fhd-video.dtsi"
+#include "../common/display/dsi-panel-huaxing-nt36672-1080p-video.dtsi"
+#include "../common/display/dsi-panel-shenchao-td4310-1080p-video.dtsi"
+#include "../common/display/dsi-panel-tianma-td4310-1080p-video.dtsi"
+
+&battery {
+	charge-full-design-microamp-hours = <4000000>;
+};
+
+&dsi_td4310_shenchao_fhd_video {
+	qcom,mdss-dsi-panel-timings-phy-v2 = [25 1f 09 0a 06 03 04 a0
+		25 1f 09 0a 06 03 04 a0
+		25 1f 09 0a 06 03 04 a0
+		25 1f 09 0a 06 03 04 a0
+		25 1e 08 0a 06 03 04 a0];
+	qcom,mdss-dsi-min-refresh-rate = <48>;
+	qcom,mdss-dsi-max-refresh-rate = <60>;
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&dsi_td4310_tianma_fhd_video {
+	qcom,mdss-dsi-panel-timings-phy-v2 = [25 1f 09 0a 06 03 04 a0
+		25 1f 09 0a 06 03 04 a0
+		25 1f 09 0a 06 03 04 a0
+		25 1f 09 0a 06 03 04 a0
+		25 1f 08 0a 06 03 04 a0];
+	qcom,mdss-dsi-min-refresh-rate = <48>;
+	qcom,mdss-dsi-max-refresh-rate = <60>;
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&mdss_dsi0 {
+	qcom,dsi-pref-prim-pan = <&dsi_nt36672_tianma_fhd_video>;
+};
+
+&dsi_nt36672_tianma_fhd_video {
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&dsi_nt36672_huaxing_fhd_video {
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&blsp_i2c6 {
+	status = "okay";
+
+	tas2557@4c {
+		compatible = "ti,tas2557";
+		reg = <0x4c>;
+		#ti,load = <0>;
+		#ti,channel = <0>;
+		i2c-pull-up;
+		vdd-supply = <&vreg_l6b_3p3>;
+		vcc_i2c-supply = <&vreg_l6b_3p3>;
+		ti,cdc-reset-gpio = <&tlmm 77 0>;
+		ti,irq-gpio = <&tlmm 73 0>;
+		ti,i2s-bits = <16>;
+		ti,bypass-tmax = <0>;
+		status = "okay";
+	};
+};
+
+&pm660_typec {
+	status = "disabled";
+	/delete-node/ connector;
+};
+
+&usb3_wayne {
+	dr_mode = "peripheral";
+	/delete-property/ usb-role-switch;
+	/delete-property/ role-switch-default-mode;
+	/delete-node/ ports;
+};
+
+&blsp_i2c1 {
+	synaptics_dsx@20 {
+		compatible = "synaptics,dsx-i2c";
+		reg = <0x20>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <67 0x2008>;
+		vcc_i2c-supply = <&vreg_l11a_1p8>;
+		synaptics,bus-reg-name = "vcc_i2c";
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend";
+		pinctrl-0 = <&ts_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		synaptics,ub-i2c-addr = <0x2c>;
+		synaptics,irq-gpio = <&tlmm 67 0x00>;
+		synaptics,irq-flags = <0x2008>;
+		synaptics,irq-on-state = <0>;
+		synaptics,power-delay-ms = <200>;
+		synaptics,reset-delay-ms = <200>;
+		synaptics,reset-on-state = <0>;
+		synaptics,reset-active-ms = <20>;
+	};
+
+	novatek@62 {
+		compatible = "novatek,NVT-ts";
+		reg = <0x62>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <67 0x2008>;
+		vcc_i2c-supply = <&vreg_l11a_1p8>;
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend";
+		pinctrl-0 = <&ts_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		novatek,reset-gpio = <&tlmm 66 0x00>;
+		novatek,irq-gpio = <&tlmm 67 0x2001>;
+	};
+};
+
+#include "whyred-camera-sensor.dtsi"
+
+/ {
+	gpio-keys {
+		switch-lid {
+			gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
+		};
+	};
+};
+
+&hall_int_active {
+	pins = "gpio75";
+};
+
+&pm660_haptics {
+	qcom,actuator-type = "erm";
+	qcom,vmax-mv = <3000>;
+	/delete-node/ wf_0;
+	/delete-node/ wf_1;
+	/delete-node/ wf_2;
+	/delete-node/ wf_3;
+	/delete-node/ wf_4;
+	/delete-node/ wf_5;
+};

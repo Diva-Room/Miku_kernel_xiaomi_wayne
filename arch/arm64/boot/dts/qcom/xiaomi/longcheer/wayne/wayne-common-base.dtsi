@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Shared board configuration for Xiaomi Mi 6X (wayne) and Mi A2 (jasmine).
+ */
+
+#include "../../sdm660/xiaomi-sdm660-common.dtsi"
+#include "wayne-camera-sensor.dtsi"
+
+&mdss_dsi0 {
+	qcom,dsi-pref-prim-pan = <&dsi_nt36672_tianma_fhd_video>;
+};
+
+&blsp_i2c1 {
+	novatek@62 {
+		compatible = "novatek,NVT-ts";
+		reg = <0x62>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <67 0x2008>;
+		vcc_i2c-supply = <&vreg_l11a_1p8>;
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend";
+		pinctrl-0 = <&ts_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		novatek,reset-gpio = <&tlmm 66 0x00>;
+		novatek,irq-gpio = <&tlmm 67 0x2001>;
+	};
+};
+
+&blsp_i2c6 {
+	status = "okay";
+
+	tas2557@4c {
+		compatible = "ti,tas2557";
+		reg = <0x4c>;
+		#ti,load = <0>;
+		#ti,channel = <0>;
+		i2c-pull-up;
+		vdd-supply = <&vreg_l6b_3p3>;
+		vcc_i2c-supply = <&vreg_l6b_3p3>;
+		ti,cdc-reset-gpio = <&tlmm 77 0>;
+		ti,irq-gpio = <&tlmm 73 0>;
+		ti,i2s-bits = <16>;
+		ti,bypass-tmax = <0>;
+		status = "okay";
+	};
+};
+
+#include "../common/display/dsi-panel-nt36672-tianma-fhd-video.dtsi"
+#include "../common/display/dsi-panel-nt36672-jdi-fhd-video.dtsi"
+
+&dsi_nt36672_tianma_fhd_video {
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&dsi_nt36672_jdi_fhd_video {
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};

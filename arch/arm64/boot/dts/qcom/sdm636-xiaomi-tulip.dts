@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Device tree for Xiaomi Redmi Note 6 Pro (tulip).
+ */
+
+/dts-v1/;
+
+#define SDM636_SOC 1
+#include "xiaomi/longcheer/tulip/tulip-base.dtsi"
+
+/ {
+	model = "Xiaomi Redmi Note 6 Pro";
+	compatible = "xiaomi,tulip", "qcom,sdm636";
+	chassis-type = "handset";
+};

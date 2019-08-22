@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "../../sdm660/xiaomi-sdm660-common.dtsi"
+#include "../../sdm660/xiaomi-sdm660-sdhc2.dtsi"
+#include "../../sdm660/xiaomi-sdm660-ir-tx.dtsi"
+#include "../common/display/dsi-panel-boe-e7t-ft8719-1080p-video.dtsi"
+#include "../common/display/dsi-panel-shenchao-e7t-nt36672a-1080p-video.dtsi"
+#include "../common/display/dsi-panel-tianma-e7t-nt36672a-1080p-video.dtsi"
+
+&battery {
+	charge-full-design-microamp-hours = <4000000>;
+};
+
+&mdss_dsi0 {
+	qcom,dsi-pref-prim-pan = <&dsi_nt36672a_e7t_tianma_fhdplus_video>;
+};
+
+&dsi_ft8719_e7t_boe_fhdplus_video {
+	qcom,mdss-dsi-panel-timings-phy-v2 = [26 21 09 0b 06 03 04 a0
+		26 21 09 0b 06 03 04 a0
+		26 21 09 0b 06 03 04 a0
+		26 21 09 0b 06 03 04 a0
+		26 20 0a 0b 06 03 04 a0];
+	qcom,mdss-dsi-min-refresh-rate = <48>;
+	qcom,mdss-dsi-max-refresh-rate = <60>;
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&dsi_nt36672a_e7t_shenchao_fhdplus_video {
+	qcom,mdss-dsi-panel-timings-phy-v2 = [26 21 09 0b 06 03 04 a0
+		26 21 09 0b 06 03 04 a0
+		26 21 09 0b 06 03 04 a0
+		26 21 09 0b 06 03 04 a0
+		26 20 0a 0b 06 03 04 a0];
+	qcom,mdss-dsi-min-refresh-rate = <48>;
+	qcom,mdss-dsi-max-refresh-rate = <60>;
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&dsi_nt36672a_e7t_tianma_fhdplus_video {
+	qcom,mdss-dsi-panel-timings-phy-v2 = [26 21 09 0b 06 03 04 a0
+		26 21 09 0b 06 03 04 a0
+		26 21 09 0b 06 03 04 a0
+		26 21 09 0b 06 03 04 a0
+		26 20 0a 0b 06 03 04 a0];
+	qcom,mdss-dsi-min-refresh-rate = <48>;
+	qcom,mdss-dsi-max-refresh-rate = <60>;
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&blsp_i2c1 {
+	novatek@62 {
+		compatible = "novatek,NVT-ts";
+		reg = <0x62>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <67 0x2008>;
+		vcc_i2c-supply = <&vreg_l11a_1p8>;
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend";
+		pinctrl-0 = <&ts_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		novatek,reset-gpio = <&tlmm 66 0x00>;
+		novatek,irq-gpio = <&tlmm 67 0x2001>;
+	};
+
+	focaltech@38 {
+		compatible = "focaltech,fts_ts";
+		reg = <0x38>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <67 0x2008>;
+		vcc_i2c-supply = <&vreg_l11a_1p8>;
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend";
+		pinctrl-0 = <&ts_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		focaltech,reset-gpio = <&tlmm 66 0x01>;
+		focaltech,irq-gpio = <&tlmm 67 0x02>;
+		focaltech,max-touch-number = <10>;
+		focaltech,display-coords = <0 0 1080 2280>;
+		status = "okay";
+	};
+};
+
+/ {
+	/* Required for Xiaomi bootloader to select the appended DTB */
+	qcom,msm-id = <345 0x0>;
+	qcom,board-id = <0x40008 0>;
+	qcom,pmic-id = <0x0001001b 0x0101011a 0x0 0x0>,
+		       <0x0001001b 0x0201011a 0x0 0x0>;
+};
+
+&blsp_i2c6 {
+	status = "okay";
+
+	tas2557@4c {
+		compatible = "ti,tas2557";
+		reg = <0x4c>;
+		#ti,load = <0>;
+		#ti,channel = <0>;
+		i2c-pull-up;
+		vdd-supply = <&vreg_l6b_3p3>;
+		vcc_i2c-supply = <&vreg_l6b_3p3>;
+		ti,cdc-reset-gpio = <&tlmm 77 0>;
+		ti,irq-gpio = <&tlmm 73 0>;
+		ti,i2s-bits = <16>;
+		ti,bypass-tmax = <0>;
+		status = "okay";
+	};
+};
+
+&tlmm {
+	cam_sensor_mclk2_active: cam-sensor-mclk2-active-state {
+		mux {
+			pins = "gpio34";
+			function = "cam_mclk";
+		};
+		config {
+			pins = "gpio34";
+			bias-disable;
+			drive-strength = <2>;
+		};
+	};
+
+	cam_sensor_mclk2_suspend: cam-sensor-mclk2-suspend-state {
+		mux {
+			pins = "gpio34";
+			function = "cam_mclk";
+		};
+		config {
+			pins = "gpio34";
+			bias-pull-down;
+			drive-strength = <2>;
+		};
+	};
+
+	cam_sensor_front_b_active: cam-sensor-front-b-active-state {
+		mux {
+			pins = "gpio52", "gpio40";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio52", "gpio40";
+			bias-disable;
+			drive-strength = <2>;
+		};
+	};
+
+	cam_sensor_front_b_suspend: cam-sensor-front-b-suspend-state {
+		mux {
+			pins = "gpio52", "gpio40";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio52", "gpio40";
+			bias-disable;
+			drive-strength = <2>;
+		};
+	};
+};
+
+#include "tulip-camera-sensor.dtsi"
+
+/ {
+	gpio-keys {
+		switch-lid {
+			gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
+		};
+	};
+};
+
+&hall_int_active {
+	pins = "gpio75";
+};
+
+&pm660_haptics {
+	qcom,actuator-type = "erm";
+	qcom,vmax-mv = <3000>;
+	/delete-node/ wf_0;
+	/delete-node/ wf_1;
+	/delete-node/ wf_2;
+	/delete-node/ wf_3;
+	/delete-node/ wf_4;
+	/delete-node/ wf_5;
+};
+
+&pm660_typec {
+	status = "disabled";
+	/delete-node/ connector;
+};
+
+&usb3_wayne {
+	dr_mode = "peripheral";
+	/delete-property/ usb-role-switch;
+	/delete-property/ role-switch-default-mode;
+	/delete-node/ ports;
+};
+
+&rpm_requests {
+	regulators-1 {
+		vreg_l18a_1p8: l18 {
+			regulator-min-microvolt = <1780000>;
+			regulator-max-microvolt = <1950000>;
+			regulator-enable-ramp-delay = <250>;
+			regulator-always-on;
+		};
+	};
+};
