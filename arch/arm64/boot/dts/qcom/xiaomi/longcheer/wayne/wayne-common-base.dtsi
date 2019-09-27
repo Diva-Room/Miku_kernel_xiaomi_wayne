@@ -61,3 +61,17 @@
 	qcom,mdss-dsi-bl-max-level = <4095>;
 	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
 };
+
+&wcd_usbc_analog_en1_gpio {
+	status = "okay";
+};
+
+&wcd_usbc_analog_en2n_gpio {
+	status = "okay";
+};
+
+&int_codec {
+	qcom,msm-mbhc-usbc-audio-supported = <1>;
+	qcom,usbc-analog-en1_gpio = <&wcd_usbc_analog_en1_gpio>;
+	qcom,usbc-analog-en2_n_gpio = <&wcd_usbc_analog_en2n_gpio>;
+};
