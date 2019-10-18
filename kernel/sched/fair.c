@@ -13372,6 +13372,7 @@ static struct sched_group *sched_balance_find_src_group(struct lb_env *env)
 {
 	struct sg_lb_stats *local, *busiest;
 	struct sd_lb_stats sds;
+	bool balance_siblings = false;
 	int out_balance = 1;
 
 	init_sd_lb_stats(&sds);
@@ -13394,9 +13395,11 @@ static struct sched_group *sched_balance_find_src_group(struct lb_env *env)
 
 	trace_android_rvh_sched_balance_find_src_group(sds.busiest, env->dst_rq, &out_balance);
 	if (!is_rd_overutilized(env->dst_rq->rd) &&
-	    rcu_dereference_all(env->dst_rq->rd->pd) && out_balance &&
-	    !eas_balance_siblings(env, sds.busiest, busiest))
-		goto out_balanced;
+	    rcu_dereference_all(env->dst_rq->rd->pd) && out_balance) {
+		balance_siblings = eas_balance_siblings(env, sds.busiest, busiest);
+		if (!balance_siblings)
+			goto out_balanced;
+	}
 
 	/* ASYM feature bypasses nice load balance check */
 	if (busiest->group_type == group_asym_packing)
@@ -13489,12 +13492,13 @@ static struct sched_group *sched_balance_find_src_group(struct lb_env *env)
 			goto out_balanced;
 		}
 
-		if (busiest->sum_h_nr_running == 1) {
-			/*
-			 * busiest doesn't have any tasks waiting to run
-			 */
+		/*
+		 * A single fair task can still be waiting behind another
+		 * scheduling class. The newidle exception already verified
+		 * that the source has at least two runnable tasks.
+		 */
+		if (busiest->sum_h_nr_running == 1 && !balance_siblings)
 			goto out_balanced;
-		}
 	}
 
 force_balance:
