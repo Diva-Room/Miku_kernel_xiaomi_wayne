@@ -362,6 +362,7 @@ static int get_v4l2_plane32(struct v4l2_plane *p64,
 		.m		= m,
 		.data_offset	= plane32.data_offset,
 	};
+	memcpy(p64->reserved, plane32.reserved, sizeof(p64->reserved));
 
 	return 0;
 }
@@ -391,6 +392,7 @@ static int put_v4l2_plane32(struct v4l2_plane *p64,
 		plane32.m.fd = p64->m.fd;
 		break;
 	}
+	memcpy(plane32.reserved, p64->reserved, sizeof(plane32.reserved));
 
 	if (copy_to_user(p32, &plane32, sizeof(plane32)))
 		return -EFAULT;
