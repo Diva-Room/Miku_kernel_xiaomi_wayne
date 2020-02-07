@@ -1,0 +1,407 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "../../sdm660/xiaomi-sdm660-common.dtsi"
+#include "display/dsi-panel-jdi-fhd-r63452-cmd.dtsi"
+#include "display/dsi-panel-sharp-fhd-td4322-cmd.dtsi"
+
+&battery {
+	charge-full-design-microamp-hours = <3500000>;
+};
+
+&mdss_dsi0 {
+	qcom,dsi-pref-prim-pan = <&dsi_jdi_fhd_r63452_cmd>;
+	wqhd-vddio-supply = <&disp_vdd_vreg>;
+};
+
+&dsi_jdi_fhd_r63452_cmd {
+	qcom,mdss-dsi-panel-timings-phy-v2 = [24 1f 08 09 05 03 04 a0
+		24 1f 08 09 05 03 04 a0
+		24 1f 08 09 05 03 04 a0
+		24 1f 08 09 05 03 04 a0
+		24 1b 08 09 05 03 04 a0];
+	qcom,mdss-dsi-t-clk-post = <0x07>;
+	qcom,mdss-dsi-t-clk-pre = <0x28>;
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&dsi_sharp_fhd_td4322_cmd {
+	qcom,mdss-dsi-panel-timings-phy-v2 = [24 1f 08 09 05 03 04 a0
+		24 1f 08 09 05 03 04 a0
+		24 1f 08 09 05 03 04 a0
+		24 1f 08 09 05 03 04 a0
+		24 1b 08 09 05 03 04 a0];
+	qcom,mdss-dsi-t-clk-post = <0x07>;
+	qcom,mdss-dsi-t-clk-pre = <0x28>;
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&blsp_i2c4 {
+	status = "okay";
+
+	synaptics_dsi_i2c@20 {
+		compatible = "synaptics,dsx-i2c-force";
+		reg = <0x20>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <67 0x2008>;
+		lab-supply = <&pm660l_lcdb_ldo>;
+		ibb-supply = <&pm660l_lcdb_ncp>;
+		disp-supply = <&disp_vdd_vreg>;
+		avdd-supply = <&disp_vddts_vreg>;
+		synaptics,lab-reg-name = "lab";
+		synaptics,ibb-reg-name = "ibb";
+		synaptics,disp-reg-name = "disp";
+		synaptics,bus-reg-name = "avdd";
+		synaptics,ub-i2c-addr = <0x2c>;
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend";
+		pinctrl-0 = <&ts_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		synaptics,mdss-dsi-reset = <&tlmm 53 0>;
+		synaptics,reset-gpio = <&tlmm 66 0x00>;
+		synaptics,irq-gpio = <&tlmm 67 0x2008>;
+		synaptics,reset-gpio-name = "dsx_reset";
+		synaptics,irq-gpio-name = "dsx_irq";
+		synaptics,irq-on-state = <0>;
+		synaptics,irq-flags = <0x2008>;
+		synaptics,power-delay-ms = <5>;
+		synaptics,reset-delay-ms = <200>;
+		synaptics,reset-active-ms = <5>;
+		synaptics,power-on-state = <1>;
+		synaptics,reset-on-state = <0>;
+		synaptics,mdss-reset-state = <1>;
+		synaptics,panel-is-incell;
+		synaptics,cap-button-codes = <158 139 102>;
+		synaptics,tp-id-byte = /bits/ 8 <0>;
+		synaptics,config-array-size = <3>;
+		status = "okay";
+
+		synaptics,cfg_1 {
+			synaptics,chip-id = <0>;
+			synaptics,chip-id-name = "S3330";
+			synaptics,tp-id = /bits/ 8 <0x31>;
+			synaptics,fw-name = "synaptics_jdi_3330_c8.fw";
+			synaptics,clicknum-file-name = "synaptics+jdi";
+		};
+
+		synaptics,cfg_2 {
+			synaptics,chip-id = <1>;
+			synaptics,chip-id-name = "S3331";
+			synaptics,tp-id = /bits/ 8 <0x31>;
+		};
+
+		synaptics,cfg_3 {
+			synaptics,chip-id = <2>;
+			synaptics,chip-id-name = "TD4322";
+			synaptics,chip-is-tddi;
+			synaptics,disp-pre-on-sleep = <10>;
+			synaptics,disp-post-on-sleep = <10>;
+			synaptics,disp-pre-off-sleep = <10>;
+			synaptics,disp-post-off-sleep = <0>;
+			synaptics,lab-pre-on-sleep = <0>;
+			synaptics,lab-post-on-sleep = <10>;
+			synaptics,lab-pre-off-sleep = <10>;
+			synaptics,lab-post-off-sleep = <0>;
+			synaptics,ibb-pre-on-sleep = <0>;
+			synaptics,ibb-post-on-sleep = <10>;
+			synaptics,ibb-pre-off-sleep = <10>;
+			synaptics,ibb-post-off-sleep = <0>;
+			synaptics,tp-id = /bits/ 8 <0x34>;
+			synaptics,fw-name = "synaptics_sharp_4322_c8.fw";
+			synaptics,clicknum-file-name = "synaptics+sharp";
+		};
+	};
+};
+
+&blsp_i2c6 {
+	status = "okay";
+
+	nq@28 {
+		compatible = "qcom,nq-nci";
+		reg = <0x28>;
+		qcom,nq-irq = <&tlmm 48 0x00>;
+		qcom,nq-ven = <&tlmm 65 0x00>;
+		qcom,nq-firm = <&tlmm 42 0x00>;
+		qcom,nq-clkreq = <&pm660_gpios 4 0x00>;
+		qcom,nq-esepwr = <&tlmm 45 0x00>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <48 0>;
+		interrupt-names = "nfc_irq";
+		qcom,clk-src = "BBCLK3";
+		clocks = <&rpmcc RPM_SMD_LN_BB_CLK3_PIN>;
+		clock-names = "ref_clk";
+		pinctrl-names = "nfc_active", "nfc_suspend";
+		pinctrl-0 = <&nfc_int_active &nfc_enable_active>;
+		pinctrl-1 = <&nfc_int_suspend &nfc_enable_suspend>;
+		status = "okay";
+	};
+};
+
+&blsp_i2c8 {
+	status = "disabled";
+};
+
+&soc {
+	blsp_spi8: spi@c1b8000 {
+		compatible = "qcom,spi-qup-v2.2.1";
+		reg = <0x0c1b8000 0x600>;
+		interrupts = <GIC_SPI 104 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&gcc GCC_BLSP2_QUP4_SPI_APPS_CLK>,
+			 <&gcc GCC_BLSP2_AHB_CLK>;
+		clock-names = "core", "iface";
+		dmas = <&blsp2_dma 10>, <&blsp2_dma 11>;
+		dma-names = "tx", "rx";
+		pinctrl-names = "default", "sleep";
+		pinctrl-0 = <&spi8_default>;
+		pinctrl-1 = <&spi8_sleep>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		status = "okay";
+
+		irled@0 {
+			compatible = "ir-spi-led";
+			reg = <0>;
+			spi-max-frequency = <1000000>;
+		};
+	};
+
+	us_euro_gpio: msm_cdc_pinctrl_us_euro {
+		compatible = "qcom,msm-cdc-pinctrl";
+		pinctrl-names = "aud_active", "aud_sleep";
+		pinctrl-0 = <&wcd_gnd_mic_swap_active>;
+		pinctrl-1 = <&wcd_gnd_mic_swap_idle>;
+	};
+};
+
+/* Disable primary MI2S pinctrl so blsp_i2c4 touch owns GPIO14/15 cleanly */
+&cdc_pri_mi2s_gpios {
+	status = "disabled";
+};
+
+&int_codec {
+	/delete-property/ qcom,pri-mi2s-gpios;
+	qcom,asel-gpio = <&pm660_gpios 13 0>;
+	qcom,audio-uart-sw-gpio = <&tlmm 77 0>;
+	qcom,us-euro-gpios = <&us_euro_gpio>;
+	qcom,us-euro-switch-en-gpio = <&us_euro_gpio>;
+};
+
+/ {
+	disp_vdd_vreg: disp-vdd-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "disp_vdd_vreg";
+		startup-delay-us = <4000>;
+		enable-active-high;
+		regulator-boot-on;
+		gpio = <&tlmm 62 0>;
+	};
+
+	disp_vddts_vreg: disp-vddts-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "disp_vddts_vreg";
+		startup-delay-us = <4000>;
+		enable-active-high;
+		regulator-boot-on;
+		gpio = <&tlmm 73 0>;
+	};
+
+	fp_vdd_vreg: fp-vdd-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "fp_vdd_vreg";
+		startup-delay-us = <4000>;
+		enable-active-high;
+		regulator-always-on;
+		gpio = <&tlmm 64 0>;
+	};
+
+	fpc1020 {
+		fpc,gpio_rst = <&tlmm 55 0x0>;
+		vdd_ana-supply = <&fp_vdd_vreg>;
+		pinctrl-0 = <&msm_gpio_55>;
+		pinctrl-1 = <&msm_gpio_55_output_high>;
+	};
+};
+
+&tlmm {
+	msm_gpio_55: fp-reset-55-low-state {
+		pins = "gpio55";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	msm_gpio_55_output_high: fp-reset-55-high-state {
+		pins = "gpio55";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+
+	spi8_default: spi8-default-state {
+		pins = "gpio28", "gpio29", "gpio30", "gpio31";
+		function = "blsp_spi8_a";
+		drive-strength = <6>;
+		bias-disable;
+	};
+
+	spi8_sleep: spi8-sleep-state {
+		pins = "gpio28", "gpio29", "gpio30", "gpio31";
+		function = "blsp_spi8_a";
+		drive-strength = <6>;
+		bias-disable;
+	};
+
+	nfc_int_active: nfc-int-active-state {
+		pins = "gpio48";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	nfc_int_suspend: nfc-int-suspend-state {
+		pins = "gpio48";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	nfc_enable_active: nfc-enable-active-state {
+		pins = "gpio65", "gpio42", "gpio45";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	nfc_enable_suspend: nfc-enable-suspend-state {
+		pins = "gpio65", "gpio42", "gpio45";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	wcd_gnd_mic_swap_idle: wcd-gnd-mic-swap-idle-state {
+		pins = "gpio63";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+		output-low;
+	};
+
+	wcd_gnd_mic_swap_active: wcd-gnd-mic-swap-active-state {
+		pins = "gpio63";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+};
+
+&adsp_pil {
+	firmware-name = "adsp_c8.mdt";
+};
+
+&rpm_requests {
+	regulators-1 {
+		vreg_l14a_1p8: l14 {
+			regulator-min-microvolt = <1710000>;
+			regulator-max-microvolt = <1952000>;
+			regulator-enable-ramp-delay = <250>;
+		};
+	};
+};
+
+&tlmm {
+	cam_sensor_rear_active: cam-sensor-rear-active-state {
+		mux {
+			pins = "gpio46", "gpio44";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio46", "gpio44";
+			bias-disable;
+			drive-strength = <2>;
+		};
+	};
+
+	cam_sensor_rear_suspend: cam-sensor-rear-suspend-state {
+		mux {
+			pins = "gpio46", "gpio44";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio46", "gpio44";
+			bias-disable;
+			drive-strength = <2>;
+		};
+	};
+
+	cam_sensor_front_active_jason: cam-sensor-front-active-jason-state {
+		mux {
+			pins = "gpio47", "gpio44", "gpio49";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio47", "gpio44", "gpio49";
+			bias-disable;
+			drive-strength = <2>;
+		};
+	};
+};
+
+#include "jason-camera-sensor.dtsi"
+
+/ {
+	gpio-keys {
+		switch-lid {
+			gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
+		};
+	};
+};
+
+&hall_int_active {
+	pins = "gpio75";
+};
+
+&pm660_haptics {
+	qcom,vmax-mv = <2900>;
+	qcom,play-rate-us = <4878>;
+	qcom,lra-auto-resonance-mode = "qwd";
+	/delete-property/ qcom,lra-allow-variable-play-rate;
+
+	wf_0 {
+		qcom,wf-vmax-mv = <2900>;
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_1 {
+		qcom,wf-vmax-mv = <2900>;
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_2 {
+		qcom,wf-vmax-mv = <2900>;
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_3 {
+		qcom,wf-vmax-mv = <2900>;
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_4 {
+		qcom,wf-vmax-mv = <2900>;
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_5 {
+		qcom,wf-vmax-mv = <2900>;
+		qcom,wf-play-rate-us = <4878>;
+	};
+};

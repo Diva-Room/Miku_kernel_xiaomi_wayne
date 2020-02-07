@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Device tree for Xiaomi Mi Note 3 (jason).
+ */
+
+/dts-v1/;
+
+#include "xiaomi/mi/jason/jason-sdm660.dtsi"
+
+/ {
+	model = "Xiaomi Mi Note 3";
+	compatible = "xiaomi,jason", "qcom,sdm660";
+	chassis-type = "handset";
+
+	/* Required for Xiaomi bootloader to select the appended DTB */
+	qcom,msm-id = <317 0x0>;
+	qcom,board-id = <30 0>;
+	qcom,pmic-id = <0x0001001b 0x0101011a 0x0 0x0>,
+		       <0x0001001b 0x0201011a 0x0 0x0>;
+
+	aliases {
+		/delete-property/ mmc1;
+	};
+};
