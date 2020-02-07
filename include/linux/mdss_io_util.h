@@ -92,10 +92,32 @@ struct dss_module_power {
 
 #ifdef CONFIG_FB_MSM_MDSS
 int mdss_prim_panel_fb_unblank(int timeout);
+bool mdss_panel_is_prim(void *fbinfo);
+bool mdss_prim_panel_is_dead(void);
+void mdss_panel_reset_skip_enable(bool enable);
+void mdss_dsi_ulps_enable(bool enable);
+void mdss_dsi_ulps_suspend_enable(bool enable);
 #else
 static inline int mdss_prim_panel_fb_unblank(int timeout)
 {
 	return 0;
+}
+static inline bool mdss_panel_is_prim(void *fbinfo)
+{
+	return false;
+}
+static inline bool mdss_prim_panel_is_dead(void)
+{
+	return false;
+}
+static inline void mdss_panel_reset_skip_enable(bool enable)
+{
+}
+static inline void mdss_dsi_ulps_enable(bool enable)
+{
+}
+static inline void mdss_dsi_ulps_suspend_enable(bool enable)
+{
 }
 #endif
 
