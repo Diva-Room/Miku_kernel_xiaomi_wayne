@@ -15,7 +15,7 @@
 
 	/* Required for Xiaomi bootloader to select the appended DTB */
 	qcom,msm-id = <317 0x0>;
-	qcom,board-id = <8 0>;
+	qcom,board-id = <0x030008 0>, <8 0>;
 	qcom,pmic-id = <0x0001001b 0x0101011a 0x0 0x0>,
 		       <0x0001001b 0x0201011a 0x0 0x0>,
 		       <0x0001001b 0x0102001a 0x0 0x0>;
