@@ -225,6 +225,10 @@
 		pinctrl-0 = <&msm_gpio_55>;
 		pinctrl-1 = <&msm_gpio_55_output_high>;
 	};
+
+	goodix_fp {
+		fp-gpio-reset = <&tlmm 55 0x0>;
+	};
 };
 
 &tlmm {
