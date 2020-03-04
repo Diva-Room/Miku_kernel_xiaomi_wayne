@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Ramoops reserved memory configuration for Xiaomi SDM660/SDM636 family.
+ */
+
+/ {
+	reserved-memory {
+		ramoops@a0000000 {
+			compatible = "ramoops";
+			reg = <0x0 0xa0000000 0x0 0x400000>;
+			no-map;
+			record-size = <0x0>;
+			console-size = <0x200000>;
+			ftrace-size = <0x0>;
+			pmsg-size = <0x200000>;
+		};
+	};
+};
