@@ -4,3 +4,43 @@ config MDSS_IO_UTIL
 	help
 	  Shared MDSS helper routines for register I/O, clocks, regulators,
 	  and GPIOs used by the MDSS DSI PLL and display drivers.
+
+config FB_MSM
+	bool "MSM Framebuffer support"
+	depends on FB && ARCH_QCOM
+	help
+	  Enable Qualcomm Technologies, Inc. MSM framebuffer / MDSS display
+	  driver support.
+
+if FB_MSM
+
+config FB_MSM_MDSS_COMMON
+	bool
+
+config FB_MSM_MDSS
+	bool "MDSS HW"
+	select FB_MSM_MDSS_COMMON
+	select MDSS_IO_UTIL
+	select FB_NOTIFY
+	select SYNC_FILE
+	select FB_IOMEM_HELPERS
+	select FB_DEVICE
+	help
+	  The Mobile Display Sub System (MDSS) driver supports devices which
+	  contain MDSS hardware block.
+
+config FB_MSM_MDSS_DSI_CTRL_STATUS
+	bool "DSI controller status check feature"
+	depends on FB_MSM_MDSS
+	help
+	  Check DSI controller status periodically (default period is 5
+	  seconds) by sending Bus-Turn-Around (BTA) command.
+
+config FB_MSM_MDSS_XLOG_DEBUG
+	bool "Enable MDSS debugging xlog feature"
+	depends on FB_MSM_MDSS && DEBUG_FS
+	help
+	  The MDSS XLOG feature provides logging infrastructure for MDP
+	  and DSI debugging via debugfs.
+
+endif
