@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config MDSS_IO_UTIL
+	bool "MDSS I/O, clock, and regulator utility helpers"
+	help
+	  Shared MDSS helper routines for register I/O, clocks, regulators,
+	  and GPIOs used by the MDSS DSI PLL and display drivers.
