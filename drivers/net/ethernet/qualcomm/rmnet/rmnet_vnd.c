@@ -70,7 +70,8 @@ static int rmnet_vnd_headroom(struct rmnet_port *port)
 
 	headroom = sizeof(struct rmnet_map_header);
 
-	if (port->data_format & RMNET_FLAGS_EGRESS_MAP_CKSUMV4)
+	if (port->data_format & (RMNET_FLAGS_EGRESS_MAP_CKSUMV3 |
+				 RMNET_FLAGS_EGRESS_MAP_CKSUMV4))
 		headroom += sizeof(struct rmnet_map_ul_csum_header);
 
 	return headroom;

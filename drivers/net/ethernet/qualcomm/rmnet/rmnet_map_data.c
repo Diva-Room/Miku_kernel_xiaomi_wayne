@@ -197,6 +197,25 @@ rmnet_map_ipv4_ul_csum_header(struct iphdr *iphdr,
 	rmnet_map_complement_ipv4_txporthdr_csum_field(iphdr);
 }
 
+static void
+rmnet_map_ipv4_ul_csumv3_header(struct iphdr *iphdr,
+				struct rmnet_map_ul_csum_header *ul_header,
+				struct sk_buff *skb)
+{
+	u16 val;
+
+	val = MAP_CSUM_UL_ENABLED_FLAG;
+	if (iphdr->protocol == IPPROTO_UDP)
+		val |= MAP_CSUM_UL_UDP_FLAG;
+	val |= skb->csum_offset & MAP_CSUM_UL_OFFSET_MASK;
+
+	ul_header->csum_start_offset = htons((u16)(skb_transport_header(skb) -
+					     (unsigned char *)iphdr));
+	ul_header->csum_info = htons(val);
+
+	skb->ip_summed = CHECKSUM_NONE;
+}
+
 #if IS_ENABLED(CONFIG_IPV6)
 static void
 rmnet_map_complement_ipv6_txporthdr_csum_field(struct ipv6hdr *ip6h)
@@ -231,11 +250,37 @@ rmnet_map_ipv6_ul_csum_header(struct ipv6hdr *ipv6hdr,
 
 	rmnet_map_complement_ipv6_txporthdr_csum_field(ipv6hdr);
 }
+
+static void
+rmnet_map_ipv6_ul_csumv3_header(struct ipv6hdr *ipv6hdr,
+				struct rmnet_map_ul_csum_header *ul_header,
+				struct sk_buff *skb)
+{
+	u16 val;
+
+	val = MAP_CSUM_UL_ENABLED_FLAG;
+	if (ipv6hdr->nexthdr == IPPROTO_UDP)
+		val |= MAP_CSUM_UL_UDP_FLAG;
+	val |= skb->csum_offset & MAP_CSUM_UL_OFFSET_MASK;
+
+	ul_header->csum_start_offset = htons((u16)(skb_transport_header(skb) -
+					     (unsigned char *)ipv6hdr));
+	ul_header->csum_info = htons(val);
+
+	skb->ip_summed = CHECKSUM_NONE;
+}
 #else
 static void
 rmnet_map_ipv6_ul_csum_header(void *ip6hdr,
 			      struct rmnet_map_ul_csum_header *ul_header,
 			      struct sk_buff *skb)
+{
+}
+
+static void
+rmnet_map_ipv6_ul_csumv3_header(void *ip6hdr,
+				struct rmnet_map_ul_csum_header *ul_header,
+				struct sk_buff *skb)
 {
 }
 #endif
@@ -437,6 +482,51 @@ int rmnet_map_checksum_downlink_packet(struct sk_buff *skb, u16 len)
 	return -EPROTONOSUPPORT;
 }
 
+static void rmnet_map_v3_checksum_uplink_packet(struct sk_buff *skb,
+						struct net_device *orig_dev)
+{
+	struct rmnet_priv *priv = netdev_priv(orig_dev);
+	struct rmnet_map_ul_csum_header *ul_header;
+	void *iphdr;
+
+	if (unlikely(!(orig_dev->features &
+		     (NETIF_F_IP_CSUM | NETIF_F_IPV6_CSUM))))
+		goto sw_csum_push;
+
+	if (skb->ip_summed != CHECKSUM_PARTIAL)
+		goto sw_csum_push;
+
+	if (skb->protocol == htons(ETH_P_IP)) {
+		iphdr = skb->data;
+		ul_header = (struct rmnet_map_ul_csum_header *)
+			    skb_push(skb, sizeof(struct rmnet_map_ul_csum_header));
+		rmnet_map_ipv4_ul_csumv3_header(iphdr, ul_header, skb);
+		priv->stats.csum_hw++;
+		return;
+	}
+
+	if (IS_ENABLED(CONFIG_IPV6) && skb->protocol == htons(ETH_P_IPV6)) {
+		iphdr = skb->data;
+		ul_header = (struct rmnet_map_ul_csum_header *)
+			    skb_push(skb, sizeof(struct rmnet_map_ul_csum_header));
+		rmnet_map_ipv6_ul_csumv3_header(iphdr, ul_header, skb);
+		priv->stats.csum_hw++;
+		return;
+	}
+
+	priv->stats.csum_err_invalid_ip_version++;
+
+sw_csum_push:
+	if (skb->ip_summed == CHECKSUM_PARTIAL)
+		skb_checksum_help(skb);
+
+	ul_header = (struct rmnet_map_ul_csum_header *)
+		    skb_push(skb, sizeof(struct rmnet_map_ul_csum_header));
+	memset(ul_header, 0, sizeof(*ul_header));
+
+	priv->stats.csum_sw++;
+}
+
 static void rmnet_map_v4_checksum_uplink_packet(struct sk_buff *skb,
 						struct net_device *orig_dev)
 {
@@ -486,6 +576,9 @@ void rmnet_map_checksum_uplink_packet(struct sk_buff *skb,
 				      int csum_type)
 {
 	switch (csum_type) {
+	case RMNET_FLAGS_EGRESS_MAP_CKSUMV3:
+		rmnet_map_v3_checksum_uplink_packet(skb, orig_dev);
+		break;
 	case RMNET_FLAGS_EGRESS_MAP_CKSUMV4:
 		rmnet_map_v4_checksum_uplink_packet(skb, orig_dev);
 		break;
