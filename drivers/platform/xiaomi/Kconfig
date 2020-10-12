@@ -23,6 +23,10 @@ config MACH_XIAOMI_JASON
 	bool "Xiaomi Mi Note 3 (jason)"
 	select MACH_MI
 
+config MACH_XIAOMI_PLATINA
+	bool "Xiaomi Mi 8 Lite (platina)"
+	select MACH_MI
+
 config MACH_XIAOMI_WAYNE
 	bool "Xiaomi Mi 6X (wayne)"
 	select MACH_LONGCHEER
