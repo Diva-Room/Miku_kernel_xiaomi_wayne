@@ -1,0 +1,430 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "../../sdm660/xiaomi-sdm660-common.dtsi"
+#include "../../sdm660/xiaomi-sdm660-sdhc2.dtsi"
+#include "display/dsi-panel-boe-fhd-td4320-video.dtsi"
+#include "display/dsi-panel-csot-fhd-ft8719-video.dtsi"
+#include "display/dsi-panel-tianma-fhd-ili7807d-video.dtsi"
+#include "display/dsi-panel-tianma-fhd-nt36672a-video.dtsi"
+
+&battery {
+	charge-full-design-microamp-hours = <3350000>;
+};
+
+&mdss_dsi0 {
+	qcom,dsi-pref-prim-pan = <&dsi_tianma_fhd_nt36672a_video>;
+};
+
+&dsi_boe_fhd_td4320_video {
+	qcom,mdss-dsi-panel-timings-phy-v2 = [26 20 0a 0b 06 03 04 a0
+		26 20 0a 0b 06 03 04 a0
+		26 20 0a 0b 06 03 04 a0
+		26 20 0a 0b 06 03 04 a0
+		26 21 0a 0b 06 03 04 a0];
+	qcom,mdss-dsi-t-clk-post = <0x0f>;
+	qcom,mdss-dsi-t-clk-pre = <0x38>;
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&dsi_csot_fhd_ft8719_video {
+	qcom,mdss-dsi-panel-timings-phy-v2 = [26 20 0a 0b 06 03 04 a0
+		26 20 0a 0b 06 03 04 a0
+		26 20 0a 0b 06 03 04 a0
+		26 20 0a 0b 06 03 04 a0
+		26 21 0a 0b 06 03 04 a0];
+	qcom,mdss-dsi-t-clk-post = <0x0f>;
+	qcom,mdss-dsi-t-clk-pre = <0x38>;
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&dsi_tianma_fhd_ili7807d_video {
+	qcom,mdss-dsi-panel-timings-phy-v2 = [26 20 0a 0d 06 03 04 a0
+		26 20 0a 0d 06 03 04 a0
+		26 20 0a 0d 06 03 04 a0
+		26 20 0a 0d 06 03 04 a0
+		26 21 0a 0b 06 03 04 a0];
+	qcom,mdss-dsi-t-clk-post = <0x0f>;
+	qcom,mdss-dsi-t-clk-pre = <0x38>;
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&dsi_tianma_fhd_nt36672a_video {
+	qcom,mdss-dsi-panel-timings-phy-v2 = [26 20 0a 0b 06 03 04 a0
+		26 20 0a 0b 06 03 04 a0
+		26 20 0a 0b 06 03 04 a0
+		26 20 0a 0b 06 03 04 a0
+		26 21 0a 0b 06 03 04 a0];
+	qcom,mdss-dsi-t-clk-post = <0x0f>;
+	qcom,mdss-dsi-t-clk-pre = <0x38>;
+	qcom,mdss-dsi-bl-pmic-control-type = "bl_ctrl_wled";
+	qcom,mdss-dsi-bl-min-level = <1>;
+	qcom,mdss-dsi-bl-max-level = <4095>;
+	qcom,mdss-brightness-max-level = <4095>;
+	qcom,panel-supply-entries = <&dsi_panel_pwr_supply>;
+};
+
+&blsp_i2c4 {
+	status = "okay";
+
+	novatek@62 {
+		compatible = "novatek,NVT-ts";
+		reg = <0x62>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <67 0x2008>;
+		vcc_i2c-supply = <&vreg_l11a_1p8>;
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend";
+		pinctrl-0 = <&ts_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		novatek,reset-gpio = <&tlmm 66 0x00>;
+		novatek,irq-gpio = <&tlmm 67 0x2001>;
+	};
+
+	focaltech@38 {
+		compatible = "focaltech,fts_ts";
+		reg = <0x38>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <67 0x2008>;
+		vddio-supply = <&vreg_l11a_1p8>;
+		i2c-supply = <&vreg_l14a_1p8>;
+		lab-supply = <&pm660l_lcdb_ldo>;
+		ibb-supply = <&pm660l_lcdb_ncp>;
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend";
+		pinctrl-0 = <&ts_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		focaltech,reset-gpio = <&tlmm 66 0x01>;
+		focaltech,lcd-reset-gpio = <&tlmm 53 0x00>;
+		focaltech,irq-gpio = <&tlmm 67 0x02>;
+		focaltech,max-touch-number = <10>;
+		focaltech,display-coords = <0 0 1080 2280>;
+		status = "okay";
+	};
+
+	synaptics_tcm@20 {
+		compatible = "synaptics,tcm-i2c";
+		reg = <0x20>;
+		synaptics,ubl-i2c-addr = <0x2c>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <67 0x2008>;
+		vdd-supply = <&vreg_l11a_1p8>;
+		synaptics,bus-reg-name = "vdd";
+		i2c-supply = <&vreg_l14a_1p8>;
+		lab-supply = <&pm660l_lcdb_ldo>;
+		ibb-supply = <&pm660l_lcdb_ncp>;
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend";
+		pinctrl-0 = <&ts_active>;
+		pinctrl-1 = <&ts_int_suspend &ts_reset_suspend>;
+		synaptics,irq-gpio = <&tlmm 67 0x00>;
+		synaptics,irq-flags = <0x2008>;
+		synaptics,irq-on-state = <0>;
+		synaptics,power-delay-ms = <200>;
+		synaptics,reset-gpio = <&tlmm 66 0x00>;
+		synaptics,mdss-reset = <&tlmm 53 0x00>;
+		synaptics,reset-on-state = <0>;
+		synaptics,reset-active-ms = <20>;
+		synaptics,reset-delay-ms = <200>;
+		status = "okay";
+	};
+};
+
+&blsp_i2c2 {
+	status = "okay";
+
+	tfa98xx@34 {
+		compatible = "nxp,tfa98xx";
+		reg = <0x34>;
+		reset-gpio = <&tlmm 43 0>;
+		irq-gpio = <&tlmm 48 0>;
+		nxp,spk-id-pin = <&spk_id_pin>;
+		status = "okay";
+	};
+};
+
+/* Disable primary MI2S pinctrl so blsp_i2c4 touch owns GPIO14/15 cleanly */
+&cdc_pri_mi2s_gpios {
+	status = "disabled";
+};
+
+/ {
+	aliases {
+		i2c2 = &blsp_i2c2;
+	};
+
+	fp_vdd_vreg: fp-vdd-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "fp_vdd_vreg";
+		startup-delay-us = <4000>;
+		enable-active-high;
+		regulator-always-on;
+		gpio = <&tlmm 64 0>;
+	};
+
+	fpc1020 {
+		fpc,gpio_rst = <&tlmm 55 0x0>;
+		vdd_ana-supply = <&fp_vdd_vreg>;
+		pinctrl-0 = <&msm_gpio_55>;
+		pinctrl-1 = <&msm_gpio_55_output_high>;
+	};
+
+	goodix_fp {
+		fp-gpio-reset = <&tlmm 55 0x0>;
+	};
+};
+
+&tlmm {
+	msm_gpio_55: fp-reset-55-low-state {
+		pins = "gpio55";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	msm_gpio_55_output_high: fp-reset-55-high-state {
+		pins = "gpio55";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+};
+
+&rpm_requests {
+	regulators-1 {
+		vreg_l14a_1p8: l14 {
+			regulator-min-microvolt = <1710000>;
+			regulator-max-microvolt = <1952000>;
+			regulator-enable-ramp-delay = <250>;
+		};
+	};
+};
+
+&tlmm {
+	cam_sensor_rear_active: cam-sensor-rear-active-state {
+		mux {
+			pins = "gpio46", "gpio44";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio46", "gpio44";
+			bias-disable;
+			drive-strength = <2>;
+		};
+	};
+
+	cam_sensor_rear_suspend: cam-sensor-rear-suspend-state {
+		mux {
+			pins = "gpio46", "gpio44";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio46", "gpio44";
+			bias-disable;
+			drive-strength = <2>;
+		};
+	};
+};
+
+#include "platina-camera-sensor.dtsi"
+
+/ {
+	gpio-keys {
+		switch-lid {
+			gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
+		};
+	};
+};
+
+&hall_int_active {
+	pins = "gpio75";
+};
+
+&pm660_haptics {
+	qcom,vmax-mv = <3100>;
+	qcom,play-rate-us = <4878>;
+	qcom,lra-auto-resonance-mode = "qwd";
+	/delete-property/ qcom,lra-allow-variable-play-rate;
+
+	wf_0 {
+		qcom,wf-vmax-mv = <3100>;
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_1 {
+		qcom,wf-vmax-mv = <3100>;
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_2 {
+		qcom,wf-vmax-mv = <3100>;
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_3 {
+		qcom,wf-vmax-mv = <3100>;
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_4 {
+		qcom,wf-vmax-mv = <3100>;
+		qcom,wf-play-rate-us = <4878>;
+	};
+
+	wf_5 {
+		qcom,wf-vmax-mv = <3100>;
+		qcom,wf-play-rate-us = <4878>;
+	};
+};
+
+&tlmm {
+	sec_mi2s_active: sec-mi2s-active-state {
+		pins = "gpio24", "gpio25";
+		function = "sec_mi2s";
+		drive-strength = <8>;
+		bias-disable;
+		output-high;
+	};
+
+	sec_mi2s_sleep: sec-mi2s-sleep-state {
+		pins = "gpio24", "gpio25";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+		input-enable;
+	};
+
+	sec_mi2s_sd0_active: sec-mi2s-sd0-active-state {
+		pins = "gpio26";
+		function = "sec_mi2s";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	sec_mi2s_sd0_sleep: sec-mi2s-sd0-sleep-state {
+		pins = "gpio26";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+		input-enable;
+	};
+
+	sec_mi2s_sd1_active: sec-mi2s-sd1-active-state {
+		pins = "gpio27";
+		function = "sec_mi2s";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	sec_mi2s_sd1_sleep: sec-mi2s-sd1-sleep-state {
+		pins = "gpio27";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+		input-enable;
+	};
+
+	spk_id_pull_down: spk-id-pull-down-state {
+		pins = "gpio113";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-down;
+		input-enable;
+	};
+
+	spk_id_pull_up: spk-id-pull-up-state {
+		pins = "gpio113";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-up;
+		input-enable;
+	};
+
+	spk_id_no_pull: spk-id-no-pull-state {
+		pins = "gpio113";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-disable;
+		input-enable;
+	};
+
+	smb_int_default: smb-int-default-state {
+		pins = "gpio21";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	wcd_gnd_mic_swap_idle: wcd-gnd-mic-swap-idle-state {
+		pins = "gpio63";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+		output-low;
+	};
+
+	wcd_gnd_mic_swap_active: wcd-gnd-mic-swap-active-state {
+		pins = "gpio63";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+};
+
+&soc {
+	cdc_sec_mi2s_gpios: msm_cdc_pinctrl_sec_mi2s {
+		compatible = "qcom,msm-cdc-pinctrl";
+		pinctrl-names = "aud_active", "aud_sleep";
+		pinctrl-0 = <&sec_mi2s_active &sec_mi2s_sd0_active
+			     &sec_mi2s_sd1_active>;
+		pinctrl-1 = <&sec_mi2s_sleep &sec_mi2s_sd0_sleep
+			     &sec_mi2s_sd1_sleep>;
+	};
+
+	spk_id_pin: spk-id-pin@113 {
+		compatible = "audio,speaker-id";
+		audio,speaker-id-gpio = <&tlmm 113 0>;
+		pinctrl-names = "pull_down", "pull_up", "no_pull";
+		pinctrl-0 = <&spk_id_pull_down>;
+		pinctrl-1 = <&spk_id_pull_up>;
+		pinctrl-2 = <&spk_id_no_pull>;
+	};
+
+	us_euro_gpio: msm_cdc_pinctrl_us_euro {
+		compatible = "qcom,msm-cdc-pinctrl";
+		pinctrl-names = "aud_active", "aud_sleep";
+		pinctrl-0 = <&wcd_gnd_mic_swap_active>;
+		pinctrl-1 = <&wcd_gnd_mic_swap_idle>;
+	};
+};
+
+&dai_mi2s1 {
+	qcom,msm-mi2s-rx-lines = <1>;
+	qcom,msm-mi2s-tx-lines = <2>;
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&sec_mi2s_active &sec_mi2s_sd0_active
+		     &sec_mi2s_sd1_active>;
+	pinctrl-1 = <&sec_mi2s_sleep &sec_mi2s_sd0_sleep
+		     &sec_mi2s_sd1_sleep>;
+};
+
+&int_codec {
+	/delete-property/ qcom,pri-mi2s-gpios;
+	qcom,sec-mi2s-gpios = <&cdc_sec_mi2s_gpios>;
+	qcom,msm-mi2s-master = <0>, <1>, <0>, <0>, <1>;
+	qcom,msm-mi2s-ext-mclk = <1>, <0>, <0>, <0>, <0>;
+	qcom,msm-micbias2-ext-cap;
+	qcom,asel-gpio = <&pm660_gpios 13 0>;
+	qcom,us-euro-gpios = <&us_euro_gpio>;
+	qcom,us-euro-switch-en-gpio = <&us_euro_gpio>;
+};

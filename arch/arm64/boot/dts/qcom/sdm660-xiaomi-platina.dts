@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Device tree for Xiaomi Mi 8 Lite (platina).
+ */
+
+/dts-v1/;
+
+#include "xiaomi/mi/platina/platina-sdm660.dtsi"
+
+/ {
+	model = "Xiaomi Mi 8 Lite";
+	compatible = "xiaomi,platina", "qcom,sdm660";
+	chassis-type = "handset";
+
+	/* Required for Xiaomi bootloader to select the appended DTB */
+	qcom,msm-id = <317 0x0>;
+	qcom,board-id = <34 0>;
+	qcom,pmic-id = <0x0001001b 0x0101011a 0x0 0x0>,
+		       <0x0001001b 0x0201011a 0x0 0x0>;
+
+};
