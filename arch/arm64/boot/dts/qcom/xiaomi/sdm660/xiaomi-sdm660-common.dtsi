@@ -1701,7 +1701,7 @@
 	rmnet-ipa {
 		compatible = "qcom,rmnet-ipa";
 		qcom,rmnet-ipa-ssr;
-		qcom,ipa-platform-type-msm;
+		qcom,ipa-loaduC;
 		qcom,ipa-advertise-sg-support;
 		qcom,ipa-napi-enable;
 	};
