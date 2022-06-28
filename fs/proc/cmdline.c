@@ -4,10 +4,37 @@
 #include <linux/proc_fs.h>
 #include <linux/seq_file.h>
 #include "internal.h"
+#ifdef CONFIG_INITRAMFS_IGNORE_SKIP_FLAG
+#include <linux/string.h>
+#include <asm/setup.h>
+
+#define INITRAMFS_STR_FIND "skip_initramf"
+#define INITRAMFS_STR_REPLACE "want_initramf"
+#define INITRAMFS_STR_LEN (sizeof(INITRAMFS_STR_FIND) - 1)
+
+static char proc_command_line[COMMAND_LINE_SIZE];
+
+static void __init proc_command_line_init(void)
+{
+	char *offset_addr;
+
+	strscpy(proc_command_line, saved_command_line, COMMAND_LINE_SIZE);
+
+	offset_addr = strstr(proc_command_line, INITRAMFS_STR_FIND);
+	if (!offset_addr)
+		return;
+
+	memcpy(offset_addr, INITRAMFS_STR_REPLACE, INITRAMFS_STR_LEN);
+}
+#endif
 
 static int cmdline_proc_show(struct seq_file *m, void *v)
 {
+#ifdef CONFIG_INITRAMFS_IGNORE_SKIP_FLAG
+	seq_puts(m, proc_command_line);
+#else
 	seq_puts(m, saved_command_line);
+#endif
 	seq_putc(m, '\n');
 	return 0;
 }
@@ -16,6 +43,9 @@ static int __init proc_cmdline_init(void)
 {
 	struct proc_dir_entry *pde;
 
+#ifdef CONFIG_INITRAMFS_IGNORE_SKIP_FLAG
+	proc_command_line_init();
+#endif
 	pde = proc_create_single("cmdline", 0, NULL, cmdline_proc_show);
 	pde_make_permanent(pde);
 	pde->size = saved_command_line_len + 1;
