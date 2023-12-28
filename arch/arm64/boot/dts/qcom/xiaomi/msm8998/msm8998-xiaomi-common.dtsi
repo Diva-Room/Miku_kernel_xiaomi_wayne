@@ -303,6 +303,63 @@
 			synaptics,tp-id = /bits/ 8 <0x31>;
 			synaptics,fw-name = "synaptics_jdi_3330_sagit.fw";
 		};
+
+		synaptics,cfg_2 {
+			synaptics,chip-id = <1>;
+			synaptics,chip-id-name = "S3331";
+			synaptics,tp-id = /bits/ 8 <0x31>;
+			synaptics,fw-name = "synaptics_jdi_3331_sagit.fw";
+		};
+
+		synaptics,cfg_3 {
+			synaptics,chip-id = <2>;
+			synaptics,chip-id-name = "TD4322";
+			synaptics,chip-is-tddi;
+
+			synaptics,factory-param;
+			synaptics,tddi-short-limit_b = <150>;
+			synaptics,tddi-noise-limit	= <60>;
+			synaptics,tddi-extend-ee-short-reset-dur = <60>;
+			synaptics,tddi-extend-ee-short-int_dur = <150>;
+			synaptics,tddi-extend-ee-short-tx-on-count = <146>;
+			synaptics,tddi-extend-ee-short-rx-on-count = <146>;
+			synaptics,tddi-extend-ee-short-test-limit-part1 = <180>;
+			synaptics,tddi-extend-ee-short-test-limit-part2 = <0>;
+
+			synaptics,tddi-open-test-int-dur-one = <145>;
+			synaptics,tddi-open-test-int-dur-two = <15>;
+			synaptics,tddi-open-test-limit-phase2-lower = <50>;
+
+			synaptics,tddi-b7-open-test-int-dur-one = <23>;
+			synaptics,tddi-b7-open-test-int-dur-two = <27>;
+			synaptics,tddi-b7-open-test-limit-phase2-lower = <0>;
+			synaptics,tddi-b7-open-test-limit-phase2-upper = <115>;
+			synaptics,button-count = <2>;
+			synaptics,abs-0d-open-factor = <9>;
+			synaptics,abs-0d-open-test-limit = <30>;
+
+			synaptics,elec-open-test-tx-on-count = <2>;
+			synaptics,elec-open-test-rx-on-count = <2>;
+			synaptics,elec-open-int-dur-one = <10>;
+			synaptics,elec-open-int-dur-two = <15>;
+			synaptics,elec-open-test-limit-one = <0>;
+			synaptics,elec-open-test-limit-two = <50>;
+
+			synaptics,disp-pre-on-sleep = <10>;
+			synaptics,disp-post-on-sleep = <10>;
+			synaptics,disp-pre-off-sleep = <10>;
+			synaptics,disp-post-off-sleep = <0>;
+			synaptics,lab-pre-on-sleep = <0>;
+			synaptics,lab-post-on-sleep = <10>;
+			synaptics,lab-pre-off-sleep = <10>;
+			synaptics,lab-post-off-sleep = <0>;
+			synaptics,ibb-pre-on-sleep = <0>;
+			synaptics,ibb-post-on-sleep = <10>;
+			synaptics,ibb-pre-off-sleep = <10>;
+			synaptics,ibb-post-off-sleep = <0>;
+			synaptics,tp-id = /bits/ 8 <0x34>;
+			synaptics,fw-name = "synaptics_lgd_4322_sagit.fw";
+		};
 	};
 };
 
