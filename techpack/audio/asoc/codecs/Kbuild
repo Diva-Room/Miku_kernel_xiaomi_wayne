@@ -261,6 +261,7 @@ ifeq ($(KERNEL_BUILD), 1)
 	obj-y	+= tas2557/
 	obj-y	+= tas2559/
 	obj-y	+= tfa98xx/
+	obj-y	+= tfa9894/
 	obj-y	+= msm_sdw/
 endif
 # Module information used by KBuild framework

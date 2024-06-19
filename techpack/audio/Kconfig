@@ -180,6 +180,9 @@ config SND_SOC_MAX98937
 	tristate "maxim Instruments 98937 SmartAmp(R)"
 config SND_SOC_TFA98XX
 	tristate "NXP TFA98XX SmartAmp(R)"
+config SND_SOC_TFA9894
+	tristate "NXP TFA9894 SmartAmp(R)"
+	depends on I2C
 config SND_SOC_TAS2559
 	tristate "Texas Instruments TAS2559 SmartAmp(R)"
 config SND_SOC_USB_HEADSET

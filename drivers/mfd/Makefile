@@ -307,3 +307,4 @@ obj-$(CONFIG_MFD_LOONGSON_SE)	+= loongson-se.o
 
 obj-$(CONFIG_SND_SOC_MSM8998)	+= spk-id.o
 obj-$(CONFIG_SND_SOC_TFA98XX)	+= spk-id.o
+obj-$(CONFIG_SND_SOC_TFA9894)	+= spk-id.o
