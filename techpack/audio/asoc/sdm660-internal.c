@@ -2769,11 +2769,19 @@ SND_SOC_DAILINK_DEFS(msm_mi2s_be_dai_links_dl_72,
 	DAILINK_COMP_ARRAY(COMP_PLATFORM("msm-pcm-routing")));
 SND_SOC_DAILINK_DEFS(msm_mi2s_be_dai_links_dl_73,
 	DAILINK_COMP_ARRAY(COMP_CPU("msm-dai-q6-mi2s.1")),
+#if IS_ENABLED(CONFIG_SND_SOC_TFA9894)
+	DAILINK_COMP_ARRAY(COMP_CODEC("tfa98xx.2-0034", "tfa98xx-aif-2-34")),
+#else
 	DAILINK_COMP_ARRAY(COMP_CODEC("msm-stub-codec.1", "msm-stub-rx")),
+#endif
 	DAILINK_COMP_ARRAY(COMP_PLATFORM("msm-pcm-routing")));
 SND_SOC_DAILINK_DEFS(msm_mi2s_be_dai_links_dl_74,
 	DAILINK_COMP_ARRAY(COMP_CPU("msm-dai-q6-mi2s.1")),
+#if IS_ENABLED(CONFIG_SND_SOC_TFA9894)
+	DAILINK_COMP_ARRAY(COMP_CODEC("tfa98xx.2-0034", "tfa98xx-aif-2-34")),
+#else
 	DAILINK_COMP_ARRAY(COMP_CODEC("msm-stub-codec.1", "msm-stub-tx")),
+#endif
 	DAILINK_COMP_ARRAY(COMP_PLATFORM("msm-pcm-routing")));
 SND_SOC_DAILINK_DEFS(msm_mi2s_be_dai_links_dl_75,
 	DAILINK_COMP_ARRAY(COMP_CPU("msm-dai-q6-mi2s.2")),
