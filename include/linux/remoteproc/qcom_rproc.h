@@ -28,6 +28,7 @@ struct qcom_ssr_notify_data {
 
 void *qcom_register_ssr_notifier(const char *name, struct notifier_block *nb);
 int qcom_unregister_ssr_notifier(void *notify, struct notifier_block *nb);
+bool qcom_ssr_is_running(const char *name);
 
 #else
 
@@ -41,6 +42,11 @@ static inline int qcom_unregister_ssr_notifier(void *notify,
 					       struct notifier_block *nb)
 {
 	return 0;
+}
+
+static inline bool qcom_ssr_is_running(const char *name)
+{
+	return false;
 }
 
 #endif

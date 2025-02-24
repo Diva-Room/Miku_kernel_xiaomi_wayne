@@ -86,6 +86,7 @@ struct qcom_ssr_subsystem {
 	const char *name;
 	struct srcu_notifier_head notifier_list;
 	struct list_head list;
+	bool running;
 };
 
 static LIST_HEAD(qcom_ssr_subsystem_list);
@@ -447,6 +448,27 @@ int qcom_unregister_ssr_notifier(void *notify, struct notifier_block *nb)
 }
 EXPORT_SYMBOL_GPL(qcom_unregister_ssr_notifier);
 
+bool qcom_ssr_is_running(const char *name)
+{
+	struct qcom_ssr_subsystem *info;
+	bool running = false;
+
+	if (!name)
+		return false;
+
+	mutex_lock(&qcom_ssr_subsys_lock);
+	list_for_each_entry(info, &qcom_ssr_subsystem_list, list) {
+		if (!strcmp(info->name, name)) {
+			running = READ_ONCE(info->running);
+			break;
+		}
+	}
+	mutex_unlock(&qcom_ssr_subsys_lock);
+
+	return running;
+}
+EXPORT_SYMBOL_GPL(qcom_ssr_is_running);
+
 static int ssr_notify_prepare(struct rproc_subdev *subdev)
 {
 	struct qcom_rproc_ssr *ssr = to_ssr_subdev(subdev);
@@ -468,6 +490,7 @@ static int ssr_notify_start(struct rproc_subdev *subdev)
 		.crashed = false,
 	};
 
+	WRITE_ONCE(ssr->info->running, true);
 	srcu_notifier_call_chain(&ssr->info->notifier_list,
 				 QCOM_SSR_AFTER_POWERUP, &data);
 	return 0;
@@ -481,6 +504,7 @@ static void ssr_notify_stop(struct rproc_subdev *subdev, bool crashed)
 		.crashed = crashed,
 	};
 
+	WRITE_ONCE(ssr->info->running, false);
 	srcu_notifier_call_chain(&ssr->info->notifier_list,
 				 QCOM_SSR_BEFORE_SHUTDOWN, &data);
 }
