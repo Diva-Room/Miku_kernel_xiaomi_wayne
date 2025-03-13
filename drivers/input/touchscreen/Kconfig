@@ -1426,4 +1426,6 @@ config TOUCHSCREEN_COMMON
 source "drivers/input/touchscreen/nt36xxx/Kconfig"
 source "drivers/input/touchscreen/synaptics_dsx_force/Kconfig"
 
+
+source "drivers/input/touchscreen/ft5x46/Kconfig"
 endif
