@@ -1250,7 +1250,7 @@ static int smb_probe(struct platform_device *pdev)
 		struct device_node *vbus_node;
 
 		vbus_node = of_get_child_by_name(chip->dev->of_node,
-						 "qcom,smb2-vbus");
+						 "vbus");
 		if (vbus_node) {
 			of_node_put(vbus_node);
 
