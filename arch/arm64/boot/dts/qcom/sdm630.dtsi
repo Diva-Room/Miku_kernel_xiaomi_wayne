@@ -428,6 +428,30 @@
 				};
 			};
 		};
+
+		/*
+		 * Pin map from the 4.19 kernel (qcom-mpm-sdm630.c), GIC numbers
+		 * there converted to SPI numbers here; the GPIO side is
+		 * sdm660_mpm_map in pinctrl-sdm660.c.
+		 */
+		mpm: interrupt-controller {
+			compatible = "qcom,mpm";
+			qcom,rpm-msg-ram = <&apss_mpm>;
+			interrupts = <GIC_SPI 171 IRQ_TYPE_EDGE_RISING>;
+			mboxes = <&apcs_glb 1>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+			#power-domain-cells = <0>;
+			interrupt-parent = <&intc>;
+			qcom,mpm-pin-count = <96>;
+			qcom,mpm-pin-map = <2 184>,  /* TSENS uplow */
+					   <49 180>, /* USB3 power event */
+					   <52 243>, /* QMP USB3 LFPS rxterm */
+					   <61 177>, /* LPI direct connect */
+					   <79 347>, /* QUSB2 PHY */
+					   <87 326>, /* SPMI periph_irq */
+					   <91 487>; /* LPASS PMU timer */
+		};
 	};
 
 	reserved-memory {
@@ -585,8 +609,15 @@
 		};
 
 		rpm_msg_ram: sram@778000 {
-			compatible = "qcom,rpm-msg-ram";
+			compatible = "qcom,rpm-msg-ram", "mmio-sram";
 			reg = <0x00778000 0x7000>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+			ranges = <0 0x00778000 0x7000>;
+
+			apss_mpm: sram@1b8 {
+				reg = <0x1b8 0x48>;
+			};
 		};
 
 		qfprom: qfprom@780000 {
