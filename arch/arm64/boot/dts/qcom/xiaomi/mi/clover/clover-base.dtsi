@@ -134,13 +134,6 @@
 &dai_mi2s0 {
 	qcom,msm-mi2s-rx-lines = <1>;
 	qcom,msm-mi2s-tx-lines = <2>;
-	pinctrl-names = "default", "sleep";
-	pinctrl-0 = <&pri_mi2s_mclk_active &pri_mi2s_sck_active
-		     &pri_mi2s_ws_active &pri_mi2s_sd0_active
-		     &pri_mi2s_sd1_active>;
-	pinctrl-1 = <&pri_mi2s_mclk_sleep &pri_mi2s_sck_sleep
-		     &pri_mi2s_ws_sleep &pri_mi2s_sd0_sleep
-		     &pri_mi2s_sd1_sleep>;
 };
 
 &cdc_pri_mi2s_gpios {
