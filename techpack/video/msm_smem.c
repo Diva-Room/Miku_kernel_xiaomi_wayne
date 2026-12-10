@@ -621,6 +621,28 @@ int msm_smem_free(struct msm_smem *smem)
 	return rc;
 };
 
+/*
+ * 6.12: the dma-buf heaps (system, cma) have no partial CPU access ops, and
+ * dma_buf_{begin,end}_cpu_access_partial() quietly do no cache maintenance
+ * without them. Sync the whole buffer then.
+ */
+static int smem_begin_cpu_access(struct dma_buf *dbuf,
+	enum dma_data_direction dir, unsigned long offset, unsigned long size)
+{
+	if (dbuf->ops->begin_cpu_access_partial)
+		return dma_buf_begin_cpu_access_partial(dbuf, dir, offset,
+							size);
+	return dma_buf_begin_cpu_access(dbuf, dir);
+}
+
+static int smem_end_cpu_access(struct dma_buf *dbuf,
+	enum dma_data_direction dir, unsigned long offset, unsigned long size)
+{
+	if (dbuf->ops->end_cpu_access_partial)
+		return dma_buf_end_cpu_access_partial(dbuf, dir, offset, size);
+	return dma_buf_end_cpu_access(dbuf, dir);
+}
+
 int msm_smem_cache_operations(struct dma_buf *dbuf,
 	enum smem_cache_ops cache_op, unsigned long offset, unsigned long size)
 {
@@ -641,19 +663,19 @@ int msm_smem_cache_operations(struct dma_buf *dbuf,
 	switch (cache_op) {
 	case SMEM_CACHE_CLEAN:
 	case SMEM_CACHE_CLEAN_INVALIDATE:
-		rc = dma_buf_begin_cpu_access_partial(dbuf, DMA_TO_DEVICE,
+		rc = smem_begin_cpu_access(dbuf, DMA_TO_DEVICE,
 				offset, size);
 		if (rc)
 			break;
-		rc = dma_buf_end_cpu_access_partial(dbuf, DMA_TO_DEVICE,
+		rc = smem_end_cpu_access(dbuf, DMA_TO_DEVICE,
 				offset, size);
 		break;
 	case SMEM_CACHE_INVALIDATE:
-		rc = dma_buf_begin_cpu_access_partial(dbuf, DMA_TO_DEVICE,
+		rc = smem_begin_cpu_access(dbuf, DMA_TO_DEVICE,
 				offset, size);
 		if (rc)
 			break;
-		rc = dma_buf_end_cpu_access_partial(dbuf, DMA_FROM_DEVICE,
+		rc = smem_end_cpu_access(dbuf, DMA_FROM_DEVICE,
 				offset, size);
 		break;
 	default:
