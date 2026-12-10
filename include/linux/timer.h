@@ -187,6 +187,7 @@ extern struct timer_base timer_base_deferrable;
 extern int del_timer_sync(struct timer_list *timer);
 
 #define del_singleshot_timer_sync(t) del_timer_sync(t)
+#define timer_delete_sync(t) del_timer_sync(t)
 
 extern void init_timers(void);
 extern void run_local_timers(void);
