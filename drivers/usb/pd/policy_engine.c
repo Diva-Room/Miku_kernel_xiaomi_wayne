@@ -914,13 +914,14 @@ static int pd_eval_src_caps(struct usbpd *pd)
 	power_supply_set_property(pd->usb_psy,
 			POWER_SUPPLY_PROP_PD_USB_SUSPEND_SUPPORTED, &val);
 
-	/* Check for PPS APDOs */
-	if (pd->spec_rev == USBPD_REV_30) {
+	/* Check for PPS APDOs and upgrade spec_rev to PD 3.0 if present */
+	if (pd->spec_rev >= USBPD_REV_20) {
 		for (i = 1; i < PD_MAX_DATA_OBJ; i++) {
 			if ((PD_SRC_PDO_TYPE(pd->received_pdos[i]) ==
 					PD_SRC_PDO_TYPE_AUGMENTED) &&
 				!PD_APDO_PPS(pd->received_pdos[i])) {
 				pps_found = true;
+				pd->spec_rev = USBPD_REV_30;
 				break;
 			}
 		}
@@ -2138,11 +2139,16 @@ static int usbpd_startup_common(struct usbpd *pd,
 
 	if (!pd->in_pr_swap) {
 		/*
-		 * support up to PD 3.0; if peer is 2.0
-		 * phy_msg_received() will handle the downgrade.
+		 * Default sink negotiation to PD 2.0 and upgrade to PD 3.0
+		 * in pd_eval_src_caps() only when a PPS APDO is advertised.
+		 * PM660 PDPHY is a PD 2.0 PHY whose RX path cannot handle
+		 * PD 3.0 5-bit control messages (e.g. Get_Source_Cap_Extended
+		 * 0x11 colliding with 4-bit GoodCRC 0x01), which triggers
+		 * continuous Soft_Reset loops with PD 3.0 DRP hosts.
 		 */
-		if ((pd->pd20_source_only) &&
-			pd->current_state == PE_SRC_STARTUP)
+		if ((pd->pd20_source_only &&
+		     pd->current_state == PE_SRC_STARTUP) ||
+		    pd->current_state == PE_SNK_STARTUP)
 			pd->spec_rev = USBPD_REV_20;
 		else
 			pd->spec_rev = USBPD_REV_30;
