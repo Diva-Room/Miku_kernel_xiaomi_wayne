@@ -1782,7 +1782,13 @@ static int rt_energy_aware_wake_cpu(struct task_struct *task)
 	unsigned long util, best_cpu_util = ULONG_MAX;
 	unsigned long best_cpu_util_cum = ULONG_MAX;
 	unsigned long util_cum;
+#ifdef CONFIG_UCLAMP_TASK
+	unsigned long tutil = clamp(task_util(task),
+				    uclamp_eff_value(task, UCLAMP_MIN),
+				    uclamp_eff_value(task, UCLAMP_MAX));
+#else
 	unsigned long tutil = task_util(task);
+#endif
 	int best_cpu_idle_idx = INT_MAX;
 	int cpu_idle_idx = -1;
 	bool boost_on_big = rt_boost_on_big();
