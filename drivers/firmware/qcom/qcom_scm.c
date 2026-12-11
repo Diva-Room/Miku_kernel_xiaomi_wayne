@@ -10,6 +10,7 @@
 #include <linux/clk.h>
 #include <linux/completion.h>
 #include <linux/cpumask.h>
+#include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/err.h>
 #include <linux/export.h>
@@ -31,6 +32,7 @@
 #include <linux/remoteproc.h>
 #include <linux/sizes.h>
 #include <linux/types.h>
+#include <uapi/linux/qseecom.h>
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 
@@ -94,6 +96,7 @@ enum qcom_scm_qseecom_result {
 	QSEECOM_RESULT_SUCCESS			= 0,
 	QSEECOM_RESULT_INCOMPLETE		= 1,
 	QSEECOM_RESULT_BLOCKED_ON_LISTENER	= 2,
+	QSEECOM_RESULT_INBOUND_REQ_NEEDED	= 3,
 	QSEECOM_RESULT_FAILURE			= 0xFFFFFFFF,
 };
 
@@ -111,12 +114,27 @@ enum qcom_scm_qseecom_tz_owner {
 enum qcom_scm_qseecom_tz_svc {
 	QSEECOM_TZ_SVC_APP_ID_PLACEHOLDER	= 0,
 	QSEECOM_TZ_SVC_APP_MGR			= 1,
+	QSEECOM_TZ_SVC_LISTENER			= 2,
 	QSEECOM_TZ_SVC_INFO			= 6,
 };
 
 enum qcom_scm_qseecom_tz_cmd_app {
 	QSEECOM_TZ_CMD_APP_SEND			= 1,
+	QSEECOM_TZ_CMD_APP_START		= 1,
+	QSEECOM_TZ_CMD_APP_SHUTDOWN		= 2,
 	QSEECOM_TZ_CMD_APP_LOOKUP		= 3,
+	QSEECOM_TZ_CMD_APP_SEND_WHITELIST	= 6,
+	QSEECOM_TZ_CMD_LOAD_SERVICES_IMAGE	= 7,
+};
+
+enum qcom_scm_qseecom_tz_cmd_listener {
+	QSEECOM_TZ_CMD_LISTENER_REGISTER		= 1,
+	QSEECOM_TZ_CMD_LISTENER_DEREGISTER	= 2,
+	QSEECOM_TZ_CMD_LISTENER_RESPONSE		= 3,
+	QSEECOM_TZ_CMD_LISTENER_CONTINUE		= 4,
+	QSEECOM_TZ_CMD_LISTENER_RESPONSE_WHITELIST = 5,
+	QSEECOM_TZ_CMD_LISTENER_REGISTER_SESSION	= 6,
+	QSEECOM_TZ_CMD_LISTENER_CONTINUE_SESSION	= 7,
 };
 
 enum qcom_scm_qseecom_tz_cmd_info {
@@ -2156,20 +2174,10 @@ static int qcom_scm_qseecom_call(const struct qcom_scm_desc *desc,
 	return 0;
 }
 
-/**
- * qcom_scm_qseecom_get_version() - Query the QSEECOM version.
- * @version: Pointer where the QSEECOM version will be stored.
- *
- * Performs the QSEECOM SCM querying the QSEECOM version currently running in
- * the TrustZone.
- *
- * Return: Zero on success, nonzero on failure.
- */
-static int qcom_scm_qseecom_get_version(u32 *version)
+static int qcom_scm_qseecom_feature_version(u32 feature, u32 *version)
 {
 	struct qcom_scm_desc desc = {};
 	struct qcom_scm_qseecom_resp res = {};
-	u32 feature = 10;
 	int ret;
 
 	desc.owner = QSEECOM_TZ_OWNER_SIP;
@@ -2181,9 +2189,25 @@ static int qcom_scm_qseecom_get_version(u32 *version)
 	ret = qcom_scm_qseecom_call(&desc, &res);
 	if (ret)
 		return ret;
+	if (res.result < 0 || res.result > U32_MAX)
+		return -EPROTO;
 
 	*version = res.result;
 	return 0;
+}
+
+/**
+ * qcom_scm_qseecom_get_version() - Query the QSEECOM version.
+ * @version: Pointer where the QSEECOM version will be stored.
+ *
+ * Performs the QSEECOM SCM querying the QSEECOM version currently running in
+ * the TrustZone.
+ *
+ * Return: Zero on success, nonzero on failure.
+ */
+int qcom_scm_qseecom_get_version(u32 *version)
+{
+	return qcom_scm_qseecom_feature_version(10, version);
 }
 
 /**
@@ -2235,8 +2259,8 @@ int qcom_scm_qseecom_app_get_id(const char *app_name, u32 *app_id)
 	if (res.result != QSEECOM_RESULT_SUCCESS)
 		return -EINVAL;
 
-	if (res.resp_type != QSEECOM_SCM_RES_APP_ID)
-		return -EINVAL;
+	if (res.resp_type != QSEECOM_SCM_RES_APP_ID || res.data > U32_MAX)
+		return -EPROTO;
 
 	*app_id = res.data;
 	return 0;
@@ -2294,6 +2318,353 @@ int qcom_scm_qseecom_app_send(u32 app_id, void *req, size_t req_size,
 	return 0;
 }
 EXPORT_SYMBOL_GPL(qcom_scm_qseecom_app_send);
+
+#ifdef CONFIG_QCOM_QSEECOM_LEGACY
+
+#define QSEECOM_WHITELIST_FEATURE	15
+#define QSEECOM_WHITELIST_VERSION	BIT(22)
+#define QSEECOM_MAX_CONTINUATIONS	256
+
+struct qseecom_whitelists {
+	struct qcom_qseecom_sg_info app[QSEECOM_MAX_ION_FD];
+	struct qcom_qseecom_sg_info listener[QSEECOM_MAX_ION_FD];
+};
+
+/* Protected by qcom_scm_qseecom_call_lock. */
+static bool qseecom_listener_sessions;
+static struct qseecom_whitelists *qseecom_whitelists;
+
+bool qcom_scm_qseecom_legacy_whitelist(void)
+{
+	u32 version;
+
+	return !qcom_scm_qseecom_feature_version(QSEECOM_WHITELIST_FEATURE, &version) &&
+		(s32)version >= QSEECOM_WHITELIST_VERSION;
+}
+
+int qcom_scm_qseecom_legacy_register(u32 id, phys_addr_t phys, u32 size, bool *pending)
+{
+	struct qcom_scm_desc desc = {
+		.owner = QSEECOM_TZ_OWNER_QSEE_OS,
+		.svc = QSEECOM_TZ_SVC_LISTENER,
+		.cmd = QSEECOM_TZ_CMD_LISTENER_REGISTER_SESSION,
+		.arginfo = QCOM_SCM_ARGS(3, QCOM_SCM_VAL, QCOM_SCM_RW, QCOM_SCM_VAL),
+		.args = { id, phys, size },
+	};
+	struct qcom_scm_qseecom_resp res;
+	int ret;
+
+	guard(mutex)(&qcom_scm_qseecom_call_lock);
+	*pending = false;
+	dma_wmb();
+	ret = __qcom_scm_qseecom_call(&desc, &res);
+	if (ret == -EIO || ret == -EOPNOTSUPP) {
+		desc.cmd = QSEECOM_TZ_CMD_LISTENER_REGISTER;
+		ret = __qcom_scm_qseecom_call(&desc, &res);
+	}
+	if (ret)
+		return ret;
+	*pending = res.result == QSEECOM_RESULT_INCOMPLETE ||
+		   res.result == QSEECOM_RESULT_BLOCKED_ON_LISTENER;
+	if (res.result != QSEECOM_RESULT_SUCCESS)
+		return -EIO;
+
+	qseecom_listener_sessions = desc.cmd == QSEECOM_TZ_CMD_LISTENER_REGISTER_SESSION;
+	return 0;
+}
+
+int qcom_scm_qseecom_legacy_deregister(u32 id)
+{
+	struct qcom_scm_desc desc = {
+		.owner = QSEECOM_TZ_OWNER_QSEE_OS,
+		.svc = QSEECOM_TZ_SVC_LISTENER,
+		.cmd = QSEECOM_TZ_CMD_LISTENER_DEREGISTER,
+		.arginfo = QCOM_SCM_ARGS(1, QCOM_SCM_VAL),
+		.args = { id },
+	};
+	struct qcom_scm_qseecom_resp res;
+	int ret;
+
+	guard(mutex)(&qcom_scm_qseecom_call_lock);
+	ret = __qcom_scm_qseecom_call(&desc, &res);
+	if (ret)
+		return ret;
+
+	return res.result == QSEECOM_RESULT_SUCCESS ? 0 : -EIO;
+}
+
+static int qcom_scm_qseecom_alloc_whitelists(void)
+{
+	lockdep_assert_held(&qcom_scm_qseecom_call_lock);
+
+	if (!qseecom_whitelists)
+		qseecom_whitelists = qcom_tzmem_alloc(__scm->mempool, sizeof(*qseecom_whitelists),
+						      GFP_KERNEL);
+
+	return qseecom_whitelists ? 0 : -ENOMEM;
+}
+
+static int qcom_scm_qseecom_legacy_resume(u32 app_id, bool whitelist,
+					  const struct qcom_qseecom_listener_ops *listener,
+					  int *callback_error,
+					  struct qcom_scm_qseecom_resp *res)
+{
+	struct qcom_scm_desc desc = {
+		.owner = QSEECOM_TZ_OWNER_QSEE_OS,
+		.svc = QSEECOM_TZ_SVC_LISTENER,
+	};
+	int ret;
+
+	lockdep_assert_held(&qcom_scm_qseecom_call_lock);
+	if (res->result == QSEECOM_RESULT_INCOMPLETE) {
+		struct qcom_qseecom_sg_info *sg_info = NULL;
+		u32 id = res->data;
+		int listener_error;
+
+		if (whitelist) {
+			sg_info = qseecom_whitelists->listener;
+			memset(sg_info, 0, sizeof(qseecom_whitelists->listener));
+		}
+		dma_rmb();
+		listener_error = listener->dispatch(id, sg_info);
+		if (listener_error && !*callback_error)
+			*callback_error = listener_error;
+
+		desc.cmd = QSEECOM_TZ_CMD_LISTENER_RESPONSE;
+		desc.arginfo = QCOM_SCM_ARGS(2, QCOM_SCM_VAL, QCOM_SCM_VAL);
+		desc.args[0] = id;
+		desc.args[1] = listener_error ? QSEECOM_RESULT_FAILURE :
+						QSEECOM_RESULT_SUCCESS;
+		if (sg_info && listener_error != -ENODATA) {
+			desc.cmd = QSEECOM_TZ_CMD_LISTENER_RESPONSE_WHITELIST;
+			desc.arginfo = QCOM_SCM_ARGS(4, QCOM_SCM_VAL, QCOM_SCM_VAL,
+						     QCOM_SCM_RW, QCOM_SCM_VAL);
+			desc.args[2] = qcom_tzmem_to_phys(sg_info);
+			desc.args[3] = sizeof(qseecom_whitelists->listener);
+		}
+		dma_wmb();
+		ret = __qcom_scm_qseecom_call(&desc, res);
+		if (!listener_error)
+			listener->complete(id, !ret);
+		return ret;
+	}
+
+	desc.arginfo = QCOM_SCM_ARGS(1, QCOM_SCM_VAL);
+	if (qseecom_listener_sessions && res->resp_type && res->resp_type <= U32_MAX) {
+		desc.cmd = QSEECOM_TZ_CMD_LISTENER_CONTINUE_SESSION;
+		desc.args[0] = res->resp_type;
+		ret = __qcom_scm_qseecom_call(&desc, res);
+		if (!ret)
+			return 0;
+	}
+
+	desc.cmd = QSEECOM_TZ_CMD_LISTENER_CONTINUE;
+	desc.args[0] = app_id;
+	return __qcom_scm_qseecom_call(&desc, res);
+}
+
+static int qcom_scm_qseecom_legacy_transact(const struct qcom_scm_desc *desc,
+					    u32 app_id, bool whitelist,
+					    const struct qcom_qseecom_listener_ops *listener,
+					    bool *pending,
+					    struct qcom_scm_qseecom_resp *res)
+{
+	int callback_error = 0;
+	int rounds;
+	int ret;
+
+	lockdep_assert_held(&qcom_scm_qseecom_call_lock);
+	dma_wmb();
+	ret = __qcom_scm_qseecom_call(desc, res);
+	for (rounds = 0; !ret; rounds++) {
+		if (res->result != QSEECOM_RESULT_INCOMPLETE &&
+		    res->result != QSEECOM_RESULT_BLOCKED_ON_LISTENER) {
+			*pending = false;
+			dma_rmb();
+			return res->result == QSEECOM_RESULT_SUCCESS ? callback_error : -EIO;
+		}
+		*pending = true;
+		if (res->data > U32_MAX ||
+		    (res->result == QSEECOM_RESULT_INCOMPLETE &&
+		     res->resp_type != QSEECOM_SCM_RES_QSEOS_LISTENER_ID))
+			return -EPROTO;
+		if (rounds == QSEECOM_MAX_CONTINUATIONS)
+			return -ELOOP;
+
+		if (res->result == QSEECOM_RESULT_BLOCKED_ON_LISTENER && rounds) {
+			/* Permit a firmware-side owner to release the listener. */
+			msleep(20);
+		}
+		ret = qcom_scm_qseecom_legacy_resume(app_id, whitelist, listener,
+						    &callback_error, res);
+	}
+
+	return ret;
+}
+
+int qcom_scm_qseecom_legacy_load(phys_addr_t image, u32 mdt_len, u32 image_len,
+				 u32 *app_id, bool whitelist,
+				 const struct qcom_qseecom_listener_ops *listener,
+				 bool *pending)
+{
+	struct qcom_scm_desc desc = {
+		.owner = QSEECOM_TZ_OWNER_QSEE_OS,
+		.svc = QSEECOM_TZ_SVC_APP_MGR,
+		.cmd = app_id ? QSEECOM_TZ_CMD_APP_START : QSEECOM_TZ_CMD_LOAD_SERVICES_IMAGE,
+		.arginfo = QCOM_SCM_ARGS(3, QCOM_SCM_VAL, QCOM_SCM_VAL, QCOM_SCM_VAL),
+		.args = { mdt_len, image_len, image },
+	};
+	struct qcom_scm_qseecom_resp res;
+	int ret;
+
+	guard(mutex)(&qcom_scm_qseecom_call_lock);
+	*pending = false;
+	if (whitelist) {
+		ret = qcom_scm_qseecom_alloc_whitelists();
+		if (ret)
+			return ret;
+	}
+	ret = qcom_scm_qseecom_legacy_transact(&desc, 0, whitelist, listener, pending, &res);
+	if (ret)
+		return ret;
+	if (app_id) {
+		if (res.resp_type != QSEECOM_SCM_RES_APP_ID || !res.data || res.data > U32_MAX)
+			return -EPROTO;
+		*app_id = res.data;
+	}
+
+	return 0;
+}
+
+int qcom_scm_qseecom_legacy_unload(u32 app_id, bool whitelist,
+				   const struct qcom_qseecom_listener_ops *listener,
+				   bool *pending)
+{
+	struct qcom_scm_desc desc = {
+		.owner = QSEECOM_TZ_OWNER_QSEE_OS,
+		.svc = QSEECOM_TZ_SVC_APP_MGR,
+		.cmd = QSEECOM_TZ_CMD_APP_SHUTDOWN,
+		.arginfo = QCOM_SCM_ARGS(1, QCOM_SCM_VAL),
+		.args = { app_id },
+	};
+	struct qcom_scm_qseecom_resp res;
+	int ret;
+
+	guard(mutex)(&qcom_scm_qseecom_call_lock);
+	*pending = false;
+	if (whitelist) {
+		ret = qcom_scm_qseecom_alloc_whitelists();
+		if (ret)
+			return ret;
+	}
+
+	return qcom_scm_qseecom_legacy_transact(&desc, app_id, whitelist, listener,
+						pending, &res);
+}
+
+int qcom_scm_qseecom_legacy_send(u32 app_id, phys_addr_t req, u32 req_len,
+				 phys_addr_t rsp, u32 rsp_len, bool whitelist,
+				 const struct qcom_qseecom_sg_info *sg_info,
+				 const struct qcom_qseecom_listener_ops *listener,
+				 bool *pending)
+{
+	struct qcom_scm_desc desc = {
+		.owner = QSEECOM_TZ_OWNER_TZ_APPS,
+		.svc = QSEECOM_TZ_SVC_APP_ID_PLACEHOLDER,
+		.cmd = QSEECOM_TZ_CMD_APP_SEND,
+		.arginfo = QCOM_SCM_ARGS(5, QCOM_SCM_VAL, QCOM_SCM_RW, QCOM_SCM_VAL,
+					QCOM_SCM_RW, QCOM_SCM_VAL),
+		.args = { app_id, req, req_len, rsp, rsp_len },
+	};
+	struct qcom_scm_qseecom_resp res;
+	int ret;
+
+	guard(mutex)(&qcom_scm_qseecom_call_lock);
+	*pending = false;
+	if (whitelist) {
+		ret = qcom_scm_qseecom_alloc_whitelists();
+		if (ret)
+			return ret;
+		if (sg_info)
+			memcpy(qseecom_whitelists->app, sg_info, sizeof(qseecom_whitelists->app));
+		else
+			memset(qseecom_whitelists->app, 0, sizeof(qseecom_whitelists->app));
+		desc.cmd = QSEECOM_TZ_CMD_APP_SEND_WHITELIST;
+		desc.arginfo = QCOM_SCM_ARGS(7, QCOM_SCM_VAL, QCOM_SCM_RW,
+					     QCOM_SCM_VAL, QCOM_SCM_RW, QCOM_SCM_VAL,
+					     QCOM_SCM_RW, QCOM_SCM_VAL);
+		desc.args[5] = qcom_tzmem_to_phys(qseecom_whitelists->app);
+		desc.args[6] = sizeof(qseecom_whitelists->app);
+	}
+
+	return qcom_scm_qseecom_legacy_transact(&desc, app_id, whitelist, listener,
+						pending, &res);
+}
+
+int qcom_scm_qseecom_legacy_process_listener(
+		bool whitelist,
+		const struct qcom_qseecom_listener_ops *listener,
+		u32 *result, u64 *response_type, unsigned int *data,
+		bool *pending)
+{
+	struct qcom_scm_qseecom_resp res;
+	int callback_error = 0;
+	int rounds;
+	int ret = 0;
+
+	if (!listener || !result || !response_type || !data || !pending)
+		return -EINVAL;
+
+	res.result = *result;
+	res.resp_type = *response_type;
+	res.data = *data;
+
+	guard(mutex)(&qcom_scm_qseecom_call_lock);
+	*pending = false;
+	if (whitelist) {
+		ret = qcom_scm_qseecom_alloc_whitelists();
+		if (ret)
+			return ret;
+	}
+
+	for (rounds = 0; !ret; rounds++) {
+		if (res.result != QSEECOM_RESULT_INCOMPLETE &&
+		    res.result != QSEECOM_RESULT_BLOCKED_ON_LISTENER) {
+			*pending = false;
+			dma_rmb();
+			*result = (u32)res.result;
+			*response_type = res.resp_type;
+			*data = (unsigned int)res.data;
+			if (res.result == QSEECOM_RESULT_INBOUND_REQ_NEEDED)
+				return 0;
+			if (res.result == QSEECOM_RESULT_SUCCESS)
+				return callback_error;
+			return -EIO;
+		}
+		*pending = true;
+		if (res.data > U32_MAX) {
+			ret = -EPROTO;
+			break;
+		}
+		if (rounds == QSEECOM_MAX_CONTINUATIONS) {
+			ret = -ELOOP;
+			break;
+		}
+		if (res.result == QSEECOM_RESULT_BLOCKED_ON_LISTENER && rounds)
+			msleep(20);
+
+		ret = qcom_scm_qseecom_legacy_resume((u32)res.resp_type,
+						     whitelist, listener,
+						     &callback_error, &res);
+	}
+
+	*result = (u32)res.result;
+	*response_type = res.resp_type;
+	*data = (unsigned int)res.data;
+	return ret;
+}
+
+#endif /* CONFIG_QCOM_QSEECOM_LEGACY */
 
 /*
  * We do not yet support re-entrant calls via the qseecom interface. To prevent
