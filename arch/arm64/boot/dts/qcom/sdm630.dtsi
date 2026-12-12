@@ -365,6 +365,21 @@
 	rpm: remoteproc {
 		compatible = "qcom,sdm660-rpm-proc", "qcom,rpm-proc";
 
+		/* Masters at 0x150 + n * 0x1000, as in sdm630-pm.dtsi of 4.19 */
+		master_stats: master-stats {
+			compatible = "qcom,rpm-master-stats";
+			qcom,rpm-msg-ram = <&apss_master_stats>,
+					   <&mpss_master_stats>,
+					   <&adsp_master_stats>,
+					   <&cdsp_master_stats>,
+					   <&tz_master_stats>;
+			qcom,master-names = "APSS",
+					    "MPSS",
+					    "ADSP",
+					    "CDSP",
+					    "TZ";
+		};
+
 		glink-edge {
 			compatible = "qcom,glink-rpm";
 
@@ -615,8 +630,28 @@
 			#size-cells = <1>;
 			ranges = <0 0x00778000 0x7000>;
 
+			apss_master_stats: sram@150 {
+				reg = <0x150 0x50>;
+			};
+
 			apss_mpm: sram@1b8 {
 				reg = <0x1b8 0x48>;
+			};
+
+			mpss_master_stats: sram@1150 {
+				reg = <0x1150 0x50>;
+			};
+
+			adsp_master_stats: sram@2150 {
+				reg = <0x2150 0x50>;
+			};
+
+			cdsp_master_stats: sram@3150 {
+				reg = <0x3150 0x50>;
+			};
+
+			tz_master_stats: sram@4150 {
+				reg = <0x4150 0x50>;
 			};
 		};
 
