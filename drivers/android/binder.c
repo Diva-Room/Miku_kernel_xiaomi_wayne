@@ -720,7 +720,7 @@ static void binder_do_set_priority(struct binder_thread *thread,
 
 	if (task->policy == policy && task->prio == desired->prio) {
 		spin_lock(&thread->prio_lock);
-		if (thread->prio_state == BINDER_PRIO_PENDING)
+		if (!verify || thread->prio_state == BINDER_PRIO_PENDING)
 			thread->prio_state = BINDER_PRIO_SET;
 		spin_unlock(&thread->prio_lock);
 		return;
@@ -771,6 +771,7 @@ static void binder_do_set_priority(struct binder_thread *thread,
 		 * transaction. Abort this priority restore and allow
 		 * the transaction to run at the new desired priority.
 		 */
+		thread->prio_state = BINDER_PRIO_SET;
 		spin_unlock(&thread->prio_lock);
 		binder_debug(BINDER_DEBUG_PRIORITY_CAP,
 			"%d: %s: aborting priority restore\n",
@@ -791,7 +792,9 @@ static void binder_do_set_priority(struct binder_thread *thread,
 	if (is_fair_policy(policy))
 		set_user_nice(task, priority);
 
-	thread->prio_state = BINDER_PRIO_SET;
+	/* Only the pending restore may consume a nested call's abort. */
+	if (thread->prio_state != BINDER_PRIO_ABORT)
+		thread->prio_state = BINDER_PRIO_SET;
 	spin_unlock(&thread->prio_lock);
 }
 
