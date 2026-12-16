@@ -14,6 +14,14 @@ config ANDROID_BINDER_IPC
 	  Android process, using Binder to identify, invoke and pass arguments
 	  between said processes.
 
+config ANDROID_BINDER_UCLAMP
+	bool "Inherit a minimum utilization hint during synchronous Binder calls"
+	depends on ANDROID_BINDER_IPC && UCLAMP_TASK_GROUP
+	help
+	  Temporarily apply the utilization floor of a latency-sensitive
+	  client to its synchronous Binder server. Respect the server's own
+	  limits and restore the previous hint with the Binder priority.
+
 config ANDROID_BINDER_IPC_RUST
 	bool "Rust version of Android Binder IPC Driver"
 	depends on RUST && MMU && NET && !ANDROID_BINDER_IPC

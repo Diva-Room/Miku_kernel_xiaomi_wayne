@@ -1853,6 +1853,22 @@ uclamp_eff_get(struct task_struct *p, enum uclamp_id clamp_id)
 	if (ret)
 		return uc_eff;
 
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+	if (clamp_id == UCLAMP_MIN) {
+		unsigned int binder_min = READ_ONCE(p->binder_uclamp_min);
+
+		if (unlikely(binder_min)) {
+			unsigned int max_cap = uclamp_tg_restrict(p, UCLAMP_MAX).value;
+
+			max_cap = min_t(unsigned int, max_cap,
+					uclamp_default[UCLAMP_MAX].value);
+			binder_min = min(binder_min, max_cap);
+			if (binder_min > uc_req.value)
+				uclamp_se_set(&uc_req, binder_min, false);
+		}
+	}
+#endif
+
 	/* System default restrictions always apply */
 	if (unlikely(uc_req.value > uc_max.value))
 		return uc_max;
@@ -2056,6 +2072,44 @@ static inline void uclamp_rq_reinc_id(struct rq *rq, struct task_struct *p,
 		rq->uclamp_flags &= ~UCLAMP_FLAG_IDLE;
 }
 
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+/* Read both the task group and the effective hint under the client's rq lock. */
+unsigned int sched_binder_uclamp_min(void)
+{
+	struct task_struct *p = current;
+
+	/* Only callers at or above the top application boost priority. */
+	if (!uclamp_is_used() || p->prio > NICE_TO_PRIO(-10))
+		return 0;
+
+	guard(task_rq_lock)(p);
+	if (!p->binder_uclamp_min &&
+	    !READ_ONCE(task_group(p)->latency_sensitive) &&
+	    !(p->uclamp_req[UCLAMP_MIN].user_defined &&
+	      p->uclamp_req[UCLAMP_MIN].value > 0))
+		return 0;
+
+	return min(uclamp_eff_value(p, UCLAMP_MIN),
+		   uclamp_eff_value(p, UCLAMP_MAX));
+}
+
+void sched_set_binder_uclamp_min(struct task_struct *p, unsigned int value)
+{
+	struct rq_flags rf;
+	struct rq *rq;
+
+	value = min_t(unsigned int, value, SCHED_CAPACITY_SCALE);
+	if (READ_ONCE(p->binder_uclamp_min) == value)
+		return;
+
+	rq = task_rq_lock(p, &rf);
+	WRITE_ONCE(p->binder_uclamp_min, value);
+	if (uclamp_is_used() && p->sched_class->uclamp_enabled)
+		uclamp_rq_reinc_id(rq, p, UCLAMP_MIN);
+	task_rq_unlock(rq, p, &rf);
+}
+#endif
+
 static inline void
 uclamp_update_active(struct task_struct *p)
 {
@@ -2216,6 +2270,11 @@ static void uclamp_fork(struct task_struct *p)
 	 * We don't need to hold task_rq_lock() when updating p->uclamp_* here
 	 * as the task is still at its early fork stages.
 	 */
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+	/* A child does not serve its parent's transaction. */
+	p->binder_uclamp_min = 0;
+#endif
+
 	for_each_clamp_id(clamp_id)
 		p->uclamp[clamp_id].active = false;
 

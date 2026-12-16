@@ -720,6 +720,11 @@ static void binder_do_set_priority(struct binder_thread *thread,
 
 	if (task->policy == policy && task->prio == desired->prio) {
 		spin_lock(&thread->prio_lock);
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+		/* A clamp may change even when the scheduling priority is equal. */
+		if (verify || thread->prio_state != BINDER_PRIO_ABORT)
+			sched_set_binder_uclamp_min(task, desired->uclamp_min);
+#endif
 		if (!verify || thread->prio_state == BINDER_PRIO_PENDING)
 			thread->prio_state = BINDER_PRIO_SET;
 		spin_unlock(&thread->prio_lock);
@@ -791,6 +796,9 @@ static void binder_do_set_priority(struct binder_thread *thread,
 	}
 	if (is_fair_policy(policy))
 		set_user_nice(task, priority);
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+	sched_set_binder_uclamp_min(task, desired->uclamp_min);
+#endif
 
 	/* Only the pending restore may consume a nested call's abort. */
 	if (thread->prio_state != BINDER_PRIO_ABORT)
@@ -808,6 +816,16 @@ static void binder_restore_priority(struct binder_thread *thread,
 				    const struct binder_priority *desired)
 {
 	binder_do_set_priority(thread, desired, /* verify = */ false);
+}
+
+static void binder_restore_priority_if_set(struct binder_thread *thread,
+					   struct binder_transaction *t)
+{
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+	/* Delivery failed before this transaction reached the server's stack. */
+	if (t->set_priority_called && t->priority.uclamp_min)
+		binder_restore_priority(thread, &t->saved_priority);
+#endif
 }
 
 static void binder_transaction_priority(struct binder_thread *thread,
@@ -860,7 +878,14 @@ static void binder_transaction_priority(struct binder_thread *thread,
 	} else {
 		t->saved_priority.sched_policy = task->policy;
 		t->saved_priority.prio = task->normal_prio;
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+		t->saved_priority.uclamp_min = READ_ONCE(task->binder_uclamp_min);
+#endif
 	}
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+	/* Nested transactions must not weaken the outer client's hint. */
+	desired.uclamp_min = max(t->priority.uclamp_min, t->saved_priority.uclamp_min);
+#endif
 	spin_unlock(&thread->prio_lock);
 
 	binder_set_priority(thread, &desired);
@@ -3547,6 +3572,10 @@ static void binder_transaction(struct binder_proc *proc,
 		/* Inherit supported policies for synchronous transactions */
 		t->priority.sched_policy = current->policy;
 		t->priority.prio = current->prio;
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+		if (!reply && is_fair_policy(current->policy))
+			t->priority.uclamp_min = sched_binder_uclamp_min();
+#endif
 	} else {
 		/* Otherwise, fall back to the default priority */
 		t->priority = target_proc->default_priority;
@@ -5279,6 +5308,7 @@ retry:
 			if (t_from)
 				binder_thread_dec_tmpref(t_from);
 			buffer->transaction = NULL;
+			binder_restore_priority_if_set(thread, t);
 			binder_cleanup_transaction(t, "fd fixups failed",
 						   BR_FAILED_REPLY);
 			binder_free_buf(proc, thread, buffer, true);
@@ -5314,6 +5344,7 @@ retry:
 			if (t_from)
 				binder_thread_dec_tmpref(t_from);
 
+			binder_restore_priority_if_set(thread, t);
 			binder_cleanup_transaction(t, "put_user failed",
 						   BR_FAILED_REPLY);
 
@@ -5324,6 +5355,7 @@ retry:
 			if (t_from)
 				binder_thread_dec_tmpref(t_from);
 
+			binder_restore_priority_if_set(thread, t);
 			binder_cleanup_transaction(t, "copy_to_user failed",
 						   BR_FAILED_REPLY);
 
@@ -5634,6 +5666,11 @@ static int binder_thread_release(struct binder_proc *proc,
 	if (send_reply)
 		binder_send_failed_reply(send_reply, BR_DEAD_REPLY);
 	binder_release_work(proc, &thread->todo);
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+	/* A looper may leave Binder without exiting the task. */
+	if (thread->task)
+		sched_set_binder_uclamp_min(thread->task, 0);
+#endif
 	binder_thread_dec_tmpref(thread);
 	return active_transactions;
 }

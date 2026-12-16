@@ -344,6 +344,7 @@ struct binder_ref {
 /**
  * struct binder_priority - scheduler policy and priority
  * @sched_policy:           scheduler policy
+ * @uclamp_min:             minimum utilization hint for a synchronous call
  * @prio:                   [100..139] for SCHED_NORMAL, [0..99] for FIFO/RT
  *
  * The binder driver supports inheriting the following scheduler policies:
@@ -353,7 +354,12 @@ struct binder_ref {
  * SCHED_RR
  */
 struct binder_priority {
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+	u16 sched_policy;
+	u16 uclamp_min;
+#else
 	unsigned int sched_policy;
+#endif
 	int prio;
 };
 

@@ -925,6 +925,10 @@ struct task_struct {
 
 
 #ifdef CONFIG_UCLAMP_TASK
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+	/* Transaction hint, separate from the task's requested clamps. */
+	u16				binder_uclamp_min;
+#endif
 	/*
 	 * Clamp values requested for a scheduling entity.
 	 * Must be updated with task_rq_lock() held.
@@ -1970,6 +1974,11 @@ extern void force_compatible_cpus_allowed_ptr(struct task_struct *p);
 extern void relax_compatible_cpus_allowed_ptr(struct task_struct *p);
 
 extern int yield_to(struct task_struct *p, bool preempt);
+#ifdef CONFIG_ANDROID_BINDER_UCLAMP
+unsigned int sched_binder_uclamp_min(void);
+void sched_set_binder_uclamp_min(struct task_struct *p, unsigned int value);
+#endif
+
 extern void set_user_nice(struct task_struct *p, long nice);
 extern int task_prio(const struct task_struct *p);
 
