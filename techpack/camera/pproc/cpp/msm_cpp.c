@@ -18,9 +18,8 @@
 #include <linux/io.h>
 #include <linux/of.h>
 #include <linux/module.h>
-#include <linux/ion.h>
 #include <linux/proc_fs.h>
-#include <linux/msm_ion.h>
+#include <uapi/linux/msm_ion.h>
 #include <linux/iommu.h>
 #include <linux/timer.h>
 #include <linux/kernel.h>
@@ -317,7 +316,7 @@ static void msm_cpp_clear_timer(struct cpp_device *cpp_dev)
 
 	if (atomic_read(&cpp_timer.used)) {
 		atomic_set(&cpp_timer.used, 0);
-		del_timer(&cpp_timer.cpp_timer);
+		timer_delete(&cpp_timer.cpp_timer);
 		for (i = 0; i < MAX_CPP_PROCESSING_FRAME; i++)
 			cpp_timer.data.processed_frame[i] = NULL;
 		cpp_dev->timeout_trial_cnt = 0;
@@ -499,7 +498,7 @@ static void msm_cpp_dequeue_buffer_info(struct cpp_device *cpp_dev,
 		pr_err("Error: cannot put the iommu handle back to ion fd\n");
 
 	list_del_init(&buff->entry);
-	kzfree(buff);
+	kfree_sensitive(buff);
 }
 
 static unsigned long msm_cpp_fetch_buffer_info(struct cpp_device *cpp_dev,
@@ -656,7 +655,7 @@ static void msm_cpp_delete_buff_queue(struct cpp_device *cpp_dev)
 				cpp_dev->buff_queue[i].stream_id);
 		}
 	}
-	kzfree(cpp_dev->buff_queue);
+	kfree_sensitive(cpp_dev->buff_queue);
 	cpp_dev->buff_queue = NULL;
 	cpp_dev->num_buffq = 0;
 }
@@ -839,7 +838,7 @@ static void msm_cpp_iommu_fault_handler(struct iommu_domain *domain,
 		disable_irq(cpp_dev->irq->start);
 		if (atomic_read(&cpp_timer.used)) {
 			atomic_set(&cpp_timer.used, 0);
-			del_timer_sync(&cpp_timer.cpp_timer);
+			timer_delete_sync(&cpp_timer.cpp_timer);
 		}
 		tasklet_kill(&cpp_dev->cpp_tasklet);
 
@@ -1694,8 +1693,12 @@ static int msm_cpp_notify_frame_done(struct cpp_device *cpp_dev,
 
 	frame_qcmd = msm_dequeue(queue, list_frame, POP_FRONT);
 	if (frame_qcmd) {
+		struct timespec64 real_ts;
+
 		processed_frame = frame_qcmd->command;
-		do_gettimeofday(&(processed_frame->out_time));
+		ktime_get_real_ts64(&real_ts);
+		processed_frame->out_time.tv_sec = real_ts.tv_sec;
+		processed_frame->out_time.tv_usec = real_ts.tv_nsec / 1000;
 		kfree(frame_qcmd);
 		event_qcmd = kzalloc(sizeof(struct msm_queue_cmd), GFP_ATOMIC);
 		if (!event_qcmd) {
@@ -2135,7 +2138,13 @@ static int msm_cpp_send_frame_to_hardware(struct cpp_device *cpp_dev,
 		}
 		msm_cpp_write(MSM_CPP_MSG_ID_TRAILER, cpp_dev->base);
 
-		do_gettimeofday(&(process_frame->in_time));
+		{
+			struct timespec64 real_ts;
+
+			ktime_get_real_ts64(&real_ts);
+			process_frame->in_time.tv_sec = real_ts.tv_sec;
+			process_frame->in_time.tv_usec = real_ts.tv_nsec / 1000;
+		}
 		rc = 0;
 	} else {
 		pr_err("process queue full. drop frame\n");
@@ -2155,7 +2164,7 @@ dequeue_frame:
 			&cpp_timer.data.processed_frame_lock, flags);
 		if (queue_len == 0) {
 			atomic_set(&cpp_timer.used, 0);
-			del_timer(&cpp_timer.cpp_timer);
+			timer_delete(&cpp_timer.cpp_timer);
 		}
 	}
 end:
@@ -4788,20 +4797,20 @@ static const struct of_device_id msm_cpp_dt_match[] = {
 	{}
 };
 
-static int cpp_device_remove(struct platform_device *dev)
+static void cpp_device_remove(struct platform_device *dev)
 {
 	struct v4l2_subdev *sd = platform_get_drvdata(dev);
 	struct cpp_device  *cpp_dev;
 
 	if (!sd) {
 		pr_err("%s: Subdevice is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	cpp_dev = (struct cpp_device *)v4l2_get_subdevdata(sd);
 	if (!cpp_dev) {
 		pr_err("%s: cpp device is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	if (cpp_dev->fw) {
@@ -4831,7 +4840,6 @@ static int cpp_device_remove(struct platform_device *dev)
 	destroy_workqueue(cpp_dev->timer_wq);
 	kfree(cpp_dev->cpp_clk);
 	kfree(cpp_dev);
-	return 0;
 }
 
 static struct platform_driver cpp_driver = {

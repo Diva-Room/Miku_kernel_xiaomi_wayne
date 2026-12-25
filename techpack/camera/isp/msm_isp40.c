@@ -13,7 +13,7 @@
 
 #include <linux/module.h>
 #include <linux/ratelimit.h>
-#include <asm/div64.h>
+#include <linux/math64.h>
 #include "msm_isp40.h"
 #include "msm_isp_util.h"
 #include "msm_isp_axi_util.h"
@@ -235,8 +235,8 @@ static int32_t msm_vfe40_init_qos_parms(struct vfe_device *vfe_dev,
 					for (i = 0; i < ds_entries; i++)
 						msm_camera_io_w(ds_settings[i],
 							vfebase + ds_regs[i]);
-						kfree(ds_regs);
-						kfree(ds_settings);
+					kfree(ds_regs);
+					kfree(ds_settings);
 				}
 			} else {
 				kfree(ds_regs);

@@ -489,8 +489,7 @@ static int msm_isp_v4l2_fops_mmap(struct file *filep,
 	struct vfe_device *vfe_dev = v4l2_get_subdevdata(sd);
 
 	vma->vm_ops = &isp_vm_ops;
-	vma->vm_flags |=
-		(unsigned long)(VM_DONTEXPAND | VM_DONTDUMP);
+	vm_flags_set(vma, VM_DONTEXPAND | VM_DONTDUMP);
 	vma->vm_private_data = vfe_dev;
 	isp_vma_open(vma);
 	ret = 0;

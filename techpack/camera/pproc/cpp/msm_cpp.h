@@ -156,7 +156,7 @@ struct msm_queue_cmd {
 	enum msm_queue type;
 	void *command;
 	atomic_t on_heap;
-	struct timespec ts;
+	struct timespec64 ts;
 	uint32_t error_code;
 	uint32_t trans_code;
 };
