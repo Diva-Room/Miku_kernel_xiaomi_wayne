@@ -15,12 +15,22 @@
 #include <linux/list.h>
 #include <linux/dma-mapping.h>
 #include <linux/dma-buf.h>
+#include <linux/dma-heap.h>
+#include <linux/iosys-map.h>
+#include <uapi/linux/msm_ion_ids.h>
 #include <linux/platform_device.h>
+#include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/export.h>
-#include <linux/ion_kernel.h>
 #include <ipc/apr.h>
 #include <dsp/msm_audio_ion.h>
+
+MODULE_IMPORT_NS("DMA_BUF");
+MODULE_IMPORT_NS("DMA_BUF_HEAP");
+
+#ifndef ION_FLAG_CACHED
+#define ION_FLAG_CACHED BIT(0)
+#endif
 
 #define MSM_AUDIO_ION_PROBED (1 << 0)
 
@@ -42,11 +52,42 @@ struct msm_audio_ion_private {
 struct msm_audio_alloc_data {
 	size_t len;
 	void *vaddr;
+	struct iosys_map vmap;
 	struct dma_buf *dma_buf;
 	struct dma_buf_attachment *attach;
 	struct sg_table *table;
 	struct list_head list;
 };
+
+static unsigned long msm_audio_dma_buf_flags(struct dma_buf *dmabuf)
+{
+	unsigned long flags = 0;
+
+	if (!dma_buf_get_flags(dmabuf, &flags) && flags)
+		return flags;
+
+	/* Standard DMA-Heap "system" / "qcom,system" buffers are CPU-cached. */
+	if (dmabuf->exp_name && strstr(dmabuf->exp_name, "uncached"))
+		return 0;
+
+	return ION_FLAG_CACHED;
+}
+
+static struct dma_buf *msm_audio_ion_alloc_dmabuf(size_t bufsz)
+{
+	struct dma_heap *heap;
+	struct dma_buf *dmabuf;
+
+	heap = dma_heap_find("qcom,system");
+	if (!heap)
+		heap = dma_heap_find("system");
+	if (!heap)
+		return ERR_PTR(-ENODEV);
+
+	dmabuf = dma_heap_buffer_alloc(heap, bufsz, O_RDWR | O_CLOEXEC, 0);
+	dma_heap_put(heap);
+	return dmabuf;
+}
 
 static struct msm_audio_ion_private msm_audio_ion_data = {0,};
 
@@ -98,12 +139,7 @@ static int msm_audio_dma_buf_map(struct dma_buf *dma_buf,
 	}
 
 	/* For uncached buffers, avoid cache maintanance */
-	rc = dma_buf_get_flags(alloc_data->dma_buf, &ionflag);
-	if (rc) {
-		dev_err(cb_dev, "%s: dma_buf_get_flags failed: %d\n",
-			__func__, rc);
-		goto detach_dma_buf;
-	}
+	ionflag = msm_audio_dma_buf_flags(alloc_data->dma_buf);
 
 	if (!(ionflag & ION_FLAG_CACHED))
 		alloc_data->attach->dma_map_attrs |= DMA_ATTR_SKIP_CPU_SYNC;
@@ -235,6 +271,7 @@ int msm_audio_ion_get_smmu_info(struct device **cb_dev,
 static void *msm_audio_ion_map_kernel(struct dma_buf *dma_buf)
 {
 	int rc = 0;
+	struct iosys_map vmap = IOSYS_MAP_INIT_VADDR(NULL);
 	void *addr = NULL;
 	struct msm_audio_alloc_data *alloc_data = NULL;
 
@@ -244,12 +281,16 @@ static void *msm_audio_ion_map_kernel(struct dma_buf *dma_buf)
 		goto exit;
 	}
 
-	addr = dma_buf_vmap(dma_buf);
-	if (!addr) {
-		pr_err("%s: kernel mapping of dma_buf failed\n",
-		       __func__);
+	rc = dma_buf_vmap_unlocked(dma_buf, &vmap);
+	if (rc || iosys_map_is_null(&vmap) || vmap.is_iomem) {
+		pr_err("%s: kernel mapping of dma_buf failed: %d\n",
+		       __func__, rc);
+		if (!rc && !iosys_map_is_null(&vmap))
+			dma_buf_vunmap_unlocked(dma_buf, &vmap);
+		dma_buf_end_cpu_access(dma_buf, DMA_BIDIRECTIONAL);
 		goto exit;
 	}
+	addr = vmap.vaddr;
 
 	/*
 	 * TBD: remove the below section once new API
@@ -259,6 +300,7 @@ static void *msm_audio_ion_map_kernel(struct dma_buf *dma_buf)
 	list_for_each_entry(alloc_data, &(msm_audio_ion_data.alloc_list),
 			    list) {
 		if (alloc_data->dma_buf == dma_buf) {
+			alloc_data->vmap = vmap;
 			alloc_data->vaddr = addr;
 			break;
 		}
@@ -273,6 +315,7 @@ static int msm_audio_ion_unmap_kernel(struct dma_buf *dma_buf)
 {
 	int rc = 0;
 	void *vaddr = NULL;
+	struct iosys_map vmap = IOSYS_MAP_INIT_VADDR(NULL);
 	struct msm_audio_alloc_data *alloc_data = NULL;
 	struct device *cb_dev = msm_audio_ion_data.cb_dev;
 
@@ -284,6 +327,9 @@ static int msm_audio_ion_unmap_kernel(struct dma_buf *dma_buf)
 			    list) {
 		if (alloc_data->dma_buf == dma_buf) {
 			vaddr = alloc_data->vaddr;
+			vmap = alloc_data->vmap;
+			alloc_data->vaddr = NULL;
+			iosys_map_clear(&alloc_data->vmap);
 			break;
 		}
 	}
@@ -296,7 +342,7 @@ static int msm_audio_ion_unmap_kernel(struct dma_buf *dma_buf)
 		goto err;
 	}
 
-	dma_buf_vunmap(dma_buf, vaddr);
+	dma_buf_vunmap_unlocked(dma_buf, &vmap);
 
 	rc = dma_buf_end_cpu_access(dma_buf, DMA_BIDIRECTIONAL);
 	if (rc) {
@@ -377,13 +423,7 @@ int msm_audio_ion_alloc(struct dma_buf **dma_buf, size_t bufsz,
 		return -EINVAL;
 	}
 
-	if (msm_audio_ion_data.smmu_enabled == true) {
-		pr_debug("%s: system heap is used\n", __func__);
-		*dma_buf = ion_alloc(bufsz, ION_HEAP(ION_SYSTEM_HEAP_ID), 0);
-	} else {
-		pr_debug("%s: audio heap is used\n", __func__);
-		*dma_buf = ion_alloc(bufsz, ION_HEAP(ION_AUDIO_HEAP_ID), 0);
-	}
+	*dma_buf = msm_audio_ion_alloc_dmabuf(bufsz);
 	if (IS_ERR_OR_NULL((void *)(*dma_buf))) {
 		if (IS_ERR((void *)(*dma_buf)))
 			err_ion_ptr = PTR_ERR((int *)(*dma_buf));
@@ -484,14 +524,8 @@ int msm_audio_ion_import(struct dma_buf **dma_buf, int fd,
 		goto err;
 	}
 
-	if (ionflag != NULL) {
-		rc = dma_buf_get_flags(*dma_buf, ionflag);
-		if (rc) {
-			pr_err("%s: could not get flags for the dma_buf\n",
-				__func__);
-			goto err_ion_flag;
-		}
-	}
+	if (ionflag != NULL)
+		*ionflag = msm_audio_dma_buf_flags(*dma_buf);
 
 	rc = msm_audio_ion_buf_map(*dma_buf, paddr, plen, vaddr);
 	if (rc) {
@@ -503,8 +537,6 @@ int msm_audio_ion_import(struct dma_buf **dma_buf, int fd,
 
 	return 0;
 
-err_ion_flag:
-	dma_buf_put(*dma_buf);
 err:
 	*dma_buf = NULL;
 	return rc;
@@ -647,11 +679,7 @@ int msm_audio_ion_cache_operations(struct audio_buffer *abuff, int cache_op)
 		pr_err("%s: Invalid params: %pK\n", __func__, abuff);
 		return -EINVAL;
 	}
-	rc = dma_buf_get_flags(abuff->dma_buf, &ionflag);
-	if (rc) {
-		pr_err("%s: dma_buf_get_flags failed: %d\n", __func__, rc);
-		goto cache_op_failed;
-	}
+	ionflag = msm_audio_dma_buf_flags(abuff->dma_buf);
 
 	/* Has to be CACHED */
 	if (ionflag & ION_FLAG_CACHED) {
@@ -674,7 +702,6 @@ int msm_audio_ion_cache_operations(struct audio_buffer *abuff, int cache_op)
 		rc = -EINVAL;
 	}
 
-cache_op_failed:
 	return rc;
 }
 EXPORT_SYMBOL(msm_audio_ion_cache_operations);
@@ -803,7 +830,7 @@ exit:
 	return rc;
 }
 
-static int msm_audio_ion_remove(struct platform_device *pdev)
+static void msm_audio_ion_remove(struct platform_device *pdev)
 {
 	struct device *audio_cb_dev;
 
@@ -811,7 +838,6 @@ static int msm_audio_ion_remove(struct platform_device *pdev)
 
 	msm_audio_ion_data.smmu_enabled = 0;
 	msm_audio_ion_data.device_status = 0;
-	return 0;
 }
 
 static struct platform_driver msm_audio_ion_driver = {

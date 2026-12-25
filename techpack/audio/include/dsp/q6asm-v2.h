@@ -9,7 +9,6 @@
 #include <dsp/rtac.h>
 #include <dsp/apr_audio-v2.h>
 #include <linux/list.h>
-#include <linux/msm_ion.h>
 
 #define IN                      0x000
 #define OUT                     0x001
@@ -105,6 +104,7 @@
 #define ASM_LITTLE_ENDIAN 0
 #define ASM_BIG_ENDIAN 1
 
+#define ADSP_ASM_API_VERSION_V1   1
 #define ADSP_ASM_API_VERSION_V2   2
 
 /* PCM_MEDIA_FORMAT_Version */

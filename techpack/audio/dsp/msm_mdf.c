@@ -12,20 +12,21 @@
 #include <linux/list.h>
 #include <linux/scatterlist.h>
 #include <linux/dma-mapping.h>
+#include <uapi/linux/msm_ion_ids.h>
+#ifndef ION_FLAG_CACHED
+#define ION_FLAG_CACHED BIT(0)
+#endif
 #include <linux/dma-buf.h>
 #include <linux/iommu.h>
 #include <linux/platform_device.h>
 #include <linux/of_device.h>
-#include <linux/ion_kernel.h>
-#include <linux/msm_ion.h>
 #include <dsp/msm_audio_ion.h>
 #include <ipc/apr.h>
 #include <dsp/msm_mdf.h>
-#include <asm/dma-iommu.h>
 #include <soc/qcom/secure_buffer.h>
 #include <soc/qcom/subsystem_notif.h>
 #include <soc/qcom/subsystem_restart.h>
-#include <soc/qcom/scm.h>
+#include <linux/firmware/qcom/qcom_scm.h>
 #include <dsp/q6audio-v2.h>
 #include <dsp/q6core.h>
 #include <asm/cacheflush.h>
@@ -344,45 +345,22 @@ static void msm_mdf_unmap_memory_to_subsys(struct msm_mdf_mem *mem,
 static int msm_mdf_assign_memory_to_subsys(struct msm_mdf_mem *mem)
 {
 	int ret = 0, i;
-	struct scm_desc desc = {0};
-	struct msm_mdf_protect_mem *scm_buffer;
-	uint32_t fnid;
+	u32 source_vm_list[1] = { VMID_HLOS };
+	int dest_vmids[SUBSYS_MAX];
+	int dest_perms[SUBSYS_MAX];
 
-	scm_buffer = kzalloc(sizeof(struct msm_mdf_protect_mem), GFP_KERNEL);
-	if (!scm_buffer)
-		return -ENOMEM;
-
-	scm_buffer->dma_start_address = mem->dma_addr;
-	scm_buffer->dma_end_address = mem->dma_addr + buf_page_size(mem->size);
 	for (i = 0; i < SUBSYS_MAX; i++) {
-		scm_buffer->dest_info[i].dst_vm = mdf_smmu_data[i].vmid;
-		scm_buffer->dest_info[i].dst_vm_perm =
-			MEM_PROTECT_AC_PERM_READ | MEM_PROTECT_AC_PERM_WRITE;
-		scm_buffer->dest_info[i].ctx = 0;
-		scm_buffer->dest_info[i].ctx_size = 0;
+		dest_vmids[i] = mdf_smmu_data[i].vmid;
+		dest_perms[i] =
+			PERM_READ | PERM_WRITE;
 	}
-	scm_buffer->dest_info_size =
-		sizeof(struct msm_mdf_dest_vm_and_perm_info) * SUBSYS_MAX;
 
-	/* flush cache required by scm_call2 */
-	dmac_flush_range(scm_buffer, ((void *)scm_buffer) +
-					sizeof(struct msm_mdf_protect_mem));
+	ret = hyp_assign_phys(mem->dma_addr, buf_page_size(mem->size),
+			      source_vm_list, 1,
+			      dest_vmids, dest_perms, SUBSYS_MAX);
+	if (ret < 0)
+		pr_err("%s: hyp_assign_phys failed, ret %d\n", __func__, ret);
 
-	desc.args[0] = scm_buffer->dma_start_address;
-	desc.args[1] = scm_buffer->dma_end_address;
-	desc.args[2] = virt_to_phys(&(scm_buffer->dest_info[0]));
-	desc.args[3] = scm_buffer->dest_info_size;
-
-	desc.arginfo = SCM_ARGS(4, SCM_VAL, SCM_VAL, SCM_RO, SCM_VAL);
-
-	fnid = SCM_SIP_FNID(SCM_SVC_MP, TZ_MPU_LOCK_NS_REGION);
-	ret = scm_call2(fnid, &desc);
-	if (ret < 0) {
-		pr_err("%s: SCM call2 failed, ret %d scm_resp %llu\n",
-			__func__, ret, desc.ret[0]);
-	}
-	/* No More need for scm_buffer, freeing the same */
-	kfree(scm_buffer);
 	return ret;
 }
 
@@ -615,7 +593,7 @@ static int msm_mdf_cb_probe(struct device *dev)
 	return 0;
 }
 
-static int msm_mdf_remove(struct platform_device *pdev)
+static void msm_mdf_remove(struct platform_device *pdev)
 {
 	int rc = 0, i;
 
@@ -628,7 +606,6 @@ static int msm_mdf_remove(struct platform_device *pdev)
 	}
 	mdf_mem_data.device_status = 0;
 
-	return rc;
 }
 
 static int msm_mdf_probe(struct platform_device *pdev)

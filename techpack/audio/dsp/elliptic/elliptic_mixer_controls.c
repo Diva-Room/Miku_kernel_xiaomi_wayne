@@ -810,7 +810,6 @@ int elliptic_system_configuration_param_put(
 	struct soc_mixer_control *mc =
 		(struct soc_mixer_control *)kcontrol->private_value;
 	struct elliptic_system_configuration_parameter param;
-	struct timeval tv;
 
 	if (mc->reg != ELLIPTIC_SYSTEM_CONFIGURATION)
 		return -EINVAL;
@@ -928,8 +927,7 @@ int elliptic_system_configuration_param_put(
 		param.type = ESCPT_CALIBRATION_METHOD;
 		param.calibration_method =
 		elliptic_system_configuration_cache.calibration_method;
-		do_gettimeofday(&tv);
-		param.calibration_timestamp = (int32_t)tv.tv_sec;
+		param.calibration_timestamp = (int32_t)ktime_get_real_seconds();
 		break;
 	case ELLIPTIC_SYSTEM_CONFIGURATION_DEBUG_MODE:
 		elliptic_system_configuration_cache.debug_mode =

@@ -669,23 +669,20 @@ static char *calibration_filename = "/persist/audio/elliptic_calibration";
 static size_t load_calibration_data(char *filename)
 {
 	size_t ret = 0;
-	int fd;
+	struct file *file;
+	loff_t pos = 0;
 
-	mm_segment_t old_fs = get_fs();
-
-	set_fs(KERNEL_DS);
-
-	fd = sys_open(filename, O_RDONLY, 0);
-	if (fd >= 0) {
-		size_t bytes_read = sys_read(fd, calibration_data, ELLIPTIC_CALIBRATION_MAX_DATA_SIZE);
+	file = filp_open(filename, O_RDONLY, 0);
+	if (!IS_ERR(file)) {
+		ssize_t bytes_read = kernel_read(file, calibration_data,
+					ELLIPTIC_CALIBRATION_MAX_DATA_SIZE, &pos);
 
 		if (bytes_read == ELLIPTIC_CALIBRATION_DATA_SIZE ||
 			bytes_read == ELLIPTIC_CALIBRATION_V2_DATA_SIZE) {
 			ret = bytes_read;
 		}
-		sys_close(fd);
+		filp_close(file, NULL);
 	}
-	set_fs(old_fs);
 	return ret;
 }
 
@@ -718,7 +715,7 @@ int __init elliptic_driver_init(void)
 	}
 
 	elliptic_major = MAJOR(device_number);
-	elliptic_class = class_create(THIS_MODULE, "chardev");
+	elliptic_class = class_create("chardev");
 
 	if (elliptic_class == NULL) {
 		EL_PRINT_E("Class creation failed");

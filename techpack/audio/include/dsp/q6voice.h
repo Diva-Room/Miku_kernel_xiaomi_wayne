@@ -5,7 +5,6 @@
 #ifndef __QDSP6VOICE_H__
 #define __QDSP6VOICE_H__
 
-#include <linux/msm_ion.h>
 #include <sound/voice_params.h>
 #include <dsp/rtac.h>
 #include <dsp/q6core.h>

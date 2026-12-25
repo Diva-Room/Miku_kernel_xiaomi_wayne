@@ -7,8 +7,11 @@
 #define _LINUX_MSM_AUDIO_ION_H
 #include <dsp/q6asm-v2.h>
 #include <sound/pcm.h>
-#include <linux/msm_ion.h>
 #include <linux/dma-mapping.h>
+#include <uapi/linux/msm_ion_ids.h>
+#ifndef ION_FLAG_CACHED
+#define ION_FLAG_CACHED BIT(0)
+#endif
 
 enum {
 	MSM_AUDIO_ION_INV_CACHES = 0,

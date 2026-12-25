@@ -6,7 +6,6 @@
 #define __Q6LSM_H__
 
 #include <linux/list.h>
-#include <linux/msm_ion.h>
 #include <dsp/apr_audio-v2.h>
 #include <sound/lsm_params.h>
 #include <ipc/apr.h>
@@ -18,6 +17,7 @@
 #define LSM_MAX_NUM_CHANNELS 8
 #define LSM_V3P0_MAX_NUM_CHANNELS 9
 
+#define LSM_API_VERSION_V2 2
 #define LSM_API_VERSION_V3 3
 
 #define MAX_LSM_SESSIONS 8

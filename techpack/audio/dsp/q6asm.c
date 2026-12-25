@@ -264,10 +264,10 @@ static int is_adsp_raise_event(uint32_t cmd)
 #define OUT_BUFFER_SIZE 56
 #define IN_BUFFER_SIZE 24
 
-static struct timeval out_cold_tv;
-static struct timeval out_warm_tv;
-static struct timeval out_cont_tv;
-static struct timeval in_cont_tv;
+static struct timespec64 out_cold_tv;
+static struct timespec64 out_warm_tv;
+static struct timespec64 out_cont_tv;
+static struct timespec64 in_cont_tv;
 static long out_enable_flag;
 static long in_enable_flag;
 static struct dentry *out_dentry;
@@ -297,8 +297,9 @@ static ssize_t audio_output_latency_dbgfs_read(struct file *file,
 		return 0;
 	}
 	snprintf(out_buffer, OUT_BUFFER_SIZE, "%ld,%ld,%ld,%ld,%ld,%ld,",
-		out_cold_tv.tv_sec, out_cold_tv.tv_usec, out_warm_tv.tv_sec,
-		out_warm_tv.tv_usec, out_cont_tv.tv_sec, out_cont_tv.tv_usec);
+		(long)out_cold_tv.tv_sec, out_cold_tv.tv_nsec / 1000,
+		(long)out_warm_tv.tv_sec, out_warm_tv.tv_nsec / 1000,
+		(long)out_cont_tv.tv_sec, out_cont_tv.tv_nsec / 1000);
 	return  simple_read_from_buffer(buf, OUT_BUFFER_SIZE, ppos,
 						out_buffer, OUT_BUFFER_SIZE);
 }
@@ -354,7 +355,7 @@ static ssize_t audio_input_latency_dbgfs_read(struct file *file,
 		return 0;
 	}
 	snprintf(in_buffer, IN_BUFFER_SIZE, "%ld,%ld,",
-				in_cont_tv.tv_sec, in_cont_tv.tv_usec);
+				(long)in_cont_tv.tv_sec, in_cont_tv.tv_nsec / 1000);
 	return  simple_read_from_buffer(buf, IN_BUFFER_SIZE, ppos,
 						in_buffer, IN_BUFFER_SIZE);
 }
@@ -392,28 +393,14 @@ static const struct file_operations audio_input_latency_debug_fops = {
 
 /*
  * get_monotonic_timeval -
- *       This method returns a structure in timeval
- *       format (sec,microsec) by using ktime kernel
- *       API to get time in nano secs and then converts
- *       it to timeval format
- *
- * ktime_get [nsec]-> ktime_to_timespec [sec,nsec]-> timeval[sec,usec]
- *
- * Returns struct timeval
-*/
-static struct timeval get_monotonic_timeval(void)
+ *       This method returns a monotonic timestamp as struct timespec64
+ */
+static struct timespec64 get_monotonic_timeval(void)
 {
-	static struct timeval out_tval;
+	struct timespec64 out_tval;
 
-	/* Get time from monotonic clock in nanoseconds */
-	ktime_t kTimeNsec = ktime_get();
-
-	/* Convert it to timespec format and later to timeval as expected by audio HAL */
-	struct timespec temp_tspec = ktime_to_timespec(kTimeNsec);
-
-	/* Time returned above is in sec,nanosec format, needs to convert to sec,microsec */
-	out_tval.tv_usec = temp_tspec.tv_nsec/1000;
-	out_tval.tv_sec = temp_tspec.tv_sec;
+	/* Get time from monotonic clock */
+	ktime_get_ts64(&out_tval);
 	return out_tval;
 }
 
@@ -426,8 +413,8 @@ static void config_debug_fs_write_cb(void)
 		if (out_cold_index != 1) {
 			out_cold_tv = get_monotonic_timeval();
 			pr_debug("COLD: apr_send_pkt at %ld sec %ld microsec\n",
-				out_cold_tv.tv_sec,
-				out_cold_tv.tv_usec);
+				(long)out_cold_tv.tv_sec,
+				out_cold_tv.tv_nsec / 1000);
 			out_cold_index = 1;
 		}
 		pr_debug("%s: out_enable_flag %ld\n",
@@ -452,7 +439,8 @@ static void config_debug_fs_read_cb(void)
 			in_cont_tv = get_monotonic_timeval();
 			pr_info("%s: read buffer at %ld sec %ld microsec\n",
 				__func__,
-				in_cont_tv.tv_sec, in_cont_tv.tv_usec);
+				(long)in_cont_tv.tv_sec,
+				in_cont_tv.tv_nsec / 1000);
 		}
 		in_cont_index++;
 	}
@@ -468,7 +456,8 @@ static void config_debug_fs_run(void)
 	if (out_enable_flag) {
 		out_cold_tv = get_monotonic_timeval();
 		pr_debug("%s: COLD apr_send_pkt at %ld sec %ld microsec\n",
-			__func__, out_cold_tv.tv_sec, out_cold_tv.tv_usec);
+			__func__, (long)out_cold_tv.tv_sec,
+			out_cold_tv.tv_nsec / 1000);
 	}
 }
 
@@ -484,8 +473,8 @@ static void config_debug_fs_write(struct audio_buffer *ab)
 			out_warm_tv = get_monotonic_timeval();
 			pr_debug("%s: WARM:apr_send_pkt at %ld sec %ld microsec\n",
 			 __func__,
-			 out_warm_tv.tv_sec,
-			out_warm_tv.tv_usec);
+			 (long)out_warm_tv.tv_sec,
+			out_warm_tv.tv_nsec / 1000);
 			pr_debug("%s: Warm Pattern Matched\n", __func__);
 		}
 		/* If First two byte is zero and last two byte is
@@ -496,8 +485,8 @@ static void config_debug_fs_write(struct audio_buffer *ab)
 			out_cont_tv = get_monotonic_timeval();
 			pr_debug("%s: CONT:apr_send_pkt at %ld sec %ld microsec\n",
 			__func__,
-			out_cont_tv.tv_sec,
-			out_cont_tv.tv_usec);
+			(long)out_cont_tv.tv_sec,
+			out_cont_tv.tv_nsec / 1000);
 			pr_debug("%s: Cont Pattern Matched\n", __func__);
 		}
 	}
@@ -5143,7 +5132,6 @@ static int q6asm_enc_cfg_blk_pcm_v5(struct audio_client *ac,
 fail_cmd:
 	return rc;
 }
-EXPORT_SYMBOL(q6asm_enc_cfg_blk_pcm_v5);
 
 /*
  * q6asm_enc_cfg_blk_pcm_v4 - sends encoder configuration parameters
@@ -8587,7 +8575,6 @@ fail_cmd:
 	mmap_region_cmd = NULL;
 	return rc;
 }
-EXPORT_SYMBOL(q6asm_memory_map_regions);
 
 /**
  * q6asm_memory_unmap_regions -
@@ -8686,7 +8673,6 @@ fail_cmd:
 	}
 	return rc;
 }
-EXPORT_SYMBOL(q6asm_memory_unmap_regions);
 
 int q6asm_set_lrgain(struct audio_client *ac, int left_gain, int right_gain)
 {

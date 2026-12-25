@@ -8,6 +8,7 @@
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/of_device.h>
+#include <linux/of_platform.h>
 #include <linux/string.h>
 #include <linux/types.h>
 #include <linux/spinlock.h>
@@ -23,6 +24,11 @@
 #include <soc/snd_event.h>
 #include <ipc/apr.h>
 #include "adsp_err.h"
+
+/* For legacy version retrieval */
+#include <dsp/q6lsm.h>
+#include <dsp/q6adm-v2.h>
+#include <dsp/q6afe-v2.h>
 
 #define TIMEOUT_MS 1000
 /*
@@ -652,6 +658,8 @@ static int q6core_get_avcs_fwk_version(void)
 {
 	int ret = 0;
 
+	return -EOPNOTSUPP;
+
 	mutex_lock(&(q6core_lcl.ver_lock));
 	pr_debug("%s: q6core_avcs_ver_info.status(%d)\n", __func__,
 		 q6core_lcl.q6core_avcs_ver_info.status);
@@ -712,6 +720,24 @@ done:
 }
 EXPORT_SYMBOL(q6core_get_fwk_version_size);
 
+static int q6core_get_legacy_avcs_fwk_version(uint32_t service_id)
+{
+	switch (service_id) {
+	case APRV2_IDS_SERVICE_ID_ADSP_LSM_V:
+		return LSM_API_VERSION_V2;
+	case APRV2_IDS_SERVICE_ID_ADSP_ADM_V:
+		return ADSP_ADM_API_VERSION_V1;
+	case APRV2_IDS_SERVICE_ID_ADSP_ASM_V:
+		return ADSP_ASM_API_VERSION_V1;
+	case APRV2_IDS_SERVICE_ID_ADSP_AFE_V:
+		return AFE_API_VERSION_V1;
+	default:
+		break;
+	}
+
+	return -EOPNOTSUPP;
+}
+
 /**
  * q6core_get_avcs_version_per_service -
  *       to get api version of a particular service
@@ -732,7 +758,13 @@ int q6core_get_avcs_api_version_per_service(uint32_t service_id)
 
 	ret = q6core_get_avcs_fwk_version();
 	if (ret < 0) {
-		pr_err("%s: failure in getting AVCS version\n", __func__);
+		if (ret == -EOPNOTSUPP) {
+			/* Look in legacy support... */
+			ret = q6core_get_legacy_avcs_fwk_version(service_id);
+		} else {
+			pr_err("%s: failure in getting AVCS version\n",
+			       __func__);
+		}
 		return ret;
 	}
 
@@ -1225,7 +1257,7 @@ int q6core_create_lpass_npa_client(uint32_t node_id, char *client_name,
 	cmd_ptr->hdr.token = 0;
 	cmd_ptr->hdr.opcode = AVCS_CMD_CREATE_LPASS_NPA_CLIENT;
 	cmd_ptr->node_id = AVCS_SLEEP_ISLAND_CORE_DRIVER_NODE_ID;
-	strlcpy(cmd_ptr->client_name, client_name,
+	strscpy(cmd_ptr->client_name, client_name,
 			sizeof(cmd_ptr->client_name));
 
 	pr_debug("%s: create lpass npa client opcode[0x%x] node id[0x%x]\n",
@@ -2107,11 +2139,10 @@ err:
 	return rc;
 }
 
-static int q6core_remove(struct platform_device *pdev)
+static void q6core_remove(struct platform_device *pdev)
 {
 	snd_event_client_deregister(&pdev->dev);
 	of_platform_depopulate(&pdev->dev);
-	return 0;
 }
 
 static const struct of_device_id q6core_of_match[]  = {
