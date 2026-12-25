@@ -11,7 +11,7 @@
 /* User space versions of kernel symbols for SPI clocking modes,
  * matching <linux/spi/spi.h>
  */
-
+#ifndef __KERNEL__
 #define SPI_CPHA		0x01
 #define SPI_CPOL		0x02
 
@@ -21,6 +21,7 @@
 #define SPI_LOOP		0x20
 #define SPI_NO_CS		0x40
 #define SPI_READY		0x80
+#endif
 
 /*---------------------------------------------------------------------------*/
 

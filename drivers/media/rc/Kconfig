@@ -16,6 +16,12 @@ menuconfig RC_CORE
 
 if RC_CORE
 
+config SPI_PEELIR
+	tristate "PEELIR"
+	depends on SPI
+	help
+	  Enable this option if you use peelir.
+
 config BPF_LIRC_MODE2
 	bool "Support for eBPF programs attached to lirc devices"
 	depends on BPF_SYSCALL

@@ -23,13 +23,12 @@
 #include <linux/of_device.h>
 #include <linux/of.h>
 #endif
-#include <linux/gpio.h>
+#include <linux/gpio/consumer.h>
 #include <linux/miscdevice.h>
 #include <linux/spi/spi.h>
 #include "peelir.h"
 
 #include <linux/uaccess.h>
-#include <asm/delay.h>
 
 #define SPI_MODE_MASK		(SPI_CPHA | SPI_CPOL | SPI_CS_HIGH \
 				| SPI_LSB_FIRST | SPI_3WIRE | SPI_LOOP \
@@ -46,6 +45,7 @@ for write*/
 struct peelir_data {
 	dev_t			devt;
 	struct spi_device	*spi;
+	struct gpio_desc	*lr_gpio;
 	struct mutex		buf_lock;
 	spinlock_t		spi_lock;
 	unsigned		users;
@@ -61,7 +61,7 @@ u32 is_gpio_used;
 #ifndef CONFIG_OF
 static int mode = 0, bpw = 32, spi_clk_freq = 960000;
 #endif
-static int lr_en, in_use, rcount;
+static int in_use, rcount;
 static int prev_tx_status;  /* Status of previous transaction */
 static u32 field;
 u8 *p_buf;
@@ -190,8 +190,8 @@ peelir_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		break;
 
 	case SPI_IOC_RD_MSG:
-		if (is_gpio_used)
-			gpio_set_value(lr_en, 1);	/* LR Enable high for Rx*/
+		if (peelir->lr_gpio)
+			gpiod_set_value(peelir->lr_gpio, 1);	/* LR Enable high for Rx*/
 		/* copy into scratch area */
 		ioc = kmalloc(sizeof(struct spi_ioc_transfer), GFP_DMA);
 		if (!ioc) {
@@ -208,8 +208,8 @@ peelir_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 			break;
 		}
 		retval = peelir_read_message(peelir, ioc);
-		if (is_gpio_used)
-			gpio_set_value(lr_en, 0);	/* LR Enable default state*/
+		if (peelir->lr_gpio)
+			gpiod_set_value(peelir->lr_gpio, 0);	/* LR Enable default state*/
 		break;
 	case SPI_IOC_RD_IDS:
 		id = kmalloc(sizeof(struct strIds), GFP_DMA);
@@ -275,7 +275,7 @@ static int peelir_release(struct inode *inode, struct file *filp)
 }
 
 #ifdef USES_MMAP
-int peelir_mmap(struct file *filp, struct vm_area_struct *vma)
+static int peelir_mmap(struct file *filp, struct vm_area_struct *vma)
 {
 	int ret;
 	struct peelir_data *peelir;
@@ -377,34 +377,21 @@ static int peelir_probe(struct spi_device *spi)
 	of_property_read_u32(np, "peel_ir,spi-bpw", &bpw);
 	of_property_read_u32(np, "peel_ir,spi-clk-speed", &spi->max_speed_hz);
 	of_property_read_u32(np, "peel_ir,spi-mode", &mode);
-	of_property_read_u32(np, "peel_ir,lr-gpio-valid", &is_gpio_used);
 	of_property_read_u32(np, "peel_ir,peel-field", &field);
-	of_property_read_u32(np, "peel_ir,lr-gpio", &lr_en);
 	spi->bits_per_word = (u8)bpw;
 	spi->mode = (u8)mode;
 	#else
-	lr_en = LR_EN;
 	spi->bits_per_word = bpw;
 	spi->max_speed_hz = spi_clk_freq;
-	is_gpio_used = 1;
 	#endif
-	if (is_gpio_used) {
-		if (gpio_is_valid(lr_en)) {
-			/* configure LR enable gpio */
-			status = gpio_request(lr_en, "lr_enable");
-			if (status) {
-				printk("unable to request gpio [%d]: %d\n",
-					 lr_en, status);
-			}
-			status = gpio_direction_output(lr_en, 0);
-			if (status) {
-				printk("unable to set direction for gpio [%d]: %d\n",
-					lr_en, status);
-			}
-			gpio_set_value(lr_en, 0);
-		} else
-			printk("gpio %d is not valid \n", lr_en);
+	peelir->lr_gpio = devm_gpiod_get_optional(&spi->dev, "lr", GPIOD_OUT_LOW);
+	if (IS_ERR(peelir->lr_gpio)) {
+		status = PTR_ERR(peelir->lr_gpio);
+		dev_err(&spi->dev, "unable to request lr gpio: %d\n", status);
+		kfree(peelir);
+		return status;
 	}
+	is_gpio_used = peelir->lr_gpio ? 1 : 0;
 	misc_register(&peel_dev_drv);
 	/* sysfs entry */
 	status = sysfs_create_group(&spi->dev.kobj, &attr_group);
@@ -414,7 +401,7 @@ static int peelir_probe(struct spi_device *spi)
 	return status;
 }
 
-static int peelir_remove(struct spi_device *spi)
+static void peelir_remove(struct spi_device *spi)
 {
 	struct peelir_data	*peelir = spi_get_drvdata(spi);
 
@@ -432,11 +419,7 @@ static int peelir_remove(struct spi_device *spi)
 	if (peelir->users == 0) {
 		kfree(peelir);
 		kfree(p_buf);
-	} else {
-		return -EBUSY;
 	}
-
-	return 0;
 }
 #ifdef CONFIG_OF
 static const struct of_device_id peel_of_match[] = {
