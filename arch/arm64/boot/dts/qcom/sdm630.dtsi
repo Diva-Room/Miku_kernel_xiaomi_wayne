@@ -10,6 +10,7 @@
 #include <dt-bindings/clock/qcom,mmcc-sdm660.h>
 #include <dt-bindings/clock/qcom,rpmcc.h>
 #include <dt-bindings/firmware/qcom,scm.h>
+#include <dt-bindings/interconnect/qcom,rpm-icc.h>
 #include <dt-bindings/interconnect/qcom,sdm660.h>
 #include <dt-bindings/power/qcom-rpmpd.h>
 #include <dt-bindings/gpio/gpio.h>
@@ -726,7 +727,7 @@
 		bimc: interconnect@1008000 {
 			compatible = "qcom,sdm660-bimc";
 			reg = <0x01008000 0x78000>;
-			#interconnect-cells = <1>;
+			#interconnect-cells = <2>;
 		};
 
 		restart@10ac000 {
@@ -1230,7 +1231,8 @@
 			nvmem-cells = <&gpu_speed_bin>;
 			nvmem-cell-names = "speed_bin";
 
-			interconnects = <&bimc MASTER_OXILI &bimc SLAVE_EBI>;
+			interconnects = <&bimc MASTER_OXILI RPM_ALWAYS_TAG
+					 &bimc SLAVE_EBI RPM_ALWAYS_TAG>;
 			interconnect-names = "gfx-mem";
 
 			operating-points-v2 = <&gpu_sdm630_opp_table>;
@@ -1522,7 +1524,7 @@
 			resets = <&gcc GCC_SDCC2_BCR>;
 
 			interconnects = <&a2noc 3 &a2noc 10>,
-					<&gnoc 0 &cnoc 28>;
+					<&gnoc 0 RPM_ALWAYS_TAG &cnoc 28>;
 			interconnect-names = "sdhc-ddr","cpu-sdhc";
 			operating-points-v2 = <&sdhc2_opp_table>;
 
@@ -1577,7 +1579,7 @@
 			resets = <&gcc GCC_SDCC1_BCR>;
 
 			interconnects = <&a2noc 2 &a2noc 10>,
-					<&gnoc 0 &cnoc 27>;
+					<&gnoc 0 RPM_ALWAYS_TAG &cnoc 27>;
 			interconnect-names = "sdhc-ddr", "cpu-sdhc";
 			operating-points-v2 = <&sdhc1_opp_table>;
 			pinctrl-names = "default", "sleep";
@@ -1738,9 +1740,9 @@
 					      "core",
 					      "vsync";
 
-				interconnects = <&mnoc 2 &bimc 5>,
-						<&mnoc 3 &bimc 5>,
-						<&gnoc 0 &mnoc 17>;
+				interconnects = <&mnoc 2 &bimc 5 RPM_ALWAYS_TAG>,
+						<&mnoc 3 &bimc 5 RPM_ALWAYS_TAG>,
+						<&gnoc 0 RPM_ALWAYS_TAG &mnoc 17>;
 				interconnect-names = "mdp0-mem",
 						     "mdp1-mem",
 						     "rotator-mem";
@@ -2267,7 +2269,7 @@
 				      "vfe1_stream",
 				      "vfe_ahb",
 				      "vfe_axi";
-			interconnects = <&mnoc 5 &bimc 5>;
+			interconnects = <&mnoc 5 &bimc 5 RPM_ALWAYS_TAG>;
 			interconnect-names = "vfe-mem";
 			iommus = <&mmss_smmu 0xc00>,
 				 <&mmss_smmu 0xc01>,
@@ -2330,8 +2332,8 @@
 				 <&mmcc VIDEO_AXI_CLK>,
 				 <&mmcc THROTTLE_VIDEO_AXI_CLK>;
 			clock-names = "core", "iface", "bus", "bus_throttle";
-			interconnects = <&gnoc 0 &mnoc 13>,
-					<&mnoc 4 &bimc 5>;
+			interconnects = <&gnoc 0 RPM_ALWAYS_TAG &mnoc 13>,
+					<&mnoc 4 &bimc 5 RPM_ALWAYS_TAG>;
 			interconnect-names = "cpu-cfg", "video-mem";
 			interrupts = <GIC_SPI 287 IRQ_TYPE_LEVEL_HIGH>;
 			iommus = <&mmss_smmu 0x400>,
@@ -2605,7 +2607,7 @@
 		gnoc: interconnect@17900000 {
 			compatible = "qcom,sdm660-gnoc";
 			reg = <0x17900000 0xe000>;
-			#interconnect-cells = <1>;
+			#interconnect-cells = <2>;
 		};
 
 		apcs_glb: mailbox@17911000 {

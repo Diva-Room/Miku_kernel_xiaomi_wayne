@@ -1708,7 +1708,8 @@
 		reg = <0x01008000 0x300>, <0x01001000 0x200>;
 		reg-names = "monitor", "global";
 		interrupts = <GIC_SPI 183 IRQ_TYPE_LEVEL_HIGH>;
-		interconnects = <&gnoc MASTER_APSS_PROC &bimc SLAVE_EBI>;
+		interconnects = <&gnoc MASTER_APSS_PROC RPM_ACTIVE_TAG
+				 &bimc SLAVE_EBI RPM_ACTIVE_TAG>;
 
 		operating-points-v2 = <&cpu_ddr_bwmon_opp_table>;
 
@@ -2143,9 +2144,9 @@
 		clock-names = "ahb_clk_src";
 		power-domains = <&rpmpd RPMPD_VDDCX>, <&rpmpd RPMPD_VDDMX>;
 		power-domain-names = "cx", "mx";
-		interconnects = <&gnoc MASTER_APSS_PROC &mnoc SLAVE_CAMERA_CFG>,
-				<&mnoc MASTER_VFE &bimc SLAVE_EBI>,
-				<&mnoc MASTER_CPP &bimc SLAVE_EBI>;
+		interconnects = <&gnoc MASTER_APSS_PROC RPM_ALWAYS_TAG &mnoc SLAVE_CAMERA_CFG>,
+				<&mnoc MASTER_VFE &bimc SLAVE_EBI RPM_ALWAYS_TAG>,
+				<&mnoc MASTER_CPP &bimc SLAVE_EBI RPM_ALWAYS_TAG>;
 		interconnect-names = "cam-ahb", "vfe-mem", "cpp-mem";
 		status = "ok";
 	};

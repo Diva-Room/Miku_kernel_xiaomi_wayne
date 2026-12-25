@@ -1164,10 +1164,10 @@
 
 		power-domains = <&mmcc MDSS_GDSC>;
 
-		interconnects = <&mnoc MASTER_MDP_P0 &bimc SLAVE_EBI>,
-				<&mnoc MASTER_MDP_P1 &bimc SLAVE_EBI>,
-				<&mnoc MASTER_MDP_P0 &bimc SLAVE_EBI>,
-				<&gnoc MASTER_APSS_PROC &mnoc SLAVE_DISPLAY_CFG>;
+		interconnects = <&mnoc MASTER_MDP_P0 &bimc SLAVE_EBI RPM_ALWAYS_TAG>,
+				<&mnoc MASTER_MDP_P1 &bimc SLAVE_EBI RPM_ALWAYS_TAG>,
+				<&mnoc MASTER_MDP_P0 &bimc SLAVE_EBI RPM_ALWAYS_TAG>,
+				<&gnoc MASTER_APSS_PROC RPM_ALWAYS_TAG &mnoc SLAVE_DISPLAY_CFG>;
 		interconnect-names = "mdp0-mem",
 				     "mdp1-mem",
 				     "mdp-rt",
@@ -1336,7 +1336,7 @@
 		hw-config = "single_dsi";
 		qcom,mdss-fb-map-prim = <&mdss_fb0>;
 		power-domains = <&mmcc MDSS_GDSC>;
-		interconnects = <&mnoc MASTER_MDP_P0 &bimc SLAVE_EBI>;
+		interconnects = <&mnoc MASTER_MDP_P0 &bimc SLAVE_EBI RPM_ALWAYS_TAG>;
 		interconnect-names = "dsi-mem";
 		vdda-1p2-supply = <&vreg_l1a_1p225>;
 		vdda-0p9-supply = <&vreg_l1b_0p925>;
@@ -1445,7 +1445,7 @@
 };
 
 &mmss_smmu {
-	interconnects = <&gnoc MASTER_APSS_PROC &mnoc SLAVE_SMMU_CFG>;
+	interconnects = <&gnoc MASTER_APSS_PROC RPM_ALWAYS_TAG &mnoc SLAVE_SMMU_CFG>;
 	power-domains = <&mmcc BIMC_SMMU_GDSC>;
 	status = "okay";
 };
@@ -1615,8 +1615,8 @@
 		qcom,lan-rx-ring-size = <192>;
 		clocks = <&rpmcc RPM_SMD_IPA_CLK>;
 		clock-names = "core_clk";
-		interconnects = <&a2noc MASTER_IPA &bimc SLAVE_EBI>,
-				<&gnoc MASTER_APSS_PROC &snoc SLAVE_IPA>;
+		interconnects = <&a2noc MASTER_IPA &bimc SLAVE_EBI RPM_ALWAYS_TAG>,
+				<&gnoc MASTER_APSS_PROC RPM_ALWAYS_TAG &snoc SLAVE_IPA>;
 		interconnect-names = "ipa-mem", "cpu-ipa";
 		qcom,arm-smmu;
 		qcom,smmu-disable-htw;
