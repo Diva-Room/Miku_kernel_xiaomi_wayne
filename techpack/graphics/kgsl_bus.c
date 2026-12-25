@@ -42,6 +42,9 @@ int kgsl_bus_update(struct kgsl_device *device,
 	int buslevel;
 	u32 ab;
 
+	if (!pwr->icc_path || !pwr->ddr_table)
+		return 0;
+
 	/* the bus should be ON to update the active frequency */
 	if ((vote_state != KGSL_BUS_VOTE_OFF) &&
 		!(test_bit(KGSL_PWRFLAGS_AXI_ON, &pwr->power_flags)))
@@ -102,6 +105,9 @@ int kgsl_bus_update(struct kgsl_device *device,
 #ifdef CONFIG_QCOM_KGSL_UPSTREAM
 void kgsl_icc_set_tag(struct kgsl_pwrctrl *pwr, int buslevel)
 {
+	if (!pwr->icc_path)
+		return;
+
 	icc_set_tag(pwr->icc_path, QCOM_ICC_TAG_ALWAYS);
 }
 #else
@@ -195,6 +201,13 @@ int kgsl_bus_init(struct kgsl_device *device, struct platform_device *pdev)
 	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
 	int count;
 	int ddr = kgsl_get_ddrtype();
+
+	if (!of_property_present(pdev->dev.of_node, "interconnects")) {
+		pwr->ddr_table = NULL;
+		pwr->ddr_table_count = 0;
+		pwr->icc_path = NULL;
+		return 0;
+	}
 
 	if (ddr >= 0) {
 		char str[32];
