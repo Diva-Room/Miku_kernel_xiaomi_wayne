@@ -12,6 +12,7 @@
 #include <linux/cpu.h>
 #include <linux/device.h>
 #include <linux/kernel.h>
+#include <linux/of.h>
 #include <linux/platform_device.h>
 #include <linux/pm_domain.h>
 #include <linux/pm_runtime.h>
@@ -65,11 +66,18 @@ static int psci_pd_init(struct device_node *np, bool use_osi)
 	 * Allow power off when OSI has been successfully enabled.
 	 * On a PREEMPT_RT based configuration the domain idle states are
 	 * supported, but only during system-wide suspend.
+	 *
+	 * MSM8998 peripherals on BLSP/UART/IPA/BAM do not hold runtime NoC
+	 * sleep votes or MPM wakeup routes, so restrict power-domain-system
+	 * collapse to system suspend while keeping CPU and cluster collapse
+	 * active at runtime.
 	 */
 	if (use_osi) {
 		pd->power_off = psci_pd_power_off;
 		pd->flags |= GENPD_FLAG_ACTIVE_WAKEUP;
-		if (IS_ENABLED(CONFIG_PREEMPT_RT))
+		if (IS_ENABLED(CONFIG_PREEMPT_RT) ||
+		    (of_machine_is_compatible("qcom,msm8998") &&
+		     of_node_name_eq(np, "power-domain-system")))
 			pd->flags |= GENPD_FLAG_RPM_ALWAYS_ON;
 	} else {
 		pd->flags |= GENPD_FLAG_ALWAYS_ON;
