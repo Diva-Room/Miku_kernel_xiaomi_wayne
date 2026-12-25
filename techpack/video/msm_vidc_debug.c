@@ -158,7 +158,6 @@ static const struct file_operations ssr_fops = {
 
 struct dentry *msm_vidc_debugfs_init_drv(void)
 {
-	bool ok = false;
 	struct dentry *dir = NULL;
 
 	dir = debugfs_create_dir("msm_vidc", NULL);
@@ -167,43 +166,31 @@ struct dentry *msm_vidc_debugfs_init_drv(void)
 		goto failed_create_dir;
 	}
 
-#define __debugfs_create(__type, __name, __value) ({                          \
-	struct dentry *f = debugfs_create_##__type(__name, 0644, \
-		dir, __value);                                                \
-	if (IS_ERR_OR_NULL(f)) {                                              \
-		dprintk(VIDC_ERR, "Failed creating debugfs file '%pd/%s'\n",  \
-			dir, __name);                                         \
-		f = NULL;                                                     \
-	}                                                                     \
-	f;                                                                    \
-})
+#define __debugfs_create(__type, __name, __value) \
+	debugfs_create_##__type(__name, 0644, dir, __value)
 
-	ok =
-	__debugfs_create(x32, "debug_level", &msm_vidc_debug) &&
-	__debugfs_create(x32, "fw_level", &msm_vidc_fw_debug) &&
-	__debugfs_create(u32, "fw_debug_mode", &msm_vidc_fw_debug_mode) &&
-	__debugfs_create(bool, "fw_coverage", &msm_vidc_fw_coverage) &&
-	__debugfs_create(bool, "dcvs_dec_mode", &msm_vidc_dec_dcvs_mode) &&
-	__debugfs_create(bool, "dcvs_enc_mode", &msm_vidc_enc_dcvs_mode) &&
+	__debugfs_create(x32, "debug_level", &msm_vidc_debug);
+	__debugfs_create(x32, "fw_level", &msm_vidc_fw_debug);
+	__debugfs_create(u32, "fw_debug_mode", &msm_vidc_fw_debug_mode);
+	__debugfs_create(bool, "fw_coverage", &msm_vidc_fw_coverage);
+	__debugfs_create(bool, "dcvs_dec_mode", &msm_vidc_dec_dcvs_mode);
+	__debugfs_create(bool, "dcvs_enc_mode", &msm_vidc_enc_dcvs_mode);
 	__debugfs_create(u32, "fw_low_power_mode",
-			&msm_vidc_fw_low_power_mode) &&
-	__debugfs_create(u32, "debug_output", &msm_vidc_debug_out) &&
-	__debugfs_create(u32, "hw_rsp_timeout", &msm_vidc_hw_rsp_timeout) &&
+			&msm_vidc_fw_low_power_mode);
+	__debugfs_create(u32, "debug_output", &msm_vidc_debug_out);
+	__debugfs_create(u32, "hw_rsp_timeout", &msm_vidc_hw_rsp_timeout);
 	__debugfs_create(bool, "sys_idle_indicator",
-			&msm_vidc_sys_idle_indicator) &&
+			&msm_vidc_sys_idle_indicator);
 	__debugfs_create(u32, "firmware_unload_delay",
-			&msm_vidc_firmware_unload_delay) &&
+			&msm_vidc_firmware_unload_delay);
 	__debugfs_create(bool, "disable_thermal_mitigation",
-			&msm_vidc_thermal_mitigation_disabled) &&
+			&msm_vidc_thermal_mitigation_disabled);
 	__debugfs_create(bool, "bitrate_clock_scaling",
-			&msm_vidc_bitrate_clock_scaling) &&
+			&msm_vidc_bitrate_clock_scaling);
 	__debugfs_create(bool, "debug_timeout",
 			&msm_vidc_debug_timeout);
 
 #undef __debugfs_create
-
-	if (!ok)
-		goto failed_create_dir;
 
 	return dir;
 
@@ -378,7 +365,7 @@ static ssize_t inst_info_read(struct file *file, char __user *buf,
 		}
 
 		cur += write_str(cur, end - cur, "count: %u\n",
-				inst->bufq[i].vb2_bufq.num_buffers);
+				vb2_get_num_buffers(&inst->bufq[i].vb2_bufq));
 
 		for (j = 0; j < inst->fmts[i].num_planes; j++)
 			cur += write_str(cur, end - cur,

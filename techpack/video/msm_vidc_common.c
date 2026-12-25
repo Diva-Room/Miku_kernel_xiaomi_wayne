@@ -18,8 +18,7 @@
 #include <linux/kernel.h>
 #include <linux/bitops.h>
 #include <soc/qcom/subsystem_restart.h>
-#include <soc/qcom/boot_stats.h>
-#include <asm/div64.h>
+#include <linux/math64.h>
 #include "msm_vidc_common.h"
 #include "vidc_hfi_api.h"
 #include "vidc_hfi_helper.h"
@@ -2124,8 +2123,8 @@ static int handle_multi_stream_buffers(struct msm_vidc_inst *inst,
 		if (smem && dev_addr == smem->device_addr) {
 			if (binfo->buffer_ownership == DRIVER) {
 				dprintk(VIDC_ERR,
-					"FW returned same buffer: %x\n",
-					dev_addr);
+					"FW returned same buffer: %pa\n",
+					&dev_addr);
 				break;
 			}
 			binfo->buffer_ownership = DRIVER;
@@ -2137,8 +2136,8 @@ static int handle_multi_stream_buffers(struct msm_vidc_inst *inst,
 
 	if (!found) {
 		dprintk(VIDC_ERR,
-			"Failed to find output buffer in queued list: %x\n",
-			dev_addr);
+			"Failed to find output buffer in queued list: %pa\n",
+			&dev_addr);
 	}
 
 	return 0;
@@ -2310,7 +2309,6 @@ static void handle_fbd(enum hal_command_response cmd, void *data)
 				vb->planes[extra_idx].length);
 		}
 		if (first_enc_frame == 1) {
-			boot_stats_init();
 			pr_debug("KPI: First Encoded frame received\n");
 			first_enc_frame++;
 		}
