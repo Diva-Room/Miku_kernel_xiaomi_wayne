@@ -25,6 +25,7 @@
 #include <linux/pm.h>
 #include <linux/pm_domain.h>
 #include <linux/pm_runtime.h>
+#include <dt-bindings/power/qcom-rpmpd.h>
 #include <linux/regulator/consumer.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
@@ -1148,6 +1149,49 @@ int mdss_mdp_vsync_clk_enable(int enable, bool locked)
 	return ret;
 }
 
+static void mdss_mdp_rpmpd_vote(struct mdss_data_type *mdata, bool enable)
+{
+	unsigned int level;
+	int ret;
+
+	if (!mdata->cx_pd_dev && !mdata->mx_pd_dev)
+		return;
+
+	level = enable ?
+		((mdata->mdp_clk_rate > 330000000UL) ?
+			RPM_SMD_LEVEL_TURBO : RPM_SMD_LEVEL_NOM) : 0;
+
+	if (mdata->mx_pd_dev && level > mdata->cur_mx_level) {
+		ret = dev_pm_genpd_set_performance_state(mdata->mx_pd_dev,
+							 level);
+		if (ret)
+			pr_warn_ratelimited("failed to raise mx rpmpd to %u: %d\n",
+					    level, ret);
+		else
+			mdata->cur_mx_level = level;
+	}
+
+	if (mdata->cx_pd_dev && level != mdata->cur_cx_level) {
+		ret = dev_pm_genpd_set_performance_state(mdata->cx_pd_dev,
+							 level);
+		if (ret)
+			pr_warn_ratelimited("failed to set cx rpmpd to %u: %d\n",
+					    level, ret);
+		else
+			mdata->cur_cx_level = level;
+	}
+
+	if (mdata->mx_pd_dev && level < mdata->cur_mx_level) {
+		ret = dev_pm_genpd_set_performance_state(mdata->mx_pd_dev,
+							 level);
+		if (ret)
+			pr_warn_ratelimited("failed to lower mx rpmpd to %u: %d\n",
+					    level, ret);
+		else
+			mdata->cur_mx_level = level;
+	}
+}
+
 void mdss_mdp_set_clk_rate(unsigned long rate, bool locked)
 {
 	struct mdss_data_type *mdata = mdss_res;
@@ -1170,13 +1214,19 @@ void mdss_mdp_set_clk_rate(unsigned long rate, bool locked)
 		if (IS_ERR_VALUE((unsigned long) clk_rate)) {
 			pr_err("unable to round rate err=%ld\n", clk_rate);
 		} else if (clk_rate != curr_clk_rate) {
+			bool raising = clk_rate > curr_clk_rate;
+
 			mdata->mdp_clk_rate = clk_rate;
+			if (mdata->clk_ena && raising)
+				mdss_mdp_rpmpd_vote(mdata, true);
 			if (IS_ERR_VALUE(
 				(unsigned long)clk_set_rate(clk, clk_rate))) {
 				pr_err("clk_set_rate failed\n");
 			} else {
 				pr_debug("mdp clk rate=%lu\n", clk_rate);
 			}
+			if (mdata->clk_ena && !raising)
+				mdss_mdp_rpmpd_vote(mdata, true);
 		} else {
 			mdata->mdp_clk_rate = clk_rate;
 		}
@@ -1302,6 +1352,8 @@ static int __mdss_mdp_clk_control(struct mdss_data_type *mdata, bool enable)
 			return rc;
 		}
 
+		mdss_mdp_rpmpd_vote(mdata, true);
+
 		mdss_update_reg_bus_vote(mdata->reg_bus_clt,
 			VOTE_INDEX_LOW);
 
@@ -1310,6 +1362,7 @@ static int __mdss_mdp_clk_control(struct mdss_data_type *mdata, bool enable)
 			pr_err("IOMMU attach failed rc=%d\n", rc);
 			mdss_update_reg_bus_vote(mdata->reg_bus_clt,
 						 VOTE_INDEX_DISABLE);
+			mdss_mdp_rpmpd_vote(mdata, false);
 			pm_runtime_mark_last_busy(&mdata->pdev->dev);
 			pm_runtime_put_autosuspend(&mdata->pdev->dev);
 			return rc;
@@ -1349,6 +1402,8 @@ static int __mdss_mdp_clk_control(struct mdss_data_type *mdata, bool enable)
 
 		mdss_update_reg_bus_vote(mdata->reg_bus_clt,
 			VOTE_INDEX_DISABLE);
+
+		mdss_mdp_rpmpd_vote(mdata, false);
 
 		pm_runtime_mark_last_busy(&mdata->pdev->dev);
 		pm_runtime_put_autosuspend(&mdata->pdev->dev);
@@ -1745,12 +1800,42 @@ static int mdss_mdp_irq_clk_setup(struct mdss_data_type *mdata)
 		mdata->fs = NULL;
 	}
 	if (!mdata->fs) {
-		if (!mdata->pdev->dev.pm_domain) {
+		if (mdata->pdev->dev.pm_domain) {
+			mdata->mdss_pd_dev = &mdata->pdev->dev;
+			mdata->use_rpm_gdsc = true;
+		} else if (of_find_property(mdata->pdev->dev.of_node,
+					    "power-domains", NULL)) {
+			int idx;
+
+			ret = devm_pm_domain_attach_list(&mdata->pdev->dev,
+							 NULL, &mdata->pd_list);
+			if (ret <= 0)
+				return ret < 0 ? ret : -EINVAL;
+
+			idx = of_property_match_string(mdata->pdev->dev.of_node,
+						       "power-domain-names",
+						       "mdss");
+			if (idx < 0 || idx >= mdata->pd_list->num_pds)
+				idx = 0;
+			mdata->mdss_pd_dev = mdata->pd_list->pd_devs[idx];
+
+			idx = of_property_match_string(mdata->pdev->dev.of_node,
+						       "power-domain-names",
+						       "cx");
+			if (idx >= 0 && idx < mdata->pd_list->num_pds)
+				mdata->cx_pd_dev = mdata->pd_list->pd_devs[idx];
+
+			idx = of_property_match_string(mdata->pdev->dev.of_node,
+						       "power-domain-names",
+						       "mx");
+			if (idx >= 0 && idx < mdata->pd_list->num_pds)
+				mdata->mx_pd_dev = mdata->pd_list->pd_devs[idx];
+
+			mdata->use_rpm_gdsc = true;
+		} else {
 			pr_err("unable to get gdsc regulator or power-domain\n");
 			return -EINVAL;
 		}
-		mdata->mdss_pd_dev = &mdata->pdev->dev;
-		mdata->use_rpm_gdsc = true;
 	}
 
 	mdata->core_gdsc = devm_regulator_get_optional(&mdata->pdev->dev,
@@ -5003,11 +5088,8 @@ void mdss_mdp_footswitch_ctrl(struct mdss_data_type *mdata, int on)
 					PERIPH_RETAIN_OFF);
 			}
 			mdata->mem_retain = true;
-			if (mdata->fs) {
+			if (mdata->fs)
 				regulator_disable(mdata->fs);
-			} else if (active_cnt) {
-				mdss_mdp_vbif_axi_halt(mdata);
-			}
 			if (mdata->core_gdsc)
 				regulator_disable(mdata->core_gdsc);
 			(void)footswitch_suspend;

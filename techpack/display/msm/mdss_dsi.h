@@ -292,6 +292,11 @@ struct dsi_shared_data {
 	struct mutex phy_reg_lock;
 
 	struct device *dsi_dev;
+	struct dev_pm_domain_list *pd_list;
+	struct device *cx_pd_dev;
+	struct device *mx_pd_dev;
+	bool use_rpm_gdsc;
+	int rpmpd_refcnt;
 
 	/* Data bus(AXI) scale settings */
 	void *bus_scale_table;

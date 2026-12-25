@@ -8,7 +8,9 @@
 #include <linux/clk.h>
 #include <linux/iopoll.h>
 #include <linux/kthread.h>
+#include <linux/pm_domain.h>
 #include <linux/pm_runtime.h>
+#include <dt-bindings/power/qcom-rpmpd.h>
 
 #include "mdss_dsi.h"
 #include "mdss_dsi_phy.h"
@@ -2671,7 +2673,16 @@ int mdss_dsi_post_clkoff_cb(void *priv,
 		}
 
 		if (!sdata->power_data[DSI_CORE_PM].num_vreg &&
-		    sdata->dsi_dev && sdata->dsi_dev->pm_domain) {
+		    sdata->dsi_dev && sdata->use_rpm_gdsc) {
+			if (sdata->rpmpd_refcnt > 0 &&
+			    --sdata->rpmpd_refcnt == 0) {
+				if (sdata->cx_pd_dev)
+					dev_pm_genpd_set_performance_state(
+						sdata->cx_pd_dev, 0);
+				if (sdata->mx_pd_dev)
+					dev_pm_genpd_set_performance_state(
+						sdata->mx_pd_dev, 0);
+			}
 			pm_runtime_put_sync(sdata->dsi_dev);
 			ctrl->core_power = false;
 		}
@@ -2710,13 +2721,25 @@ int mdss_dsi_pre_clkon_cb(void *priv,
 		 */
 		pr_debug("%s: Enable DSI core power\n", __func__);
 		if (!sdata->power_data[DSI_CORE_PM].num_vreg &&
-		    sdata->dsi_dev && sdata->dsi_dev->pm_domain) {
+		    sdata->dsi_dev && sdata->use_rpm_gdsc) {
 			rc = pm_runtime_get_sync(sdata->dsi_dev);
-			if (rc < 0)
+			if (rc < 0) {
+				pm_runtime_put_noidle(sdata->dsi_dev);
 				pr_err("%s: failed to resume dsi genpd: %d\n",
 				       __func__, rc);
-			else
+			} else {
+				if (sdata->rpmpd_refcnt++ == 0) {
+					if (sdata->mx_pd_dev)
+						dev_pm_genpd_set_performance_state(
+							sdata->mx_pd_dev,
+							RPM_SMD_LEVEL_NOM);
+					if (sdata->cx_pd_dev)
+						dev_pm_genpd_set_performance_state(
+							sdata->cx_pd_dev,
+							RPM_SMD_LEVEL_NOM);
+				}
 				ctrl->core_power = true;
+			}
 			rc = rc < 0 ? rc : 0;
 		}
 		for (i = DSI_CORE_PM; i < DSI_MAX_PM; i++) {

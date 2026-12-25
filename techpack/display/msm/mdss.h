@@ -21,6 +21,8 @@
 
 #include "mdss_panel.h"
 
+struct dev_pm_domain_list;
+
 #define MAX_DRV_SUP_MMB_BLKS	44
 #define MAX_DRV_SUP_PIPES 10
 #define MAX_CLIENT_NAME_LEN 20
@@ -375,7 +377,12 @@ struct mdss_data_type {
 	u8 fs_ena;
 	u8 vsync_ena;
 	bool use_rpm_gdsc;
+	struct dev_pm_domain_list *pd_list;
 	struct device *mdss_pd_dev;
+	struct device *cx_pd_dev;
+	struct device *mx_pd_dev;
+	unsigned int cur_cx_level;
+	unsigned int cur_mx_level;
 
 	struct notifier_block gdsc_cb;
 

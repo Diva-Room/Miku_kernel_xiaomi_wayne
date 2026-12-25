@@ -16,6 +16,7 @@
 #include <linux/clk.h>
 #include <linux/uaccess.h>
 #include <linux/pm_qos.h>
+#include <linux/pm_domain.h>
 #include <linux/pm_runtime.h>
 #include <linux/dma-buf.h>
 #include <linux/interconnect.h>
@@ -3569,6 +3570,15 @@ static int mdss_dsi_ctrl_probe(struct platform_device *pdev)
 		return rc;
 	}
 
+	pdata = &ctrl_pdata->panel_data;
+	init_completion(&pdata->te_done);
+
+	/*
+	 * For MIPI_CMD_PANEL using hardware TE, do not request a GPIO IRQ on
+	 * panel_te_gpio: mainline pinctrl-msm re-muxes the pin back to func0
+	 * (GPIO) in irq_request_resources(), disconnecting mdp_vsync from MDP
+	 * pingpong tearcheck.
+	 */
 	if (mdss_dsi_is_te_based_esd(ctrl_pdata)) {
 		rc = devm_request_irq(&pdev->dev,
 			gpio_to_irq(ctrl_pdata->disp_te_gpio),
@@ -3689,8 +3699,10 @@ static void mdss_dsi_res_deinit(struct platform_device *pdev)
 	if (!sdata)
 		goto res_release;
 
-	if (!sdata->power_data[DSI_CORE_PM].num_vreg && pdev->dev.pm_domain)
+	if (!sdata->power_data[DSI_CORE_PM].num_vreg && sdata->use_rpm_gdsc) {
 		pm_runtime_disable(&pdev->dev);
+		sdata->use_rpm_gdsc = false;
+	}
 
 	for (i = (DSI_MAX_PM - 1); i >= DSI_CORE_PM; i--) {
 		if (msm_dss_config_vreg(&pdev->dev,
@@ -3785,9 +3797,41 @@ static int mdss_dsi_res_init(struct platform_device *pdev)
 
 		mutex_init(&sdata->phy_reg_lock);
 		mutex_init(&sdata->pm_qos_lock);
-		if (!sdata->power_data[DSI_CORE_PM].num_vreg &&
-		    pdev->dev.pm_domain)
-			pm_runtime_enable(&pdev->dev);
+		if (!sdata->power_data[DSI_CORE_PM].num_vreg) {
+			if (pdev->dev.pm_domain) {
+				sdata->use_rpm_gdsc = true;
+				pm_runtime_enable(&pdev->dev);
+			} else if (of_find_property(pdev->dev.of_node,
+						    "power-domains", NULL)) {
+				int idx;
+
+				rc = devm_pm_domain_attach_list(&pdev->dev,
+								NULL,
+								&sdata->pd_list);
+				if (rc <= 0) {
+					rc = rc < 0 ? rc : -EINVAL;
+					goto mem_fail;
+				}
+				rc = 0;
+
+				idx = of_property_match_string(
+					pdev->dev.of_node,
+					"power-domain-names", "cx");
+				if (idx >= 0 && idx < sdata->pd_list->num_pds)
+					sdata->cx_pd_dev =
+						sdata->pd_list->pd_devs[idx];
+
+				idx = of_property_match_string(
+					pdev->dev.of_node,
+					"power-domain-names", "mx");
+				if (idx >= 0 && idx < sdata->pd_list->num_pds)
+					sdata->mx_pd_dev =
+						sdata->pd_list->pd_devs[idx];
+
+				sdata->use_rpm_gdsc = true;
+				pm_runtime_enable(&pdev->dev);
+			}
+		}
 
 		for (i = 0; i < DSI_CTRL_MAX; i++) {
 			mdss_dsi_res->ctrl_pdata[i] = devm_kzalloc(&pdev->dev,
