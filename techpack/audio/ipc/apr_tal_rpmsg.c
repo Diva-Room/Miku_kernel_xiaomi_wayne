@@ -208,13 +208,40 @@ static int apr_tal_rpmsg_callback(struct rpmsg_device *rpdev,
 static int apr_tal_rpmsg_probe(struct rpmsg_device *rpdev)
 {
 	struct apr_svc_ch_dev *apr_ch = NULL;
-	int ret = 0;
-	const char* dest;
+	struct device_node *parent_np = rpdev->dev.parent ?
+					rpdev->dev.parent->of_node : NULL;
+	const char *dest = NULL;
+	u32 remote_pid;
+	int dest_id = -1;
 
-	ret = of_property_read_string(rpdev->dev.parent->of_node,
-				   "mbox-names", &dest);
+	if (!parent_np) {
+		pr_err("%s no parent of_node found\n", __func__);
+		return -EINVAL;
+	}
 
-	if(ret < 0){
+	if (!of_property_read_string(parent_np, "mbox-names", &dest)) {
+		if (strstr(dest, "adsp") || strstr(dest, "lpass"))
+			dest_id = APR_DEST_QDSP6;
+		else if (strstr(dest, "mpss") || strstr(dest, "modem"))
+			dest_id = APR_DEST_MODEM;
+	}
+
+	if (dest_id < 0 && !of_property_read_string(parent_np, "label", &dest)) {
+		if (strstr(dest, "adsp") || strstr(dest, "lpass"))
+			dest_id = APR_DEST_QDSP6;
+		else if (strstr(dest, "mpss") || strstr(dest, "modem"))
+			dest_id = APR_DEST_MODEM;
+	}
+
+	if (dest_id < 0 &&
+	    !of_property_read_u32(parent_np, "qcom,remote-pid", &remote_pid)) {
+		if (remote_pid == 2)
+			dest_id = APR_DEST_QDSP6;
+		else if (remote_pid == 1)
+			dest_id = APR_DEST_MODEM;
+	}
+
+	if (dest_id < 0) {
 		pr_err("%s no parent source pid found\n", __func__);
 		return -EINVAL;
 	}
@@ -227,27 +254,14 @@ static int apr_tal_rpmsg_probe(struct rpmsg_device *rpdev)
 			__func__, rpdev->id.name);
 		return -EINVAL;
 	}
-	if(strstr(dest, "adsp")) {
-		apr_ch =
-		&apr_svc_ch[APR_DL_SMD][APR_DEST_QDSP6][APR_CLIENT_AUDIO];
-		apr_ch->handle = rpdev;
-		apr_ch->channel_state = APR_CH_CONNECTED;
-		dev_set_drvdata(&rpdev->dev, apr_ch);
-		wake_up(&apr_ch->wait);
-	} else if(strstr(dest, "mpss")) {
-		apr_ch =
-		&apr_svc_ch[APR_DL_SMD][APR_DEST_MODEM][APR_CLIENT_AUDIO];
-		apr_ch->handle = rpdev;
-		apr_ch->channel_state = APR_CH_CONNECTED;
-		dev_set_drvdata(&rpdev->dev, apr_ch);
-		wake_up(&apr_ch->wait);
-	} else {
-		dev_err(&rpdev->dev, "%s, unsupported dest %s\n",
-			__func__, dest);
-		return -EINVAL;
-	}
 
-	return ret;
+	apr_ch = &apr_svc_ch[APR_DL_SMD][dest_id][APR_CLIENT_AUDIO];
+	dev_set_drvdata(&rpdev->dev, apr_ch);
+	apr_ch->handle = rpdev;
+	apr_ch->channel_state = APR_CH_CONNECTED;
+	wake_up(&apr_ch->wait);
+
+	return 0;
 }
 
 static void apr_tal_rpmsg_remove(struct rpmsg_device *rpdev)
