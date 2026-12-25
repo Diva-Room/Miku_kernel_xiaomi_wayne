@@ -1,12 +1,22 @@
 # SPDX-License-Identifier: GPL-2.0-only
 config ICNSS2
 	tristate "Platform driver for Wi-Fi Module module"
+	depends on NET
 	select CNSS_UTILS
+	select QCOM_PDR_HELPERS
+	select QCOM_RPROC_COMMON
 	help
 	  This module adds support for Q6 integrated WLAN connectivity
 	  subsystem with iWCN architecture. This module is responsible for
 	  communicating WLAN on/off control messages to FW over QMI channel.
 	  It is also responsible for handling WLAN PD restart notifications.
+
+config ICNSS2_HELIUM
+	bool "Enable ICNSS2 Helium/Adrastea support"
+	depends on ICNSS2
+	help
+	  This enables Helium/Adrastea (WCN3990) specific SNOC platform
+	  support for the integrated WLAN subsystem.
 
 config ICNSS2_DEBUG
 	bool "ICNSS2 Platform Driver Debug Support"
@@ -21,6 +31,7 @@ config ICNSS2_QMI
 	bool "ICNSS2 Platform Driver QMI support"
 	depends on ICNSS2
 	select CNSS_QMI_SVC
+	select QCOM_QMI_HELPERS
 	help
 	  Say 'Y' here to enable ICNSS QMI support. ICNSS driver will use
 	  QMI framework to communicate with WLAN FW. It will send coldboot
@@ -36,21 +47,6 @@ config CNSS_QCA6750
 	  CNSS QCA6750 chipset.
 	  These changes are needed to support the new hardware architecture
 	  for CNSS QCA6750 chipset.
-
-config CNSS_OUT_OF_TREE
-	bool "Enable Out of Tree Usage"
-	depends on ICNSS2
-	help
-	  If enabled, ICNSS platform driver modules would be able to access
-	  functions from the other modules in the platform driver.
-
-config WCNSS_MEM_PRE_ALLOC
-	tristate "WCNSS pre-alloc memory support"
-	help
-	  Pre-allocate memory for the WLAN driver module.
-	  This feature enable cld wlan driver to use pre allocated memory
-	  for it's internal usage and release it to back to pre allocated pool.
-	  This memory is allocated at the cold boot time.
 
 config CNSS2_SMMU_DB_SUPPORT
 	bool "Enable SMMU fault notification using doorbell"

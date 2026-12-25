@@ -8,7 +8,7 @@
 
 #include <linux/interrupt.h>
 #include <linux/device.h>
-#include "cnss_utils.h"
+#include <net/cnss_utils.h>
 
 #define ICNSS_MAX_IRQ_REGISTRATIONS    12
 #define IWCN_MAX_IRQ_REGISTRATIONS    32

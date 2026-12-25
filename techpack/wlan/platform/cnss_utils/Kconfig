@@ -9,6 +9,7 @@ config CNSS_UTILS
 
 config CNSS_QMI_SVC
 	tristate "CNSS QMI SVC support"
+	select QCOM_QMI_HELPERS
 	help
 	  Add CNSS QMI SVC support for the WLAN driver module.
 	  This feature enable wlan driver to use CNSS QMI service APIs to set

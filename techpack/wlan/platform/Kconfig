@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-only
+source "techpack/wlan/platform/cnss_utils/Kconfig"
+source "techpack/wlan/platform/cnss_prealloc/Kconfig"
+source "techpack/wlan/platform/cnss_genl/Kconfig"
+source "techpack/wlan/platform/icnss2/Kconfig"

@@ -8,7 +8,7 @@
 #define _NET_CNSS2_H
 
 #include <linux/pci.h>
-#include "cnss_utils.h"
+#include <net/cnss_utils.h>
 
 #define CNSS_MAX_FILE_NAME		20
 #define CNSS_MAX_TIMESTAMP_LEN		32
