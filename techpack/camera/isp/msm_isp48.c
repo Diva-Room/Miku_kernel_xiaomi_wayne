@@ -380,6 +380,10 @@ int msm_vfe48_get_dual_sync_platform_data(struct vfe_device *vfe_dev)
 		}
 	}
 
+	if (!platform_get_resource_byname(vfe_dev->pdev, IORESOURCE_MEM,
+					  "msm-cam"))
+		return 0;
+
 	vfe_dev->camss_base =
 		msm_camera_get_reg_base(vfe_dev->pdev, "msm-cam", 0);
 
