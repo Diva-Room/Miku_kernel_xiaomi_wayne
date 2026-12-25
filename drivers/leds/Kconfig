@@ -1042,6 +1042,15 @@ config LEDS_ACER_A500
 	  This option enables support for the Power Button LED of
 	  Acer Iconia Tab A500.
 
+config LEDS_QPNP_FLASH_V2
+	tristate "Support for QPNP V2 Flash LEDs"
+	depends on LEDS_CLASS && MFD_SPMI_PMIC
+	select LEDS_TRIGGERS
+	help
+	  This driver supports the flash V2 LED functionality of Qualcomm
+	  Technologies, Inc. PMICs. The flash module has separate controls
+	  for current channels, switches, and thermal/headroom management.
+
 source "drivers/leds/blink/Kconfig"
 
 comment "Flash and Torch LED drivers"
