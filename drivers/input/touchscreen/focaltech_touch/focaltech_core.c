@@ -1837,12 +1837,41 @@ static const struct of_device_id fts_dt_match[] = {
 };
 MODULE_DEVICE_TABLE(of, fts_dt_match);
 
+#ifdef CONFIG_PM_SLEEP
+static int fts_ts_pm_suspend(struct device *dev)
+{
+	struct fts_ts_data *ts_data = dev_get_drvdata(dev);
+
+	if (ts_data && ts_data->gesture_suspended && !ts_data->irq_disabled) {
+		disable_irq(ts_data->irq);
+		ts_data->pm_irq_disabled = true;
+	}
+
+	return 0;
+}
+
+static int fts_ts_pm_resume(struct device *dev)
+{
+	struct fts_ts_data *ts_data = dev_get_drvdata(dev);
+
+	if (ts_data && ts_data->pm_irq_disabled) {
+		ts_data->pm_irq_disabled = false;
+		enable_irq(ts_data->irq);
+	}
+
+	return 0;
+}
+#endif
+
+static SIMPLE_DEV_PM_OPS(fts_ts_pm_ops, fts_ts_pm_suspend, fts_ts_pm_resume);
+
 static struct i2c_driver fts_ts_driver = {
 	.probe = fts_ts_probe,
 	.remove = fts_ts_remove,
 	.driver = {
 		.name = FTS_DRIVER_NAME,
 		.owner = THIS_MODULE,
+		.pm = &fts_ts_pm_ops,
 		.of_match_table = of_match_ptr(fts_dt_match),
 	},
 	.id_table = fts_ts_id,

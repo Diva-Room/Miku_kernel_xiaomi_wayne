@@ -167,6 +167,7 @@ struct fts_ts_data {
 	bool charger_mode;
 	bool gesture_mode; /* gesture enable or disable, default: disable */
 	bool gesture_suspended;
+	bool pm_irq_disabled;
 	int report_rate;
 
 	/* multi-touch */
