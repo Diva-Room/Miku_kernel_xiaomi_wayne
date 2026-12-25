@@ -188,6 +188,31 @@ static void kgsl_destroy_page_pool(struct kgsl_page_pool *pool)
 struct kgsl_page_pool kgsl_pools[6];
 int kgsl_num_pools;
 static int kgsl_pool_max_pages;
+static atomic_t kgsl_pool_charged = ATOMIC_INIT(0);
+
+/* Reserve the entire block before clearing it or adding it to the pool. */
+static bool kgsl_pool_try_charge(struct kgsl_page_pool *pool)
+{
+	int pages = 1 << pool->pool_order;
+	int used;
+
+	if (!kgsl_pool_max_pages)
+		return true;
+
+	used = atomic_read(&kgsl_pool_charged);
+	do {
+		if (used >= kgsl_pool_max_pages || pages > kgsl_pool_max_pages - used)
+			return false;
+	} while (!atomic_try_cmpxchg_relaxed(&kgsl_pool_charged, &used, used + pages));
+
+	return true;
+}
+
+static void kgsl_pool_uncharge(struct kgsl_page_pool *pool)
+{
+	if (kgsl_pool_max_pages)
+		atomic_sub(1 << pool->pool_order, &kgsl_pool_charged);
+}
 
 /* Return the index of the pool for the specified order */
 static int kgsl_get_pool_index(int order)
@@ -227,6 +252,12 @@ _kgsl_pool_add_page(struct kgsl_page_pool *pool, struct page *p)
 		return;
 	}
 
+	if (!kgsl_pool_try_charge(pool)) {
+		__free_pages(p, pool->pool_order);
+		trace_kgsl_pool_free_page(pool->pool_order);
+		return;
+	}
+
 	/*
 	 * Zero and clean before publishing to the pool. KGSL's virtual
 	 * DMA device outlives the pools. Nothing writes the data while
@@ -236,6 +267,7 @@ _kgsl_pool_add_page(struct kgsl_page_pool *pool, struct page *p)
 		kgsl_zero_page(p, pool->pool_order, &kgsl_driver.virtdev);
 
 	if (__kgsl_pool_add_page(pool, p)) {
+		kgsl_pool_uncharge(pool);
 		__free_pages(p, pool->pool_order);
 		trace_kgsl_pool_free_page(pool->pool_order);
 		return;
@@ -257,6 +289,7 @@ _kgsl_pool_get_page(struct kgsl_page_pool *pool)
 	p = __kgsl_pool_get_page(pool);
 	spin_unlock(&pool->list_lock);
 	if (p != NULL) {
+		kgsl_pool_uncharge(pool);
 		/* Use READ_ONCE to read page_count without holding list_lock */
 		trace_kgsl_pool_get_page(pool->pool_order,
 				READ_ONCE(pool->page_count));
@@ -320,6 +353,7 @@ _kgsl_pool_get_nonreserved_page(struct kgsl_page_pool *pool)
 	p = __kgsl_pool_get_page(pool);
 	spin_unlock(&pool->list_lock);
 	if (p != NULL) {
+		kgsl_pool_uncharge(pool);
 		/* Use READ_ONCE to read page_count without holding list_lock */
 		trace_kgsl_pool_get_page(pool->pool_order,
 					READ_ONCE(pool->page_count));
@@ -558,14 +592,10 @@ void kgsl_pool_free_page(struct page *page)
 
 	page_order = compound_order(page);
 
-	if (!kgsl_pool_max_pages ||
-			(kgsl_pool_size_total() < kgsl_pool_max_pages)) {
-		pool = _kgsl_get_pool_from_order(page_order);
-		/* Use READ_ONCE to read page_count without holding list_lock */
-		if (pool && (READ_ONCE(pool->page_count) < pool->max_pages)) {
-			_kgsl_pool_add_page(pool, page);
-			return;
-		}
+	pool = _kgsl_get_pool_from_order(page_order);
+	if (pool && READ_ONCE(pool->page_count) < pool->max_pages) {
+		_kgsl_pool_add_page(pool, page);
+		return;
 	}
 
 	/* Give back to system as not added to pool */
