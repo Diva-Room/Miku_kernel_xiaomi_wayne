@@ -13,6 +13,9 @@
  *
  */
 #include <linux/input/ft5x46_ts.h>
+#ifdef CONFIG_TOUCHSCREEN_COMMON
+#include <linux/input/tp_common.h>
+#endif
 #include "ft8716_pramboot.h"
 
 
@@ -2537,6 +2540,44 @@ static ssize_t ft5x46_wakeup_mode_show(struct device *dev,
 	return sprintf(buf, "%d\n", (int)ft5x46->wakeup_mode);
 }
 
+#ifdef CONFIG_TOUCHSCREEN_COMMON
+static struct ft5x46_data *g_ft5x46_data;
+
+static ssize_t ft5x46_double_tap_show(struct kobject *kobj,
+				      struct kobj_attribute *attr, char *buf)
+{
+	if (!g_ft5x46_data)
+		return -ENODEV;
+
+	return sprintf(buf, "%d\n", (int)g_ft5x46_data->wakeup_mode);
+}
+
+static ssize_t ft5x46_double_tap_store(struct kobject *kobj,
+				       struct kobj_attribute *attr,
+				       const char *buf, size_t count)
+{
+	int rc, val;
+
+	if (!g_ft5x46_data)
+		return -ENODEV;
+
+	rc = kstrtoint(buf, 10, &val);
+	if (rc)
+		return -EINVAL;
+
+	g_ft5x46_data->wakeup_mode = !!val;
+	if (g_ft5x46_data->in_suspend)
+		ft5x46_wakeup_reconfigure(g_ft5x46_data, !!val);
+
+	return count;
+}
+
+static struct tp_common_ops ft5x46_double_tap_ops = {
+	.show = ft5x46_double_tap_show,
+	.store = ft5x46_double_tap_store,
+};
+#endif
+
 static ssize_t ft5x46_panel_color_show(struct device *dev,
 				struct device_attribute *attr, char *buf)
 {
@@ -3955,6 +3996,10 @@ struct ft5x46_data *ft5x46_probe(struct device *dev,
 	init_waitqueue_head(&ft5x46->lockdown_info_acquired_wq);
 	schedule_work(&ft5x46->work);
 	ft5x46->dbclick_count = 0;
+#ifdef CONFIG_TOUCHSCREEN_COMMON
+	g_ft5x46_data = ft5x46;
+	tp_common_set_double_tap_ops(&ft5x46_double_tap_ops);
+#endif
 	return ft5x46;
 
 #ifdef FT5X46_APK_DEBUG_CHANNEL
