@@ -35,4 +35,8 @@ config MACH_XIAOMI_WHYRED
 	bool "Xiaomi Redmi Note 5 Pro (whyred)"
 	select MACH_LONGCHEER
 
+config MACH_XIAOMI_TULIP
+	bool "Xiaomi Redmi Note 6 Pro (tulip)"
+	select MACH_LONGCHEER
+
 endmenu
