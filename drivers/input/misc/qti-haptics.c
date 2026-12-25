@@ -1836,35 +1836,35 @@ static int create_effect_debug_files(struct qti_hap_effect *effect,
 
 	file = debugfs_create_file("play_rate_us", 0644, dir,
 			effect, &play_rate_debugfs_ops);
-	if (!file) {
+	if (IS_ERR_OR_NULL(file)) {
 		pr_err("create play-rate debugfs node failed\n");
 		return -ENOMEM;
 	}
 
 	file = debugfs_create_file("vmax_mv", 0644, dir,
 			effect, &vmax_debugfs_ops);
-	if (!file) {
+	if (IS_ERR_OR_NULL(file)) {
 		pr_err("create vmax debugfs node failed\n");
 		return -ENOMEM;
 	}
 
 	file = debugfs_create_file("lra_auto_res_en", 0644, dir,
 			effect, &auto_res_debugfs_ops);
-	if (!file) {
+	if (IS_ERR_OR_NULL(file)) {
 		pr_err("create lra-auto-res-en debugfs node failed\n");
 		return -ENOMEM;
 	}
 
 	file = debugfs_create_file("brake", 0644, dir,
 			effect, &brake_pattern_dbgfs_ops);
-	if (!file) {
+	if (IS_ERR_OR_NULL(file)) {
 		pr_err("create brake debugfs node failed\n");
 		return -ENOMEM;
 	}
 
 	file = debugfs_create_file("wf_src", 0444, dir,
 			effect, &wf_src_dbgfs_ops);
-	if (!file) {
+	if (IS_ERR_OR_NULL(file)) {
 		pr_err("create wf_src debugfs node failed\n");
 		return -ENOMEM;
 	}
@@ -1874,21 +1874,21 @@ static int create_effect_debug_files(struct qti_hap_effect *effect,
 
 	file = debugfs_create_file("pattern", 0644, dir,
 			effect, &pattern_dbgfs_ops);
-	if (!file) {
+	if (IS_ERR_OR_NULL(file)) {
 		pr_err("create pattern debugfs node failed\n");
 		return -ENOMEM;
 	}
 
 	file = debugfs_create_file("wf_repeat_n", 0644, dir,
 			effect, &wf_repeat_n_debugfs_ops);
-	if (!file) {
+	if (IS_ERR_OR_NULL(file)) {
 		pr_err("create wf_repeat debugfs node failed\n");
 		return -ENOMEM;
 	}
 
 	file = debugfs_create_file("wf_s_repeat_n", 0644, dir,
 			effect, &wf_s_repeat_n_debugfs_ops);
-	if (!file) {
+	if (IS_ERR_OR_NULL(file)) {
 		pr_err("create wf_s_repeat debugfs node failed\n");
 		return -ENOMEM;
 	}
@@ -1903,7 +1903,7 @@ static int qti_haptics_add_debugfs(struct qti_hap_chip *chip)
 	int i, rc = 0;
 
 	hap_dir = debugfs_create_dir("haptics", NULL);
-	if (!hap_dir) {
+	if (IS_ERR_OR_NULL(hap_dir)) {
 		pr_err("create haptics debugfs directory failed\n");
 		return -ENOMEM;
 	}
@@ -1911,7 +1911,7 @@ static int qti_haptics_add_debugfs(struct qti_hap_chip *chip)
 	for (i = 0; i < chip->effects_count; i++) {
 		snprintf(str, ARRAY_SIZE(str), "effect%d", i);
 		effect_dir = debugfs_create_dir(str, hap_dir);
-		if (!effect_dir) {
+		if (IS_ERR_OR_NULL(effect_dir)) {
 			pr_err("create %s debugfs directory failed\n", str);
 			rc = -ENOMEM;
 			goto cleanup;
@@ -2097,4 +2097,4 @@ static struct platform_driver qti_haptics_driver = {
 module_platform_driver(qti_haptics_driver);
 
 MODULE_DESCRIPTION("QTI haptics driver");
-MODULE_LICENSE("GPL v2");
+MODULE_LICENSE("GPL");
