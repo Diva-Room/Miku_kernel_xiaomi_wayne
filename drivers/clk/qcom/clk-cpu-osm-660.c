@@ -3406,17 +3406,29 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 	}
 
 	/*
-	 * The hmss_gpll0 clock runs at 300 MHz. Ensure it is at the correct
-	 * frequency before enabling OSM. LUT index 0 is always sourced from
+	 * The hmss_gpll0 clock runs at 300 MHz. sys_apcsaux_clk_gcc has no
+	 * CLK_SET_RATE_PARENT, so configure the parent ext_hmss_gpll0_clk_src
+	 * directly before enabling OSM. LUT index 0 is always sourced from
 	 * this clock.
 	 */
-	rc = clk_set_rate(sys_apcsaux_clk_gcc.hw.clk, init_rate);
+	rc = clk_set_rate(ext_hmss_gpll0_clk_src, init_rate);
 	if (rc) {
 		dev_err(&pdev->dev, "Unable to set init rate on hmss_gpll0, rc=%d\n",
 			rc);
 		return rc;
 	}
-	clk_prepare_enable(sys_apcsaux_clk_gcc.hw.clk);
+	if (clk_get_rate(ext_hmss_gpll0_clk_src) != init_rate) {
+		dev_err(&pdev->dev,
+			"hmss_gpll0 rate mismatch: got %lu expected %lu\n",
+			clk_get_rate(ext_hmss_gpll0_clk_src), init_rate);
+		return -EINVAL;
+	}
+	rc = clk_prepare_enable(sys_apcsaux_clk_gcc.hw.clk);
+	if (rc) {
+		dev_err(&pdev->dev, "Unable to enable hmss_gpll0 aux clk, rc=%d\n",
+			rc);
+		return rc;
+	}
 
 	rc = clk_set_rate(osm_clk_src.clkr.hw.clk, osm_clk_init_rate);
 	if (rc) {
