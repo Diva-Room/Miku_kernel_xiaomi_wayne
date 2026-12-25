@@ -62,6 +62,7 @@
 
 #define BWMON_V4_IRQ_ENABLE			0x10c
 #define BWMON_IRQ_ENABLE_MASK			(BIT(1) | BIT(3))
+#define BWMON_IRQ_CLEAR_ALL_MASK		GENMASK(3, 0)
 #define BWMON_V5_IRQ_STATUS			0x000
 #define BWMON_V5_IRQ_CLEAR			0x008
 #define BWMON_V5_IRQ_ENABLE			0x00c
@@ -131,6 +132,7 @@
 /* Quirks for specific BWMON types */
 #define BWMON_HAS_GLOBAL_IRQ			BIT(0)
 #define BWMON_NEEDS_FORCE_CLEAR			BIT(1)
+#define BWMON_CLEAR_ALL_ZONES			BIT(2)
 
 enum bwmon_fields {
 	/* Global region fields, keep them at the top */
@@ -473,11 +475,15 @@ static void bwmon_clear_counters(struct icc_bwmon *bwmon, bool clear_all)
 static void bwmon_clear_irq(struct icc_bwmon *bwmon)
 {
 	struct regmap_field *global_irq_clr;
+	unsigned int clear_mask = BWMON_IRQ_ENABLE_MASK;
 
 	if (bwmon->data->global_regmap_fields)
 		global_irq_clr = bwmon->global_regs[F_GLOBAL_IRQ_CLEAR];
 	else
 		global_irq_clr = bwmon->regs[F_GLOBAL_IRQ_CLEAR];
+
+	if (bwmon->data->quirks & BWMON_CLEAR_ALL_ZONES)
+		clear_mask = BWMON_IRQ_CLEAR_ALL_MASK;
 
 	/*
 	 * Clear zone and global interrupts. The order and barriers are
@@ -495,12 +501,17 @@ static void bwmon_clear_irq(struct icc_bwmon *bwmon)
 	 * clearing here so that local writes don't happen before the
 	 * interrupt is cleared.
 	 */
-	regmap_field_force_write(bwmon->regs[F_IRQ_CLEAR], BWMON_IRQ_ENABLE_MASK);
+	regmap_field_force_write(bwmon->regs[F_IRQ_CLEAR], clear_mask);
 	if (bwmon->data->quirks & BWMON_NEEDS_FORCE_CLEAR)
 		regmap_field_force_write(bwmon->regs[F_IRQ_CLEAR], 0);
-	if (bwmon->data->quirks & BWMON_HAS_GLOBAL_IRQ)
+	if (bwmon->data->quirks & BWMON_CLEAR_ALL_ZONES)
+		mb();
+	if (bwmon->data->quirks & BWMON_HAS_GLOBAL_IRQ) {
 		regmap_field_force_write(global_irq_clr,
 					 BWMON_V4_GLOBAL_IRQ_ENABLE_ENABLE);
+		if (bwmon->data->quirks & BWMON_CLEAR_ALL_ZONES)
+			mb();
+	}
 }
 
 static void bwmon_disable(struct icc_bwmon *bwmon)
@@ -820,7 +831,7 @@ static const struct icc_bwmon_data msm8998_bwmon_data = {
 	.count_unit_kb = 1024,
 	.zone1_thres_count = 16,
 	.zone3_thres_count = 1,
-	.quirks = BWMON_HAS_GLOBAL_IRQ,
+	.quirks = BWMON_HAS_GLOBAL_IRQ | BWMON_CLEAR_ALL_ZONES,
 	.regmap_fields = msm8998_bwmon_reg_fields,
 	.regmap_cfg = &msm8998_bwmon_regmap_cfg,
 	.global_regmap_fields = msm8998_bwmon_global_reg_fields,
