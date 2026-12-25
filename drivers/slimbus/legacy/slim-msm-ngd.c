@@ -832,7 +832,7 @@ static int ngd_xfer_msg(struct slim_controller *ctrl, struct slim_msg_txn *txn)
 			if (!timeout)
 				ret = -EREMOTEIO;
 			else
-				ret = txn->ec;
+				ret = (s16)txn->ec;
 		}
 		if (ret) {
 			SLIM_ERR(dev,
@@ -1077,7 +1077,7 @@ static int ngd_xferandwait_ack(struct slim_controller *ctrl,
 		if (!timeout)
 			ret = -ETIMEDOUT;
 		else
-			ret = txn->ec;
+			ret = (s16)txn->ec;
 	}
 
 	if (ret) {
