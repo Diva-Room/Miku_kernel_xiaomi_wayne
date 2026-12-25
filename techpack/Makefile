@@ -6,3 +6,4 @@ obj-$(CONFIG_QCA_CLD_WLAN) += wlan/qcacld-3.0/
 obj-$(CONFIG_ARCH_QCOM) += audio/
 obj-$(CONFIG_ARCH_QCOM) += display/
 obj-$(CONFIG_QCOM_KGSL) += graphics/
+obj-$(CONFIG_MSM_VIDC_3X_V4L2) += video/

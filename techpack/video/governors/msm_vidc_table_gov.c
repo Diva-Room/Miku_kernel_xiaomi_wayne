@@ -16,7 +16,7 @@
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <linux/string.h>
-#include "governor.h"
+#include <linux/devfreq-governor.h>
 #include "../msm_vidc_debug.h"
 #include "../msm_vidc_res_parse.h"
 #include "../msm_vidc_internal.h"

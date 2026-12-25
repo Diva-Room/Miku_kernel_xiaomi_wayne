@@ -1,4 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
+subdir-ccflags-y += -Wno-missing-prototypes -Wno-implicit-fallthrough -Wno-array-bounds
+
 obj-$(CONFIG_MSM_VIDC_3X_V4L2) := 	msm_v4l2_vidc.o \
 				msm_vidc_common.o \
 				msm_vidc.o \

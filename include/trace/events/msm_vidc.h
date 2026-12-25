@@ -220,7 +220,7 @@ DECLARE_EVENT_CLASS(msm_smem_buffer_ion_ops,
 	),
 
 	TP_fast_assign(
-		 __assign_str(buffer_op, buffer_op);
+		__assign_str(buffer_op);
 		__entry->buffer_type = buffer_type;
 		__entry->heap_mask = heap_mask;
 		__entry->size = size;
@@ -276,7 +276,7 @@ DECLARE_EVENT_CLASS(msm_smem_buffer_dma_ops,
 	),
 
 	TP_fast_assign(
-		 __assign_str(buffer_op, buffer_op);
+		__assign_str(buffer_op);
 		__entry->buffer_type = buffer_type;
 		__entry->heap_mask = heap_mask;
 		__entry->size = size;
@@ -332,7 +332,7 @@ DECLARE_EVENT_CLASS(msm_smem_buffer_iommu_ops,
 	),
 
 	TP_fast_assign(
-		__assign_str(buffer_op, buffer_op);
+		__assign_str(buffer_op);
 		__entry->domain_num = domain_num;
 		__entry->partition_num = partition_num;
 		__entry->align = align;
