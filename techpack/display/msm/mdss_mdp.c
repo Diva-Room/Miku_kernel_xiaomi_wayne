@@ -1028,6 +1028,8 @@ void mdss_mdp_set_clk_rate(unsigned long rate, bool locked)
 			} else {
 				pr_debug("mdp clk rate=%lu\n", clk_rate);
 			}
+		} else {
+			mdata->mdp_clk_rate = clk_rate;
 		}
 		if (!locked)
 			mutex_unlock(&mdp_clk_lock);
@@ -1102,20 +1104,30 @@ static inline void __mdss_mdp_reg_access_clk_enable(
 /*
  * __mdss_mdp_clk_control - Overall MDSS clock control for power on/off
  */
-static void __mdss_mdp_clk_control(struct mdss_data_type *mdata, bool enable)
+static int __mdss_mdp_clk_control(struct mdss_data_type *mdata, bool enable)
 {
 	int rc = 0;
 	unsigned long flags;
 
 	if (enable) {
-		pm_runtime_get_sync(&mdata->pdev->dev);
+		rc = pm_runtime_resume_and_get(&mdata->pdev->dev);
+		if (rc < 0) {
+			pr_err("pm_runtime_resume_and_get failed rc=%d\n", rc);
+			return rc;
+		}
 
 		mdss_update_reg_bus_vote(mdata->reg_bus_clt,
 			VOTE_INDEX_LOW);
 
 		rc = mdss_iommu_ctrl(1);
-		if (IS_ERR_VALUE((unsigned long) rc))
-			pr_err("IOMMU attach failed\n");
+		if (IS_ERR_VALUE((unsigned long) rc)) {
+			pr_err("IOMMU attach failed rc=%d\n", rc);
+			mdss_update_reg_bus_vote(mdata->reg_bus_clt,
+						 VOTE_INDEX_DISABLE);
+			pm_runtime_mark_last_busy(&mdata->pdev->dev);
+			pm_runtime_put_autosuspend(&mdata->pdev->dev);
+			return rc;
+		}
 
 		spin_lock_irqsave(&mdp_lock, flags);
 		mdata->clk_ena = enable;
@@ -1155,6 +1167,8 @@ static void __mdss_mdp_clk_control(struct mdss_data_type *mdata, bool enable)
 		pm_runtime_mark_last_busy(&mdata->pdev->dev);
 		pm_runtime_put_autosuspend(&mdata->pdev->dev);
 	}
+
+	return 0;
 }
 
 int __mdss_mdp_vbif_halt(struct mdss_data_type *mdata, bool is_nrt)
@@ -1233,8 +1247,11 @@ int mdss_iommu_ctrl(int enable)
 		if (!mdata->iommu_attached && !mdata->handoff_pending) {
 			mdss_bus_rt_bw_vote(true);
 			rc = mdss_smmu_attach(mdata);
+			if (IS_ERR_VALUE((unsigned long) rc))
+				mdss_bus_rt_bw_vote(false);
 		}
-		mdata->iommu_ref_cnt++;
+		if (!IS_ERR_VALUE((unsigned long) rc))
+			mdata->iommu_ref_cnt++;
 	} else {
 		if (mdata->iommu_ref_cnt) {
 			mdata->iommu_ref_cnt--;
@@ -1381,7 +1398,7 @@ void mdss_mdp_clk_ctrl(int enable)
 {
 	struct mdss_data_type *mdata = mdss_mdp_get_mdata();
 	static int mdp_clk_cnt;
-	int changed = 0;
+	int changed = 0, rc = 0;
 
 	mutex_lock(&mdp_clk_lock);
 	if (enable) {
@@ -1405,8 +1422,14 @@ void mdss_mdp_clk_ctrl(int enable)
 		__builtin_return_address(0), current->group_leader->comm,
 		mdata->bus_ref_cnt, changed, enable);
 
-	if (changed)
-		__mdss_mdp_clk_control(mdata, enable);
+	if (changed) {
+		rc = __mdss_mdp_clk_control(mdata, enable);
+		if (enable && rc) {
+			mdp_clk_cnt--;
+			mutex_unlock(&mdp_clk_lock);
+			return;
+		}
+	}
 
 	if (enable && changed)
 		mdss_mdp_idle_pc_restore();
