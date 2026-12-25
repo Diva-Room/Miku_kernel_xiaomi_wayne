@@ -1428,7 +1428,7 @@ err_get_res_bam_failed:
 	return ret;
 }
 
-static int msm_slim_remove(struct platform_device *pdev)
+static void msm_slim_remove(struct platform_device *pdev)
 {
 	struct msm_slim_ctrl *dev = platform_get_drvdata(pdev);
 	struct resource *bam_mem;
@@ -1476,7 +1476,6 @@ static int msm_slim_remove(struct platform_device *pdev)
 						"slimbus_physical");
 	if (slim_mem)
 		release_mem_region(slim_mem->start, resource_size(slim_mem));
-	return 0;
 }
 
 #ifdef CONFIG_PM

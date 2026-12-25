@@ -2149,7 +2149,7 @@ err_nobulk:
 	return ret;
 }
 
-static int ngd_slim_remove(struct platform_device *pdev)
+static void ngd_slim_remove(struct platform_device *pdev)
 {
 	struct msm_slim_ctrl *dev = platform_get_drvdata(pdev);
 
@@ -2158,6 +2158,8 @@ static int ngd_slim_remove(struct platform_device *pdev)
 		sysfs_remove_file(&dev->dev->kobj,
 				&dev_attr_debug_mask.attr);
 	ngd_slim_qmi_svc_event_deinit(&dev->qmi);
+	cancel_work_sync(&dev->dsp.dom_up);
+	cancel_work_sync(&dev->dsp.dom_down);
 	pm_runtime_disable(&pdev->dev);
 	if (dev->dsp.dom_t == MSM_SLIM_DOM_SS)
 		subsys_notif_unregister_notifier(dev->dsp.domr,
@@ -2176,7 +2178,6 @@ static int ngd_slim_remove(struct platform_device *pdev)
 	iounmap(dev->base);
 	kfree(dev->wr_comp);
 	kfree(dev);
-	return 0;
 }
 
 #ifdef CONFIG_PM
