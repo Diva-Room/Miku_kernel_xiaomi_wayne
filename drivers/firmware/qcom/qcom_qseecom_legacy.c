@@ -738,19 +738,30 @@ static int qseecom_validate_firmware_fd(const struct qseecom_load_img *req,
 	int ret, end_ret;
 
 	dmabuf = dma_buf_get(req->ifd_data_fd);
-	if (IS_ERR(dmabuf))
+	if (IS_ERR(dmabuf)) {
+		dev_dbg(qseecom_dev, "validate_fw_fd: fd=%d img_len=%u dmabuf_sz=0 ret=%ld\n",
+			req->ifd_data_fd, req->img_len, PTR_ERR(dmabuf));
 		return PTR_ERR(dmabuf);
+	}
 	if (req->img_len > dmabuf->size) {
 		ret = -EINVAL;
+		dev_dbg(qseecom_dev, "validate_fw_fd: fd=%d img_len=%u dmabuf_sz=%zu ret=%d\n",
+			req->ifd_data_fd, req->img_len, dmabuf->size, ret);
 		goto put_buffer;
 	}
 
 	ret = dma_buf_begin_cpu_access(dmabuf, DMA_FROM_DEVICE);
-	if (ret)
+	if (ret) {
+		dev_dbg(qseecom_dev, "validate_fw_fd: fd=%d img_len=%u dmabuf_sz=%zu ret=%d\n",
+			req->ifd_data_fd, req->img_len, dmabuf->size, ret);
 		goto put_buffer;
+	}
 	ret = dma_buf_vmap_unlocked(dmabuf, &map);
-	if (ret)
+	if (ret) {
+		dev_dbg(qseecom_dev, "validate_fw_fd: fd=%d img_len=%u dmabuf_sz=%zu ret=%d\n",
+			req->ifd_data_fd, req->img_len, dmabuf->size, ret);
 		goto end_access;
+	}
 
 	if (map.is_iomem || memcmp(map.vaddr, data, req->img_len))
 		ret = -EKEYREJECTED;
@@ -759,6 +770,9 @@ end_access:
 	end_ret = dma_buf_end_cpu_access(dmabuf, DMA_FROM_DEVICE);
 	if (!ret)
 		ret = end_ret;
+	if (ret)
+		dev_dbg(qseecom_dev, "validate_fw_fd: fd=%d img_len=%u dmabuf_sz=%zu ret=%d\n",
+			req->ifd_data_fd, req->img_len, dmabuf->size, ret);
 put_buffer:
 	dma_buf_put(dmabuf);
 	return ret;
@@ -897,10 +911,17 @@ static int qseecom_load_firmware(const char *name, const struct qseecom_load_img
 	lockdep_assert_held(&qseecom_transport_lock);
 
 	snprintf(filename, sizeof(filename), "%s.%s", name, split ? "mdt" : "mbn");
-	ret = request_firmware_direct(&parts[0], filename, qseecom_dev);
+	ret = req ? request_firmware_direct(&parts[0], filename, qseecom_dev)
+		  : request_firmware(&parts[0], filename, qseecom_dev);
 	if (ret) {
-		if (req && req->ifd_data_fd >= 0)
+		if (req && req->ifd_data_fd >= 0) {
+			dev_dbg(qseecom_dev,
+				"load_fw(%s): request_firmware_direct(%s) failed (%d), falling back to fd=%d\n",
+				name, filename, ret, req->ifd_data_fd);
 			return qseecom_load_firmware_from_fd(req, app_id, loaded_arch);
+		}
+		dev_dbg(qseecom_dev, "load_fw(%s): request_firmware(%s) failed (%d)\n",
+			name, filename, ret);
 		return ret;
 	}
 
@@ -922,6 +943,7 @@ static int qseecom_load_firmware(const char *name, const struct qseecom_load_img
 	if (split) {
 		if (!phnum || phnum >= ARRAY_SIZE(parts)) {
 			ret = -EINVAL;
+			dev_dbg(qseecom_dev, "load_fw(%s): invalid phnum=%u\n", name, phnum);
 			goto release_parts;
 		}
 		count += phnum;
@@ -930,9 +952,13 @@ static int qseecom_load_firmware(const char *name, const struct qseecom_load_img
 	/* QSEE authenticates the MDT followed by the packed segment files. */
 	for (i = 1; i < count; i++) {
 		snprintf(filename, sizeof(filename), "%s.b%02u", name, i - 1);
-		ret = request_firmware_direct(&parts[i], filename, qseecom_dev);
-		if (ret)
+		ret = req ? request_firmware_direct(&parts[i], filename, qseecom_dev)
+			  : request_firmware(&parts[i], filename, qseecom_dev);
+		if (ret) {
+			dev_dbg(qseecom_dev, "load_fw(%s): failed loading segment %s (%d)\n",
+				name, filename, ret);
 			goto release_parts;
+		}
 		if (parts[i]->size > QSEECOM_MAX_FW_SIZE - size) {
 			ret = -EFBIG;
 			goto release_parts;
@@ -943,6 +969,9 @@ static int qseecom_load_firmware(const char *name, const struct qseecom_load_img
 	if (req && (req->img_len != size ||
 		    (split && req->mdt_len != parts[0]->size))) {
 		ret = -EINVAL;
+		dev_dbg(qseecom_dev,
+			"load_fw(%s): size mismatch req_img=%u fw_sz=%zu req_mdt=%u mdt_sz=%zu\n",
+			name, req->img_len, size, req->mdt_len, parts[0]->size);
 		goto release_parts;
 	}
 	data = dma_alloc_coherent(qseecom_dev, size, &dma, GFP_KERNEL);
@@ -957,12 +986,18 @@ static int qseecom_load_firmware(const char *name, const struct qseecom_load_img
 
 	if (req) {
 		ret = qseecom_validate_firmware_fd(req, data);
-		if (ret)
+		if (ret) {
+			dev_dbg(qseecom_dev, "load_fw(%s): validate_fw_fd failed (%d)\n",
+				name, ret);
 			goto free_image;
+		}
 	}
 	ret = qcom_scm_qseecom_legacy_load(dma, split ? parts[0]->size : 0, size,
 					   app_id, qseecom_whitelist, &qseecom_listener_ops,
 					   &pending);
+	if (ret)
+		dev_dbg(qseecom_dev, "load_fw(%s): legacy_load dma=%pad size=%zu failed (%d)\n",
+			name, &dma, size, ret);
 	if (pending) {
 		/* Preserve the image while the secure OS retains its address. */
 		qseecom_stalled_image = data;
@@ -1010,34 +1045,53 @@ static int qseecom_load_app(struct qseecom_session *session, void __user *arg)
 		return -EBUSY;
 	if (copy_from_user(&req, arg, sizeof(req)))
 		return -EFAULT;
-	if (!qseecom_valid_app_name(req.img_name, name))
+	if (!qseecom_valid_app_name(req.img_name, name)) {
+		dev_dbg(qseecom_dev, "load_app: invalid app name\n");
 		return -EINVAL;
+	}
+	dev_dbg(qseecom_dev, "load_app(%s): mdt=%u img=%u fd=%d arch=%u\n",
+		name, req.mdt_len, req.img_len, req.ifd_data_fd, req.app_arch);
 	if ((req.app_arch && req.app_arch != ELFCLASS32 &&
 	     req.app_arch != ELFCLASS64) ||
-	    !req.img_len || req.mdt_len > req.img_len)
+	    !req.img_len || req.mdt_len > req.img_len) {
+		dev_dbg(qseecom_dev, "load_app(%s): bad params -> -EINVAL\n", name);
 		return -EINVAL;
+	}
 
 	guard(mutex)(&qseecom_transport_lock);
-	if (!qseecom_transport_ready())
+	if (!qseecom_transport_ready()) {
+		dev_dbg(qseecom_dev, "load_app(%s): transport not ready -> -ESHUTDOWN\n", name);
 		return -ESHUTDOWN;
+	}
+
+	qseecom_ensure_cmnlib_locked(req.app_arch ?: ELFCLASS64);
+	if (!qseecom_transport_ready()) {
+		dev_dbg(qseecom_dev, "load_app(%s): transport stalled after cmnlib\n", name);
+		return -ESHUTDOWN;
+	}
 
 	ret = qcom_scm_qseecom_app_get_id(name, &app_id);
 	if (ret == -ENOENT) {
-		qseecom_ensure_cmnlib_locked(req.app_arch ?: ELFCLASS64);
-		if (!qseecom_transport_ready())
-			return -ESHUTDOWN;
 		ret = qseecom_load_firmware(name, &req, &app_id, &arch);
-		if (ret)
+		if (ret) {
+			dev_dbg(qseecom_dev, "load_app(%s): load_firmware failed (%d)\n", name, ret);
 			return ret;
+		}
 		ret = qcom_scm_qseecom_app_get_id(name, &reported_id);
-		if (!ret && reported_id != app_id)
+		if (!ret && reported_id != app_id) {
+			dev_dbg(qseecom_dev, "load_app(%s): id mismatch %u vs %u\n",
+				name, reported_id, app_id);
 			return -EPROTO;
+		}
 		loaded = true;
 	} else if (ret) {
+		dev_dbg(qseecom_dev, "load_app(%s): app_get_id failed (%d)\n", name, ret);
 		return ret;
 	}
-	if (!app_id)
+	if (!app_id) {
+		dev_dbg(qseecom_dev, "load_app(%s): app_id == 0 -> -EPROTO\n", name);
 		return -EPROTO;
+	}
 
 	req.app_id = app_id;
 	if (copy_to_user(arg, &req, sizeof(req))) {
