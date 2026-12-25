@@ -25,4 +25,51 @@ config SPS_SUPPORT_NDP_BAM
 	help
 	  No-Data-Path BAM is used to improve BAM performance.
 
+config IPA3
+	tristate "IPA3 support"
+	depends on NET && !QCOM_IPA
+	select QCOM_QMI_HELPERS
+	help
+	  This framework supports the Internet Packet Accelerator (IPA) core
+	  and legacy IPA v2/v3 drivers.
+
+config GSI
+	bool "Qualcomm Generic Software Interface (GSI) support"
+	depends on IPA3
+
+config IPA_CLIENTS_MANAGER
+	bool "IPA Clients Manager"
+	depends on IPA3
+
+config IPA
+	bool "IPA2 support"
+	depends on IPA3
+	help
+	  Enable legacy IPA v2 core driver support alongside IPA framework.
+
+config RMNET_IPA
+	bool "RMNET IPA2 support"
+	depends on IPA
+	help
+	  Enable RMNET WWAN network driver for IPA v2 targets.
+
+config RMNET_IPA3
+	bool "RMNET IPA3 support"
+	depends on IPA3
+
+config RNDIS_IPA
+	bool "RNDIS IPA support"
+	depends on IPA3
+
+config ECM_IPA
+	bool "ECM IPA support"
+	depends on IPA3
+
+config IPA_WDI_UNIFIED_API
+	bool "IPA WDI unified API support"
+	depends on IPA3
+	help
+	  This driver supports IPA WDI unified API for WLAN data path
+	  acceleration.
+
 endmenu
