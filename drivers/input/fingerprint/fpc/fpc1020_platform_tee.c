@@ -27,17 +27,21 @@
 #include <linux/atomic.h>
 #include <linux/delay.h>
 #include <linux/gpio.h>
+#include <linux/init.h>
 #include <linux/interrupt.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/of_gpio.h>
+#include <linux/pinctrl/consumer.h>
 #include <linux/platform_device.h>
 #include <linux/regulator/consumer.h>
 #include <linux/notifier.h>
+#ifdef CONFIG_FB_MSM
 #include <linux/fb.h>
 #include <linux/mdss_io_util.h>
+#endif
 
 #ifdef CONFIG_TOUCHSCREEN_COMMON
 #include <linux/input.h>
@@ -60,10 +64,6 @@
 
 #define NUM_PARAMS_REG_ENABLE_SET 2
 
-#ifdef CONFIG_MACH_LONGCHEER
-extern int fpsensor;
-#endif
-
 static const char * const pctl_names[] = {
 	"fpc1020_reset_reset",
 	"fpc1020_reset_active",
@@ -79,7 +79,7 @@ struct vreg_config {
 	int ua_load;
 };
 
-static const struct vreg_config const vreg_conf[] = {
+static const struct vreg_config vreg_conf[] = {
 	{ "vdd_ana", 1800000UL, 1800000UL, 6000, },
 #ifndef CONFIG_MACH_MI
 	{ "vcc_spi", 1800000UL, 1800000UL, 10, },
@@ -464,10 +464,10 @@ free_irq_exit:
 		devm_free_irq(dev, gpio_to_irq(fpc1020->irq_gpio), fpc1020);
 rst_gpio_exit:
 #ifndef CONFIG_MACH_MI
-		devm_gpio_free(dev, fpc1020->rst_gpio);
+		gpio_free(fpc1020->rst_gpio);
 irq_gpio_exit:
 #endif
-		devm_gpio_free(dev, fpc1020->irq_gpio);
+		gpio_free(fpc1020->irq_gpio);
 exit:
 		fpc1020->prepared = false;
 	} else {
@@ -627,8 +627,10 @@ static const struct attribute_group attribute_group = {
 static void notification_work(struct work_struct *work)
 {
 	pr_debug("unblank\n");
+#ifdef CONFIG_FB_MSM
 	mdss_prim_panel_fb_unblank(FP_UNLOCK_REJECTION_TIMEOUT);
- }
+#endif
+}
 
 static irqreturn_t fpc1020_irq_handler(int irq, void *handle)
 {
@@ -664,7 +666,7 @@ static int fpc1020_request_named_gpio(struct fpc1020_data *fpc1020,
 	}
 	*gpio = rc;
 
-	rc = devm_gpio_request(dev, *gpio, label);
+	rc = gpio_request(*gpio, label);
 	if (rc) {
 		dev_err(dev, "failed to request gpio %d\n", *gpio);
 		return rc;
@@ -674,6 +676,7 @@ static int fpc1020_request_named_gpio(struct fpc1020_data *fpc1020,
 	return 0;
 }
 
+#ifdef CONFIG_FB_MSM
 static int fpc_fb_notif_callback(struct notifier_block *nb,
 		unsigned long val, void *data)
 {
@@ -721,6 +724,7 @@ static int fpc_fb_notif_callback(struct notifier_block *nb,
 static struct notifier_block fpc_notif_block = {
 	.notifier_call = fpc_fb_notif_callback,
 };
+#endif
 
 #ifdef CONFIG_MACH_LONGCHEER
 static int proc_show_ver(struct seq_file *file,void *v)
@@ -825,12 +829,10 @@ static int fpc1020_probe(struct platform_device *pdev)
 		goto exit;
 	}
 
-#ifdef CONFIG_MACH_LONGCHEER
-	if(fpsensor != 1){
-                 pr_err("Macle fpc1020_probe failed as fpsensor=%d(1=fp)\n", fpsensor);
-                 return -1;
-         }
-#endif
+	if (!strstr(saved_command_line, "androidboot.fpsensor=fpc")) {
+		dev_dbg(dev, "skipping fpc1020_probe for non-FPC fpsensor\n");
+		return -ENODEV;
+	}
 
 	fpc1020->dev = dev;
 	platform_set_drvdata(pdev, fpc1020);
@@ -899,7 +901,7 @@ static int fpc1020_probe(struct platform_device *pdev)
 	rc = sysfs_create_group(&dev->kobj, &attribute_group);
 	if (rc) {
 		dev_err(dev, "could not create sysfs\n");
-		goto exit;
+		goto err_input_handler;
 	}
 
 	if (of_property_read_bool(dev->of_node, "fpc,enable-on-boot")) {
@@ -919,12 +921,15 @@ static int fpc1020_probe(struct platform_device *pdev)
 		goto exit;
 	}
 
-	devices_node = platform_dev->kobj.sd->parent;
+	devices_node = kernfs_get_parent(platform_dev->kobj.sd);
+	if (!devices_node)
+		goto exit;
 	soc_kobj = &dev->parent->kobj;
 	soc_node = soc_kobj->sd;
 	kernfs_get(soc_node);
 	soc_symlink = kernfs_create_link(devices_node, kobject_name(soc_kobj), soc_node);
 	kernfs_put(soc_node);
+	kernfs_put(devices_node);
 
 	if (IS_ERR(soc_symlink))
 		dev_warn(dev, "Unable to create soc symlink\n");
@@ -933,21 +938,34 @@ static int fpc1020_probe(struct platform_device *pdev)
 	fpc1020->fb_black = false;
 	fpc1020->wait_finger_down = false;
 	INIT_WORK(&fpc1020->work, notification_work);
+#ifdef CONFIG_FB_MSM
 	fpc1020->fb_notifier = fpc_notif_block;
 	fb_register_client(&fpc1020->fb_notifier);
+#endif
 
 exit:
 	return rc;
+
+err_input_handler:
+#ifdef CONFIG_TOUCHSCREEN_COMMON
+	input_unregister_handler(&fpc1020->input_handler);
+#endif
+	goto exit;
 }
 
-static int fpc1020_remove(struct platform_device *pdev)
+static void fpc1020_remove(struct platform_device *pdev)
 {
 	struct fpc1020_data *fpc1020 = platform_get_drvdata(pdev);
 
-	if (!IS_ERR(soc_symlink))
-		kernfs_remove_by_name(soc_symlink->parent, soc_symlink->name);
+	if (!IS_ERR_OR_NULL(soc_symlink))
+		kernfs_remove(soc_symlink);
+#ifdef CONFIG_FB_MSM
 	fb_unregister_client(&fpc1020->fb_notifier);
+#endif
 	sysfs_remove_group(&pdev->dev.kobj, &attribute_group);
+#ifdef CONFIG_TOUCHSCREEN_COMMON
+	input_unregister_handler(&fpc1020->input_handler);
+#endif
 	mutex_destroy(&fpc1020->lock);
 	wakeup_source_unregister(fpc1020->ttw_wl);
 	(void)vreg_setup(fpc1020, "vdd_ana", false);
@@ -956,8 +974,6 @@ static int fpc1020_remove(struct platform_device *pdev)
 	(void)vreg_setup(fpc1020, "vcc_spi", false);
 #endif
 	dev_info(&pdev->dev, "%s\n", __func__);
-
-	return 0;
 }
 
 static struct of_device_id fpc1020_of_match[] = {
