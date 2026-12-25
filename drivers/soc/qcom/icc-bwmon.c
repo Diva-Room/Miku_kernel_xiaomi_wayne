@@ -643,8 +643,10 @@ static irqreturn_t bwmon_intr(int irq, void *dev_id)
 	 * window.  Downstream kernel for BWMONv4 (called BWMON type 2 in
 	 * downstream) always increments the max bytes count by one.
 	 */
-	if (regmap_field_read(bwmon->regs[F_ZONE0_MAX + zone], &max))
+	if (regmap_field_read(bwmon->regs[F_ZONE0_MAX + zone], &max)) {
+		bwmon_enable(bwmon, BWMON_IRQ_ENABLE_MASK);
 		return IRQ_NONE;
+	}
 
 	max += 1;
 	max *= bwmon->data->count_unit_kb;
@@ -667,8 +669,15 @@ static irqreturn_t bwmon_intr_thread(int irq, void *dev_id)
 	if (IS_ERR(target_opp) && PTR_ERR(target_opp) == -ERANGE)
 		target_opp = dev_pm_opp_find_bw_floor(bwmon->dev, &bw_kbps, 0);
 
-	if (IS_ERR(target_opp))
+	if (IS_ERR(target_opp)) {
+		dev_warn_ratelimited(bwmon->dev,
+				     "Failed to find OPP for %u kBps: %ld\n",
+				     meas_kbps, PTR_ERR(target_opp));
+		bwmon_clear_counters(bwmon, false);
+		bwmon_clear_irq(bwmon);
+		bwmon_enable(bwmon, BWMON_IRQ_ENABLE_MASK);
 		return IRQ_HANDLED;
+	}
 
 	bwmon->target_kbps = bw_kbps;
 
