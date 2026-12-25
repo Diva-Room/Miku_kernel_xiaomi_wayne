@@ -1187,7 +1187,7 @@ static int msm_mi2s_snd_startup(struct snd_pcm_substream *substream)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
 	struct snd_soc_card *card = rtd->card;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct msm_asoc_mach_data *pdata = snd_soc_card_get_drvdata(card);
 	int ret = 0, val = 0;
 
@@ -1279,7 +1279,7 @@ static int msm_prim_auxpcm_startup(struct snd_pcm_substream *substream)
 	if (pdata->snd_card_val == INT_DIG_SND_CARD)
 		dig_cdc = snd_soc_rtdcom_lookup(rtd, "msm_digital_codec");
 	else
-		dig_cdc = rtd->codec_dais[DIG_CDC]->component;
+		dig_cdc = snd_soc_rtd_to_codec(rtd, DIG_CDC)->component;
 
 	/* mux config to route the AUX MI2S */
 	if (pdata->vaddr_gpio_mux_mic_ctl) {
@@ -1320,7 +1320,7 @@ static void msm_prim_auxpcm_shutdown(struct snd_pcm_substream *substream)
 	if (pdata->snd_card_val == INT_DIG_SND_CARD)
 		dig_cdc = snd_soc_rtdcom_lookup(rtd, "msm_digital_codec");
 	else
-		dig_cdc = rtd->codec_dais[DIG_CDC]->component;
+		dig_cdc = snd_soc_rtd_to_codec(rtd, DIG_CDC)->component;
 
 	if (atomic_read(&pdata->int_mclk0_rsc_ref) > 0) {
 		atomic_dec(&pdata->int_mclk0_rsc_ref);
@@ -1346,7 +1346,7 @@ static int msm_sec_mi2s_snd_startup(struct snd_pcm_substream *substream)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
 	struct snd_soc_card *card = rtd->card;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct msm_asoc_mach_data *pdata =
 			snd_soc_card_get_drvdata(card);
 	int ret = 0, val = 0;
@@ -1440,7 +1440,7 @@ static int msm_quat_mi2s_snd_startup(struct snd_pcm_substream *substream)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
 	struct snd_soc_card *card = rtd->card;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct msm_asoc_mach_data *pdata =
 			snd_soc_card_get_drvdata(card);
 	int ret = 0, val = 0;
@@ -1514,7 +1514,7 @@ static int msm_quin_mi2s_snd_startup(struct snd_pcm_substream *substream)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
 	struct snd_soc_card *card = rtd->card;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct msm_asoc_mach_data *pdata =
 			snd_soc_card_get_drvdata(card);
 	int ret = 0, val = 0;
@@ -1650,7 +1650,7 @@ static int msm_audrx_init(struct snd_soc_pcm_runtime *rtd)
 		pr_err("%s: component is NULL\n", __func__);
 		return -EINVAL;
 	}
-	dapm = snd_soc_component_get_dapm(ana_cdc);
+	dapm = snd_soc_component_to_dapm(ana_cdc);
 	ret = snd_soc_add_component_controls(ana_cdc, msm_snd_controls,
 					ARRAY_SIZE(msm_snd_controls));
 	if (ret < 0) {
@@ -1676,7 +1676,7 @@ static int msm_audrx_init(struct snd_soc_pcm_runtime *rtd)
 	snd_soc_dapm_ignore_suspend(dapm, "AMIC3");
 	snd_soc_dapm_sync(dapm);
 
-	dapm = snd_soc_component_get_dapm(dig_cdc);
+	dapm = snd_soc_component_to_dapm(dig_cdc);
 	snd_soc_dapm_ignore_suspend(dapm, "DMIC1");
 	snd_soc_dapm_ignore_suspend(dapm, "DMIC2");
 	snd_soc_dapm_ignore_suspend(dapm, "WSA_SPK OUT");
@@ -1715,7 +1715,7 @@ static int msm_dig_audrx_init(struct snd_soc_pcm_runtime *rtd)
 	struct snd_soc_component *dig_cdc =
 			snd_soc_rtdcom_lookup(rtd, "msm_digital_codec");
 	struct msm_asoc_mach_data *pdata = snd_soc_card_get_drvdata(rtd->card);
-	struct snd_soc_dapm_context *dapm = snd_soc_component_get_dapm(dig_cdc);
+	struct snd_soc_dapm_context *dapm = snd_soc_component_to_dapm(dig_cdc);
 	struct snd_card *card = NULL;
 
 	snd_soc_add_component_controls(dig_cdc, msm_snd_controls,
@@ -3609,7 +3609,7 @@ err1:
 	return ret;
 }
 
-static int msm8952_asoc_machine_remove(struct platform_device *pdev)
+static void msm8952_asoc_machine_remove(struct platform_device *pdev)
 {
 	int i;
 	struct snd_soc_card *card = platform_get_drvdata(pdev);
@@ -3633,7 +3633,6 @@ static int msm8952_asoc_machine_remove(struct platform_device *pdev)
 	}
 	snd_soc_unregister_card(card);
 	mutex_destroy(&pdata->cdc_int_mclk0_mutex);
-	return 0;
 }
 
 

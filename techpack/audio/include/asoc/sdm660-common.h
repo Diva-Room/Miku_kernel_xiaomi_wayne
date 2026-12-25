@@ -80,7 +80,7 @@ enum {
 extern const struct snd_kcontrol_new msm_common_snd_controls[];
 extern bool codec_reg_done;
 struct sdm660_codec {
-	void* (*get_afe_config_fn)(struct snd_soc_codec *codec,
+	void* (*get_afe_config_fn)(struct snd_soc_component *codec,
 				   enum afe_config_type config_type);
 };
 
@@ -114,7 +114,7 @@ struct msm_asoc_mach_data {
 	struct device_node *dmic_gpio_p; /* used by pinctrl API */
 	struct device_node *ext_spk_gpio_p; /* used by pinctrl API */
 	struct device_node *mi2s_gpio_p[MI2S_MAX]; /* used by pinctrl API */
-	struct snd_soc_codec *codec;
+	struct snd_soc_component *codec;
 	struct sdm660_codec sdm660_codec_fn;
 	struct snd_info_entry *codec_root;
 	int spk_ext_pa_gpio;

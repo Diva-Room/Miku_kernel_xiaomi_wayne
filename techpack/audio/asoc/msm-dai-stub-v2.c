@@ -5,6 +5,7 @@
 #include <linux/module.h>
 #include <linux/device.h>
 #include <linux/of_device.h>
+#include <linux/of_platform.h>
 #include <linux/platform_device.h>
 #include <sound/core.h>
 #include <sound/pcm.h>
@@ -23,15 +24,20 @@ enum {
 };
 
 static int msm_dai_stub_set_channel_map(struct snd_soc_dai *dai,
-		unsigned int tx_num, unsigned int *tx_slot,
-		unsigned int rx_num, unsigned int *rx_slot)
+		unsigned int tx_num, const unsigned int *tx_slot,
+		unsigned int rx_num, const unsigned int *rx_slot)
 {
 	pr_debug("%s:\n", __func__);
 
 	return 0;
 }
 
+static int msm_dai_stub_dai_probe(struct snd_soc_dai *dai);
+static int msm_dai_stub_dai_remove(struct snd_soc_dai *dai);
+
 static struct snd_soc_dai_ops msm_dai_stub_ops = {
+	.probe = msm_dai_stub_dai_probe,
+	.remove = msm_dai_stub_dai_remove,
 	.set_channel_map = msm_dai_stub_set_channel_map,
 };
 
@@ -44,7 +50,7 @@ static int msm_dai_stub_add_route(struct snd_soc_dai *dai)
 		pr_err("%s Invalid params\n", __func__);
 		return -EINVAL;
 	}
-	dapm = snd_soc_component_get_dapm(dai->component);
+	dapm = snd_soc_component_to_dapm(dai->component);
 	memset(&intercon, 0, sizeof(intercon));
 	if (dai->driver->playback.stream_name &&
 		dai->driver->playback.aif_name) {
@@ -93,8 +99,6 @@ static struct snd_soc_dai_driver msm_dai_stub_dai_rx = {
 		.rate_max = 48000,
 	},
 	.ops = &msm_dai_stub_ops,
-	.probe = &msm_dai_stub_dai_probe,
-	.remove = &msm_dai_stub_dai_remove,
 };
 
 static struct snd_soc_dai_driver msm_dai_stub_dai_tx[] = {
@@ -111,8 +115,6 @@ static struct snd_soc_dai_driver msm_dai_stub_dai_tx[] = {
 			.rate_max = 48000,
 		},
 		.ops = &msm_dai_stub_ops,
-		.probe = &msm_dai_stub_dai_probe,
-		.remove = &msm_dai_stub_dai_remove,
 	},
 	{
 		.capture = {
@@ -127,8 +129,6 @@ static struct snd_soc_dai_driver msm_dai_stub_dai_tx[] = {
 			.rate_max = 48000,
 		},
 		.ops = &msm_dai_stub_ops,
-		.probe = &msm_dai_stub_dai_probe,
-		.remove = &msm_dai_stub_dai_remove,
 	}
 };
 
@@ -145,8 +145,6 @@ static struct snd_soc_dai_driver msm_dai_stub_dtmf_tx_dai = {
 		.rate_max = 48000,
 	},
 	.ops = &msm_dai_stub_ops,
-	.probe = &msm_dai_stub_dai_probe,
-	.remove = &msm_dai_stub_dai_remove,
 };
 
 static struct snd_soc_dai_driver msm_dai_stub_host_capture_tx_dai[] = {
@@ -163,8 +161,6 @@ static struct snd_soc_dai_driver msm_dai_stub_host_capture_tx_dai[] = {
 			.rate_max = 48000,
 		},
 		.ops = &msm_dai_stub_ops,
-		.probe = &msm_dai_stub_dai_probe,
-		.remove = &msm_dai_stub_dai_remove,
 	},
 	{
 		.capture = {
@@ -179,8 +175,6 @@ static struct snd_soc_dai_driver msm_dai_stub_host_capture_tx_dai[] = {
 			.rate_max = 48000,
 		},
 		.ops = &msm_dai_stub_ops,
-		.probe = &msm_dai_stub_dai_probe,
-		.remove = &msm_dai_stub_dai_remove,
 	},
 };
 
@@ -198,8 +192,6 @@ static struct snd_soc_dai_driver msm_dai_stub_host_playback_rx_dai[] = {
 			.rate_max = 48000,
 		},
 		.ops = &msm_dai_stub_ops,
-		.probe = &msm_dai_stub_dai_probe,
-		.remove = &msm_dai_stub_dai_remove,
 	},
 	{
 		.playback = {
@@ -214,8 +206,6 @@ static struct snd_soc_dai_driver msm_dai_stub_host_playback_rx_dai[] = {
 			.rate_max = 48000,
 		},
 		.ops = &msm_dai_stub_ops,
-		.probe = &msm_dai_stub_dai_probe,
-		.remove = &msm_dai_stub_dai_remove,
 	},
 };
 
@@ -283,10 +273,9 @@ static int msm_dai_stub_dev_probe(struct platform_device *pdev)
 	return rc;
 }
 
-static int msm_dai_stub_dev_remove(struct platform_device *pdev)
+static void msm_dai_stub_dev_remove(struct platform_device *pdev)
 {
 	snd_soc_unregister_component(&pdev->dev);
-	return 0;
 }
 
 static const struct of_device_id msm_dai_stub_dev_dt_match[] = {
@@ -322,11 +311,10 @@ static int msm_dai_stub_probe(struct platform_device *pdev)
 	return rc;
 }
 
-static int msm_dai_stub_remove(struct platform_device *pdev)
+static void msm_dai_stub_remove(struct platform_device *pdev)
 {
 	pr_debug("%s:\n", __func__);
 
-	return 0;
 }
 
 static const struct of_device_id msm_dai_stub_dt_match[] = {

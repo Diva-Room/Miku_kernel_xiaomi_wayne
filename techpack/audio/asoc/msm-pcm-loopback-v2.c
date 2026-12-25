@@ -231,7 +231,7 @@ static int msm_pcm_loopback_get_session(struct snd_soc_pcm_runtime *rtd,
 		goto exit;
 	}
 
-	strlcpy(session_map[index].stream_name,
+	strscpy(session_map[index].stream_name,
 		rtd->dai_link->stream_name,
 		sizeof(session_map[index].stream_name));
 	dev_dbg(component->dev, "%s: stream %s index %d\n",
@@ -244,18 +244,19 @@ exit:
 	return ret;
 }
 
-static int msm_pcm_open(struct snd_pcm_substream *substream)
+static int msm_pcm_open(struct snd_soc_component *component,
+			 struct snd_pcm_substream *substream)
 {
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct snd_soc_pcm_runtime *rtd = snd_pcm_substream_chip(substream);
-	struct snd_soc_component *component =
-			snd_soc_rtdcom_lookup(rtd, DRV_NAME);
 	struct msm_pcm_loopback *pcm = NULL;
 	int ret = 0;
 	uint16_t bits_per_sample = 16;
 	struct asm_session_mtmx_strtr_param_window_v2_t asm_mtmx_strtr_window;
 	uint32_t param_id;
 	struct msm_pcm_pdata *pdata;
+
+	component = snd_soc_rtdcom_lookup(rtd, DRV_NAME);
 
 	if (!component) {
 		pr_err("%s: component is NULL\n", __func__);
@@ -370,15 +371,16 @@ static void stop_pcm(struct msm_pcm_loopback *pcm)
 	mutex_unlock(&loopback_session_lock);
 }
 
-static int msm_pcm_close(struct snd_pcm_substream *substream)
+static int msm_pcm_close(struct snd_soc_component *component,
+			 struct snd_pcm_substream *substream)
 {
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct msm_pcm_loopback *pcm = runtime->private_data;
 	struct snd_soc_pcm_runtime *rtd = snd_pcm_substream_chip(substream);
-	struct snd_soc_component *component =
-			snd_soc_rtdcom_lookup(rtd, DRV_NAME);
 	int ret = 0, n;
 	bool found = false;
+
+	component = snd_soc_rtdcom_lookup(rtd, DRV_NAME);
 
 	if (!component) {
 		pr_err("%s: component is NULL\n", __func__);
@@ -427,15 +429,16 @@ static int msm_pcm_close(struct snd_pcm_substream *substream)
 	return ret;
 }
 
-static int msm_pcm_prepare(struct snd_pcm_substream *substream)
+static int msm_pcm_prepare(struct snd_soc_component *component,
+			 struct snd_pcm_substream *substream)
 {
 	int ret = 0;
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct msm_pcm_loopback *pcm = runtime->private_data;
 	struct snd_soc_pcm_runtime *rtd = snd_pcm_substream_chip(substream);
-	struct snd_soc_component *component =
-			snd_soc_rtdcom_lookup(rtd, DRV_NAME);
 	struct msm_pcm_routing_evt event;
+
+	component = snd_soc_rtdcom_lookup(rtd, DRV_NAME);
 
 	memset(&event, 0, sizeof(event));
 	if (!component) {
@@ -488,13 +491,14 @@ static int msm_pcm_prepare(struct snd_pcm_substream *substream)
 	return ret;
 }
 
-static int msm_pcm_trigger(struct snd_pcm_substream *substream, int cmd)
+static int msm_pcm_trigger(struct snd_soc_component *component,
+			 struct snd_pcm_substream *substream, int cmd)
 {
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct msm_pcm_loopback *pcm = runtime->private_data;
 	struct snd_soc_pcm_runtime *rtd = snd_pcm_substream_chip(substream);
-	struct snd_soc_component *component =
-			snd_soc_rtdcom_lookup(rtd, DRV_NAME);
+
+	component = snd_soc_rtdcom_lookup(rtd, DRV_NAME);
 
 	if (!component) {
 		pr_err("%s: component is NULL\n", __func__);
@@ -527,13 +531,6 @@ static int msm_pcm_trigger(struct snd_pcm_substream *substream, int cmd)
 
 	return 0;
 }
-
-static const struct snd_pcm_ops msm_pcm_ops = {
-	.open           = msm_pcm_open,
-	.close          = msm_pcm_close,
-	.prepare        = msm_pcm_prepare,
-	.trigger        = msm_pcm_trigger,
-};
 
 static int msm_pcm_volume_ctl_put(struct snd_kcontrol *kcontrol,
 				  struct snd_ctl_elem_value *ucontrol)
@@ -1476,7 +1473,8 @@ static int msm_pcm_add_controls(struct snd_soc_pcm_runtime *rtd)
 	return ret;
 }
 
-static int msm_asoc_pcm_new(struct snd_soc_pcm_runtime *rtd)
+static int msm_asoc_pcm_new(struct snd_soc_component *component,
+			 struct snd_soc_pcm_runtime *rtd)
 {
 	struct snd_card *card = rtd->card->snd_card;
 	int ret = 0;
@@ -1492,7 +1490,10 @@ static int msm_asoc_pcm_new(struct snd_soc_pcm_runtime *rtd)
 
 static struct snd_soc_component_driver msm_soc_component = {
 	.name		= DRV_NAME,
-	.ops            = &msm_pcm_ops,
+.open           = msm_pcm_open,
+	.close          = msm_pcm_close,
+	.prepare        = msm_pcm_prepare,
+	.trigger        = msm_pcm_trigger,
 	.pcm_new        = msm_asoc_pcm_new,
 	.probe          = msm_pcm_loopback_probe,
 };
@@ -1521,7 +1522,7 @@ static int msm_pcm_probe(struct platform_device *pdev)
 				NULL, 0);
 }
 
-static int msm_pcm_remove(struct platform_device *pdev)
+static void msm_pcm_remove(struct platform_device *pdev)
 {
 	struct msm_pcm_pdata *pdata;
 	int i = 0;
@@ -1535,7 +1536,6 @@ static int msm_pcm_remove(struct platform_device *pdev)
 	}
 	kfree(pdata);
 	snd_soc_unregister_component(&pdev->dev);
-	return 0;
 }
 
 static const struct of_device_id msm_pcm_loopback_dt_match[] = {

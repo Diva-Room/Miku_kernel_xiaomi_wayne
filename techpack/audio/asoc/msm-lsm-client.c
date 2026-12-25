@@ -4,6 +4,8 @@
  * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
  */
 #include <linux/init.h>
+#include <linux/uio.h>
+#include <linux/compat.h>
 #include <linux/err.h>
 #include <linux/module.h>
 #include <linux/time.h>
@@ -1810,7 +1812,7 @@ static int msm_lsm_ioctl_compat(struct snd_pcm_substream *substream,
 
 		/* Update size with actual payload size */
 		size = sizeof(userarg32) + user->payload_size;
-		if (!access_ok(VERIFY_WRITE, arg, size)) {
+		if (!access_ok( arg, size)) {
 			dev_err(rtd->dev,
 				"%s: Failed to verify write, size = %d\n",
 				__func__, size);
@@ -1885,7 +1887,7 @@ static int msm_lsm_ioctl_compat(struct snd_pcm_substream *substream,
 
 		/* Update size with actual payload size */
 		size = sizeof(userarg32) + user->payload_size;
-		if (!err && !access_ok(VERIFY_WRITE, arg, size)) {
+		if (!err && !access_ok( arg, size)) {
 			dev_err(rtd->dev,
 				"%s: write verify failed size %d\n",
 				__func__, size);
@@ -2184,7 +2186,7 @@ static int msm_lsm_ioctl_compat(struct snd_pcm_substream *substream,
 			goto done;
 		}
 
-		if (!access_ok(VERIFY_WRITE, arg, size)) {
+		if (!access_ok( arg, size)) {
 			dev_err(rtd->dev,
 				"%s: Failed to verify write, size = %d\n",
 				__func__, size);
@@ -2230,11 +2232,10 @@ done:
 	mutex_unlock(&prtd->lsm_api_lock);
 	return err;
 }
-#else
-#define msm_lsm_ioctl_compat NULL
 #endif
 
-static int msm_lsm_ioctl(struct snd_pcm_substream *substream,
+static int msm_lsm_ioctl(struct snd_soc_component *component,
+			 struct snd_pcm_substream *substream,
 			 unsigned int cmd, void __user *arg)
 {
 	int err = 0;
@@ -2243,6 +2244,10 @@ static int msm_lsm_ioctl(struct snd_pcm_substream *substream,
 	struct snd_soc_pcm_runtime *rtd;
 	struct lsm_priv *prtd;
 
+	#ifdef CONFIG_COMPAT
+	if (in_compat_syscall())
+		return msm_lsm_ioctl_compat(substream, cmd, arg);
+#endif
 	if (!substream || !substream->private_data) {
 		pr_err("%s: Invalid %s\n", __func__,
 			(!substream) ? "substream" : "private_data");
@@ -2478,7 +2483,7 @@ static int msm_lsm_ioctl(struct snd_pcm_substream *substream,
 			goto free;
 		}
 
-		if (!access_ok(VERIFY_WRITE, arg, size)) {
+		if (!access_ok( arg, size)) {
 			dev_err(rtd->dev,
 				"%s: Failed to verify write, size = %d\n",
 				__func__, size);
@@ -2556,7 +2561,7 @@ free:
 
 		/* Update size with actual payload size */
 		size = sizeof(*user) + user->payload_size;
-		if (!access_ok(VERIFY_WRITE, arg, size)) {
+		if (!access_ok( arg, size)) {
 			dev_err(rtd->dev,
 				"%s: Failed to verify write, size = %d\n",
 				__func__, size);
@@ -2628,7 +2633,7 @@ free:
 
 		/* Update size with actual payload size */
 		size = sizeof(*user) + user->payload_size;
-		if (!err && !access_ok(VERIFY_WRITE, arg, size)) {
+		if (!err && !access_ok( arg, size)) {
 			dev_err(rtd->dev,
 				"%s: write verify failed size %d\n",
 				__func__, size);
@@ -2656,7 +2661,8 @@ done:
 	return err;
 }
 
-static int msm_lsm_open(struct snd_pcm_substream *substream)
+static int msm_lsm_open(struct snd_soc_component *component,
+			 struct snd_pcm_substream *substream)
 {
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct lsm_priv *prtd;
@@ -2806,7 +2812,8 @@ static int msm_lsm_send_ch_mix_config(struct snd_pcm_substream *substream)
 	return ret;
 }
 
-static int msm_lsm_prepare(struct snd_pcm_substream *substream)
+static int msm_lsm_prepare(struct snd_soc_component *component,
+			 struct snd_pcm_substream *substream)
 {
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct lsm_priv *prtd = runtime->private_data;
@@ -2857,7 +2864,8 @@ static int msm_lsm_prepare(struct snd_pcm_substream *substream)
 	return ret;
 }
 
-static int msm_lsm_close(struct snd_pcm_substream *substream)
+static int msm_lsm_close(struct snd_soc_component *component,
+			 struct snd_pcm_substream *substream)
 {
 	unsigned long flags;
 	struct snd_pcm_runtime *runtime = substream->runtime;
@@ -2990,7 +2998,8 @@ static int msm_lsm_close(struct snd_pcm_substream *substream)
 	return 0;
 }
 
-static int msm_lsm_hw_params(struct snd_pcm_substream *substream,
+static int msm_lsm_hw_params(struct snd_soc_component *component,
+			 struct snd_pcm_substream *substream,
 				struct snd_pcm_hw_params *params)
 {
 	struct snd_pcm_runtime *runtime = substream->runtime;
@@ -3056,8 +3065,8 @@ static int msm_lsm_hw_params(struct snd_pcm_substream *substream,
 	return 0;
 }
 
-static snd_pcm_uframes_t msm_lsm_pcm_pointer(
-	struct snd_pcm_substream *substream)
+static snd_pcm_uframes_t msm_lsm_pcm_pointer(struct snd_soc_component *component,
+			 struct snd_pcm_substream *substream)
 {
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct lsm_priv *prtd = runtime->private_data;
@@ -3082,8 +3091,9 @@ static snd_pcm_uframes_t msm_lsm_pcm_pointer(
 	return bytes_to_frames(runtime, prtd->dma_write);
 }
 
-static int msm_lsm_pcm_copy(struct snd_pcm_substream *substream, int ch,
-	unsigned long hwoff, void __user *buf, unsigned long fbytes)
+static int msm_lsm_pcm_copy(struct snd_soc_component *component,
+			 struct snd_pcm_substream *substream, int ch,
+	unsigned long hwoff, struct iov_iter *iter, unsigned long fbytes)
 {
 	struct snd_pcm_runtime *runtime = substream->runtime;
 	struct lsm_priv *prtd = runtime->private_data;
@@ -3131,7 +3141,7 @@ static int msm_lsm_pcm_copy(struct snd_pcm_substream *substream, int ch,
 		"%s: copy the pcm data size %lu\n",
 		__func__, fbytes);
 	if (pcm_buf) {
-		if (copy_to_user(buf, pcm_buf, fbytes)) {
+		if (copy_to_iter(pcm_buf, fbytes, iter) != fbytes) {
 			dev_err(rtd->dev,
 				"%s: failed to copy bytes %lu\n",
 				__func__, fbytes);
@@ -3325,18 +3335,8 @@ static int msm_lsm_add_controls(struct snd_soc_pcm_runtime *rtd)
 	return ret;
 }
 
-static const struct snd_pcm_ops msm_lsm_ops = {
-	.open           = msm_lsm_open,
-	.close          = msm_lsm_close,
-	.ioctl          = msm_lsm_ioctl,
-	.prepare	= msm_lsm_prepare,
-	.compat_ioctl   = msm_lsm_ioctl_compat,
-	.hw_params      = msm_lsm_hw_params,
-	.copy_user      = msm_lsm_pcm_copy,
-	.pointer        = msm_lsm_pcm_pointer,
-};
-
-static int msm_asoc_lsm_new(struct snd_soc_pcm_runtime *rtd)
+static int msm_asoc_lsm_new(struct snd_soc_component *component,
+			 struct snd_soc_pcm_runtime *rtd)
 {
 	struct snd_card *card = rtd->card->snd_card;
 	int ret = 0;
@@ -3360,7 +3360,13 @@ static int msm_asoc_lsm_probe(struct snd_soc_component *component)
 
 static struct snd_soc_component_driver msm_soc_component = {
 	.name		= DRV_NAME,
-	.ops		= &msm_lsm_ops,
+.open           = msm_lsm_open,
+	.close          = msm_lsm_close,
+	.ioctl          = msm_lsm_ioctl,
+	.prepare	= msm_lsm_prepare,
+	.hw_params      = msm_lsm_hw_params,
+	.copy           = msm_lsm_pcm_copy,
+	.pointer        = msm_lsm_pcm_pointer,
 	.pcm_new	= msm_asoc_lsm_new,
 	.probe		= msm_asoc_lsm_probe,
 };
@@ -3372,11 +3378,10 @@ static int msm_lsm_probe(struct platform_device *pdev)
 					  NULL, 0);
 }
 
-static int msm_lsm_remove(struct platform_device *pdev)
+static void msm_lsm_remove(struct platform_device *pdev)
 {
 	snd_soc_unregister_component(&pdev->dev);
 
-	return 0;
 }
 
 static const struct of_device_id msm_lsm_client_dt_match[] = {

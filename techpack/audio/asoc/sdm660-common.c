@@ -7,6 +7,7 @@
 #include <linux/of_gpio.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
+#include <linux/pinctrl/consumer.h>
 #include <linux/of_device.h>
 #include <sound/pcm_params.h>
 #include <dsp/q6afe-v2.h>
@@ -233,9 +234,15 @@ static struct wcd_mbhc_config mbhc_cfg = {
 	.swap_gnd_mic = NULL,
 	.hs_ext_micbias = true,
 	.key_code[0] = KEY_MEDIA,
+#ifndef CONFIG_MACH_LONGCHEER
 	.key_code[1] = KEY_VOICECOMMAND,
 	.key_code[2] = KEY_VOLUMEUP,
 	.key_code[3] = KEY_VOLUMEDOWN,
+#else
+	.key_code[1] = KEY_VOLUMEUP,
+	.key_code[2] = KEY_VOLUMEDOWN,
+	.key_code[3] = 0,
+#endif
 	.key_code[4] = 0,
 	.key_code[5] = 0,
 	.key_code[6] = 0,
@@ -263,7 +270,11 @@ static struct dev_config mi2s_rx_cfg[] = {
 };
 
 static struct dev_config mi2s_tx_cfg[] = {
+#if defined(CONFIG_SND_I2S_PRIMARY)
+	[PRIM_MI2S] = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 2},
+#else
 	[PRIM_MI2S] = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 1},
+#endif
 	[SEC_MI2S]  = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 1},
 	[TERT_MI2S] = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 1},
 	[QUAT_MI2S] = {SAMPLING_RATE_48KHZ, SNDRV_PCM_FORMAT_S16_LE, 1},
@@ -627,7 +638,7 @@ int msm_tdm_snd_hw_params(struct snd_pcm_substream *substream,
 				     struct snd_pcm_hw_params *params)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	int ret = 0;
 	int channels, slot_width, slots, rate, format;
 	unsigned int slot_mask;
@@ -2924,7 +2935,7 @@ static int msm_qos_ctl_put(struct snd_kcontrol *kcontrol,
 	struct snd_pcm_substream *substream;
 	s32 usecs;
 
-	rtd = snd_soc_get_pcm_runtime(card, fe_name);
+	rtd = snd_soc_get_pcm_runtime_by_name(card, fe_name);
 	if (!rtd) {
 		pr_err("%s: fail to get pcm runtime for %s\n",
 			__func__, fe_name);
@@ -2939,19 +2950,18 @@ static int msm_qos_ctl_put(struct snd_kcontrol *kcontrol,
 
 	qos_vote_status = ucontrol->value.enumerated.item[0];
 	if (qos_vote_status) {
-		if (pm_qos_request_active(&substream->latency_pm_qos_req))
-			pm_qos_remove_request(&substream->latency_pm_qos_req);
+		if (cpu_latency_qos_request_active(&substream->latency_pm_qos_req))
+			cpu_latency_qos_remove_request(&substream->latency_pm_qos_req);
 		if (!substream->runtime) {
 			pr_err("%s: runtime is null\n", __func__);
 			return -EINVAL;
 		}
 		usecs = MSM_LL_QOS_VALUE;
 		if (usecs >= 0)
-			pm_qos_add_request(&substream->latency_pm_qos_req,
-					PM_QOS_CPU_DMA_LATENCY, usecs);
+			cpu_latency_qos_add_request(&substream->latency_pm_qos_req, usecs);
 	} else {
-		if (pm_qos_request_active(&substream->latency_pm_qos_req))
-			pm_qos_remove_request(&substream->latency_pm_qos_req);
+		if (cpu_latency_qos_request_active(&substream->latency_pm_qos_req))
+			cpu_latency_qos_remove_request(&substream->latency_pm_qos_req);
 	}
 
 	return 0;
@@ -3490,7 +3500,7 @@ static void param_set_mask(struct snd_pcm_hw_params *p, int n, unsigned int bit)
 int msm_tdm_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
 				      struct snd_pcm_hw_params *params)
 {
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct snd_interval *rate = hw_param_interval(params,
 					SNDRV_PCM_HW_PARAM_RATE);
 	struct snd_interval *channels = hw_param_interval(params,
@@ -4384,9 +4394,14 @@ int msm_common_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
 		break;
 
 	case MSM_BACKEND_DAI_PRI_MI2S_TX:
+#if defined(CONFIG_SND_SOC_MAX98937)
+		rate->min = rate->max = SAMPLING_RATE_48KHZ;
+		channels->min = channels->max = 2;
+#else
 		rate->min = rate->max = mi2s_tx_cfg[PRIM_MI2S].sample_rate;
 		channels->min = channels->max =
 			mi2s_tx_cfg[PRIM_MI2S].channels;
+#endif
 		param_set_mask(params, SNDRV_PCM_HW_PARAM_FORMAT,
 			       mi2s_tx_cfg[PRIM_MI2S].bit_format);
 		break;
@@ -4477,7 +4492,7 @@ int msm_aux_pcm_snd_startup(struct snd_pcm_substream *substream)
 	dev_dbg(rtd->card->dev,
 		"%s: substream = %s  stream = %d, dai name %s, dai ID %d\n",
 		__func__, substream->name, substream->stream,
-		rtd->cpu_dai->name, rtd->cpu_dai->id);
+		snd_soc_rtd_to_cpu(rtd, 0)->name, snd_soc_rtd_to_cpu(rtd, 0)->id);
 
 	return 0;
 }
@@ -4496,7 +4511,7 @@ void msm_aux_pcm_snd_shutdown(struct snd_pcm_substream *substream)
 		"%s: substream = %s  stream = %d, dai name %s, dai ID %d\n",
 		__func__,
 		substream->name, substream->stream,
-		rtd->cpu_dai->name, rtd->cpu_dai->id);
+		snd_soc_rtd_to_cpu(rtd, 0)->name, snd_soc_rtd_to_cpu(rtd, 0)->id);
 }
 EXPORT_SYMBOL(msm_aux_pcm_snd_shutdown);
 
@@ -4583,7 +4598,7 @@ static int msm_mi2s_set_sclk(struct snd_pcm_substream *substream, bool enable)
 {
 	int ret = 0;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	int port_id = 0;
 	int index = cpu_dai->id;
 
@@ -4625,10 +4640,10 @@ int msm_mi2s_snd_startup(struct snd_pcm_substream *substream)
 {
 	int ret = 0;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	int port_id = msm_get_port_id(rtd->dai_link->id);
 	int index = cpu_dai->id;
-	unsigned int fmt = SND_SOC_DAIFMT_CBS_CFS;
+	unsigned int fmt = SND_SOC_DAIFMT_CBC_CFC;
 	struct msm_asoc_mach_data *pdata =
 				snd_soc_card_get_drvdata(rtd->card);
 
@@ -4654,7 +4669,7 @@ int msm_mi2s_snd_startup(struct snd_pcm_substream *substream)
 		/* Check if msm needs to provide the clock to the interface */
 		if (!mi2s_intf_conf[index].msm_is_mi2s_master) {
 			mi2s_clk[index].clk_id = mi2s_ebit_clk[index];
-			fmt = SND_SOC_DAIFMT_CBM_CFM;
+			fmt = SND_SOC_DAIFMT_CBP_CFP;
 		}
 		ret = msm_mi2s_set_sclk(substream, true);
 		if (ret < 0) {
@@ -4710,7 +4725,7 @@ void msm_mi2s_snd_shutdown(struct snd_pcm_substream *substream)
 	int ret;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
 	int port_id = msm_get_port_id(rtd->dai_link->id);
-	int index = rtd->cpu_dai->id;
+	int index = snd_soc_rtd_to_cpu(rtd, 0)->id;
 	struct msm_asoc_mach_data *pdata =
 				snd_soc_card_get_drvdata(rtd->card);
 
@@ -4784,7 +4799,7 @@ int msm_tdm_snd_startup(struct snd_pcm_substream *substream)
 {
 	int ret = 0;
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct snd_soc_card *card = rtd->card;
 	struct msm_asoc_mach_data *pdata = snd_soc_card_get_drvdata(card);
 	struct tdm_dai_data *dai_data = dev_get_drvdata(cpu_dai->dev);
@@ -4810,7 +4825,7 @@ EXPORT_SYMBOL(msm_tdm_snd_startup);
 void msm_tdm_snd_shutdown(struct snd_pcm_substream *substream)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct snd_soc_card *card = rtd->card;
 	struct msm_asoc_mach_data *pdata = snd_soc_card_get_drvdata(card);
 	struct tdm_dai_data *dai_data = dev_get_drvdata(cpu_dai->dev);
@@ -4884,12 +4899,15 @@ static bool msm_usbc_swap_gnd_mic(struct snd_soc_component *component,
 	}
 
 	pdata->usbc_en2_gpio = of_get_named_gpio(card->dev->of_node,
-				    "qcom,usbc-analog-en2-gpio", 0);
+				    "qcom,usbc-analog-en2_n_gpio", 0);
+	if (!gpio_is_valid(pdata->usbc_en2_gpio))
+		pdata->usbc_en2_gpio = of_get_named_gpio(card->dev->of_node,
+					    "qcom,usbc-analog-en2-gpio", 0);
 	if (!gpio_is_valid(pdata->usbc_en2_gpio)) {
 		dev_err(card->dev, "%s, property %s not in node %s\n",
-			__func__, "qcom,usbc-analog-en2-gpio",
+			__func__, "qcom,usbc-analog-en2_n_gpio",
 			card->dev->of_node->full_name);
-		return false;
+		goto err_lookup_state;
 	}
 
 	en2_pinctrl_active = pinctrl_lookup_state(
@@ -4989,18 +5007,18 @@ static int msm_populate_dai_link_component_of_node(
 	}
 
 	for (i = 0; i < card->num_links; i++) {
-		if (dai_link[i].platform_of_node && dai_link[i].cpu_of_node)
+		if (dai_link[i].platforms->of_node && dai_link[i].cpus->of_node)
 			continue;
 
 		/* populate platform_of_node for snd card dai links */
-		if (dai_link[i].platform_name &&
-				!dai_link[i].platform_of_node) {
+		if (dai_link[i].platforms->name &&
+				!dai_link[i].platforms->of_node) {
 			index = of_property_match_string(cdev->of_node,
 					"asoc-platform-names",
-					dai_link[i].platform_name);
+					dai_link[i].platforms->name);
 			if (index < 0) {
 				pr_err("%s: No match found for platform name: %s\n",
-					__func__, dai_link[i].platform_name);
+					__func__, dai_link[i].platforms->name);
 				ret = index;
 				goto cpu_dai;
 			}
@@ -5009,51 +5027,51 @@ static int msm_populate_dai_link_component_of_node(
 					index);
 			if (!phandle) {
 				pr_err("%s: retrieving phandle for platform %s, index %d failed\n",
-					__func__, dai_link[i].platform_name,
+					__func__, dai_link[i].platforms->name,
 						index);
 				ret = -ENODEV;
 				goto err;
 			}
-			dai_link[i].platform_of_node = phandle;
-			dai_link[i].platform_name = NULL;
+			dai_link[i].platforms->of_node = phandle;
+			dai_link[i].platforms->name = NULL;
 		}
 cpu_dai:
 		/* populate cpu_of_node for snd card dai links */
-		if (dai_link[i].cpu_dai_name && !dai_link[i].cpu_of_node) {
+		if (dai_link[i].cpus->dai_name && !dai_link[i].cpus->of_node) {
 			index = of_property_match_string(cdev->of_node,
 					"asoc-cpu-names",
-					dai_link[i].cpu_dai_name);
+					dai_link[i].cpus->dai_name);
 			if (index < 0)
 				goto codec_dai;
 			phandle = of_parse_phandle(cdev->of_node, "asoc-cpu",
 					index);
 			if (!phandle) {
 				pr_err("%s: retrieving phandle for cpu dai %s failed\n",
-					__func__, dai_link[i].cpu_dai_name);
+					__func__, dai_link[i].cpus->dai_name);
 				ret = -ENODEV;
 				goto err;
 			}
-			dai_link[i].cpu_of_node = phandle;
-			dai_link[i].cpu_dai_name = NULL;
+			dai_link[i].cpus->of_node = phandle;
+			dai_link[i].cpus->dai_name = NULL;
 		}
 codec_dai:
 		/* populate codec_of_node for snd card dai links */
-		if (dai_link[i].codec_name && !dai_link[i].codec_of_node) {
+		if (dai_link[i].codecs->name && !dai_link[i].codecs->of_node) {
 			index = of_property_match_string(cdev->of_node,
 					"asoc-codec-names",
-					dai_link[i].codec_name);
+					dai_link[i].codecs->name);
 			if (index < 0)
 				continue;
 			phandle = of_parse_phandle(cdev->of_node, "asoc-codec",
 					index);
 			if (!phandle) {
 				pr_err("%s: retrieving phandle for codec dai %s failed\n",
-					__func__, dai_link[i].codec_name);
+					__func__, dai_link[i].codecs->name);
 				ret = -ENODEV;
 				goto err;
 			}
-			dai_link[i].codec_of_node = phandle;
-			dai_link[i].codec_name = NULL;
+			dai_link[i].codecs->of_node = phandle;
+			dai_link[i].codecs->name = NULL;
 		}
 		if (pdata->snd_card_val == INT_SND_CARD) {
 			if ((dai_link[i].id ==
@@ -5093,7 +5111,7 @@ static int msm_wsa881x_init(struct snd_soc_component *component)
 	unsigned int ch_mask[WSA881X_MAX_SWR_PORTS] = {0x1, 0xF, 0x3, 0x3};
 	struct msm_asoc_mach_data *pdata;
 	struct snd_soc_dapm_context *dapm =
-			snd_soc_component_get_dapm(component);
+			snd_soc_component_to_dapm(component);
 
 	if (!component) {
 		pr_err("%s codec is NULL\n", __func__);
@@ -5106,7 +5124,7 @@ static int msm_wsa881x_init(struct snd_soc_component *component)
 		wsa881x_set_channel_map(component, &spkleft_ports[0],
 				WSA881X_MAX_SWR_PORTS, &ch_mask[0],
 				&ch_rate[0], NULL);
-		if (dapm->component) {
+		if (snd_soc_dapm_to_component(dapm)) {
 			snd_soc_dapm_ignore_suspend(dapm, "SpkrLeft IN");
 			snd_soc_dapm_ignore_suspend(dapm, "SpkrLeft SPKR");
 		}
@@ -5116,7 +5134,7 @@ static int msm_wsa881x_init(struct snd_soc_component *component)
 		wsa881x_set_channel_map(component, &spkright_ports[0],
 				WSA881X_MAX_SWR_PORTS, &ch_mask[0],
 				&ch_rate[0], NULL);
-		if (dapm->component) {
+		if (snd_soc_dapm_to_component(dapm)) {
 			snd_soc_dapm_ignore_suspend(dapm, "SpkrRight IN");
 			snd_soc_dapm_ignore_suspend(dapm, "SpkrRight SPKR");
 		}
@@ -5141,7 +5159,6 @@ static int msm_init_wsa_dev(struct platform_device *pdev,
 	struct device_node *wsa_of_node;
 	u32 wsa_max_devs;
 	u32 wsa_dev_cnt;
-	char *dev_name_str = NULL;
 	struct msm_wsa881x_dev_info *wsa881x_dev_info;
 	const char *wsa_auxdev_name_prefix[1];
 	int found = 0;
@@ -5231,7 +5248,7 @@ static int msm_init_wsa_dev(struct platform_device *pdev,
 			ret = -EINVAL;
 			goto err_dev_node;
 		}
-		if (soc_find_component(wsa_of_node, NULL)) {
+		if (soc_find_component_locked(wsa_of_node, NULL)) {
 			/* WSA device registered with ALSA core */
 			wsa881x_dev_info[found].of_node = wsa_of_node;
 			wsa881x_dev_info[found].index = i;
@@ -5273,13 +5290,6 @@ static int msm_init_wsa_dev(struct platform_device *pdev,
 	}
 
 	for (i = 0; i < card->num_aux_devs; i++) {
-		dev_name_str = devm_kzalloc(&pdev->dev, DEV_NAME_STR_LEN,
-					    GFP_KERNEL);
-		if (!dev_name_str) {
-			ret = -ENOMEM;
-			goto err_dev_str;
-		}
-
 		ret = of_property_read_string_index(pdev->dev.of_node,
 						    "qcom,wsa-aux-dev-prefix",
 						    wsa881x_dev_info[i].index,
@@ -5292,23 +5302,19 @@ static int msm_init_wsa_dev(struct platform_device *pdev,
 			goto err_dt_prop;
 		}
 
-		snprintf(dev_name_str, strlen("wsa881x.%d"), "wsa881x.%d", i);
-		msm_aux_dev[i].name = dev_name_str;
-		msm_aux_dev[i].codec_name = NULL;
-		msm_aux_dev[i].codec_of_node =
+		msm_aux_dev[i].dlc.name = NULL;
+		msm_aux_dev[i].dlc.of_node =
 			wsa881x_dev_info[i].of_node;
 		msm_aux_dev[i].init = msm_wsa881x_init;
-		msm_codec_conf[i].dev_name = NULL;
+		msm_codec_conf[i].dlc.name = NULL;
 		msm_codec_conf[i].name_prefix = wsa_auxdev_name_prefix[0];
-		msm_codec_conf[i].of_node = wsa881x_dev_info[i].of_node;
+		msm_codec_conf[i].dlc.of_node = wsa881x_dev_info[i].of_node;
 	}
 	card->codec_conf = msm_codec_conf;
 	card->aux_dev = msm_aux_dev;
 	return 0;
 
 err_dt_prop:
-	devm_kfree(&pdev->dev, dev_name_str);
-err_dev_str:
 	devm_kfree(&pdev->dev, msm_codec_conf);
 err_codec_conf:
 	devm_kfree(&pdev->dev, msm_aux_dev);
@@ -5535,7 +5541,7 @@ err:
 	return ret;
 }
 
-static int msm_asoc_machine_remove(struct platform_device *pdev)
+static void msm_asoc_machine_remove(struct platform_device *pdev)
 {
 	struct snd_soc_card *card = platform_get_drvdata(pdev);
 	struct msm_asoc_mach_data *pdata = snd_soc_card_get_drvdata(card);
@@ -5562,7 +5568,6 @@ static int msm_asoc_machine_remove(struct platform_device *pdev)
 	}
 
 	snd_soc_unregister_card(card);
-	return 0;
 }
 
 static struct platform_driver sdm660_asoc_machine_driver = {

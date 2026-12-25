@@ -6,6 +6,7 @@
 #ifndef _MSM_DS2_DAP_CONFIG_H_
 #define _MSM_DS2_DAP_CONFIG_H_
 
+#include <linux/compat.h>
 #include <sound/soc.h>
 #include "msm-dolby-common.h"
 #include <sound/hwdep.h>

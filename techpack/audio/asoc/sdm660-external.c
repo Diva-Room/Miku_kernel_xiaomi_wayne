@@ -663,7 +663,7 @@ static inline struct snd_mask *param_to_mask(struct snd_pcm_hw_params *p, int n)
 static void msm_ext_control(struct snd_soc_component *codec)
 {
 	struct snd_soc_dapm_context *dapm =
-			snd_soc_component_get_dapm(codec);
+			snd_soc_component_to_dapm(codec);
 
 	pr_debug("%s: msm_ext_spk_control = %d", __func__, msm_ext_spk_control);
 	if (msm_ext_spk_control == SDM660_SPK_ON) {
@@ -822,7 +822,7 @@ int msm_ext_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
 			       struct snd_pcm_hw_params *params)
 {
 	struct snd_soc_dai_link *dai_link = rtd->dai_link;
-	struct snd_soc_dai *codec_dai = rtd->codec_dai;
+	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
 	struct snd_interval *rate = hw_param_interval(params,
 					SNDRV_PCM_HW_PARAM_RATE);
 	struct snd_interval *channels = hw_param_interval(params,
@@ -938,8 +938,8 @@ int msm_snd_hw_params(struct snd_pcm_substream *substream,
 		      struct snd_pcm_hw_params *params)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *codec_dai = rtd->codec_dai;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct snd_soc_dai_link *dai_link = rtd->dai_link;
 
 	int ret = 0;
@@ -1029,8 +1029,8 @@ int msm_ext_slimbus_2_hw_params(struct snd_pcm_substream *substream,
 				struct snd_pcm_hw_params *params)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *codec_dai = rtd->codec_dai;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	int ret = 0;
 	unsigned int rx_ch[SLIM_MAX_RX_PORTS], tx_ch[SLIM_MAX_TX_PORTS];
 	unsigned int rx_ch_cnt = 0, tx_ch_cnt = 0;
@@ -1091,8 +1091,8 @@ int msm_snd_cpe_hw_params(struct snd_pcm_substream *substream,
 			  struct snd_pcm_hw_params *params)
 {
 	struct snd_soc_pcm_runtime *rtd = substream->private_data;
-	struct snd_soc_dai *codec_dai = rtd->codec_dai;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
+	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
 	struct snd_soc_dai_link *dai_link = rtd->dai_link;
 	int ret = 0;
 	u32 tx_ch[SLIM_MAX_TX_PORTS];
@@ -1344,7 +1344,7 @@ static int sdm660_notifier_service_cb(struct notifier_block *this,
 			return -EINVAL;
 
 		card = platform_get_drvdata(spdev);
-		rtd = snd_soc_get_pcm_runtime(card, be_dl_name);
+		rtd = snd_soc_get_pcm_runtime_by_name(card, be_dl_name);
 		if (!rtd) {
 			dev_err(card->dev,
 				"%s: snd_soc_get_pcm_runtime for %s failed!\n",
@@ -1352,7 +1352,7 @@ static int sdm660_notifier_service_cb(struct notifier_block *this,
 			ret = -EINVAL;
 			goto done;
 		}
-		codec_dai = rtd->codec_dai;
+		codec_dai = snd_soc_rtd_to_codec(rtd, 0);
 		if (!strcmp(dev_name(codec_dai->dev), "tavil_codec"))
 			component = snd_soc_rtdcom_lookup(rtd, "tavil_codec");
 		else if (!strcmp(dev_name(codec_dai->dev), "tasha_codec"))
@@ -1529,7 +1529,7 @@ int msm_snd_card_tasha_late_probe(struct snd_soc_card *card)
 	void *mbhc_calibration;
 	struct snd_soc_component *component = NULL;
 
-	rtd = snd_soc_get_pcm_runtime(card, be_dl_name);
+	rtd = snd_soc_get_pcm_runtime_by_name(card, be_dl_name);
 	if (!rtd) {
 		dev_err(card->dev,
 			"%s: snd_soc_get_pcm_runtime for %s failed!\n",
@@ -1574,7 +1574,7 @@ int msm_snd_card_tavil_late_probe(struct snd_soc_card *card)
 	void *mbhc_calibration;
 	struct snd_soc_component *component = NULL;
 
-	rtd = snd_soc_get_pcm_runtime(card, be_dl_name);
+	rtd = snd_soc_get_pcm_runtime_by_name(card, be_dl_name);
 	if (!rtd) {
 		dev_err(card->dev,
 			"%s: snd_soc_get_pcm_runtime for %s failed!\n",
@@ -1623,8 +1623,8 @@ int msm_audrx_init(struct snd_soc_pcm_runtime *rtd)
 	void *config_data;
 	struct snd_soc_component *component;
 	struct snd_soc_dapm_context *dapm;
-	struct snd_soc_dai *cpu_dai = rtd->cpu_dai;
-	struct snd_soc_dai *codec_dai = rtd->codec_dai;
+	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+	struct snd_soc_dai *codec_dai = snd_soc_rtd_to_codec(rtd, 0);
 	struct snd_soc_component *aux_comp;
 	struct snd_card *card = rtd->card->snd_card;
 	struct snd_info_entry *entry;
@@ -1664,7 +1664,7 @@ int msm_audrx_init(struct snd_soc_pcm_runtime *rtd)
 		pr_err("%s: component is NULL\n", __func__);
 		return -EINVAL;
 	}
-	dapm = snd_soc_component_get_dapm(component);
+	dapm = snd_soc_component_to_dapm(component);
 
 	ret = snd_soc_add_component_controls(component, msm_snd_controls,
 					 ARRAY_SIZE(msm_snd_controls));

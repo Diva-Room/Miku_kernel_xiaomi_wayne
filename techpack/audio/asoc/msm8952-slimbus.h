@@ -31,7 +31,7 @@ struct msm8952_asoc_mach_data {
 	int ext_pa;
 	int us_euro_gpio;
 	struct delayed_work hs_detect_dwork;
-	struct snd_soc_codec *codec;
+	struct snd_soc_component *codec;
 	struct msm8952_codec msm8952_codec_fn;
 	struct ext_intf_cfg clk_ref;
 	struct snd_info_entry *codec_root;
