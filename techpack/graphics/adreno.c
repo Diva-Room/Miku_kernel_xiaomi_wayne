@@ -2596,6 +2596,9 @@ static bool gdscs_left_on(struct kgsl_device *device)
 	if (pwr->gx_pd)
 		return kgsl_genpd_is_enabled(pwr->gx_pd);
 
+	if (KGSL_IOMMU(device)->smmu_vir_cx_pd)
+		return kgsl_genpd_is_enabled(KGSL_IOMMU(device)->smmu_vir_cx_pd);
+
 	return false;
 }
 
