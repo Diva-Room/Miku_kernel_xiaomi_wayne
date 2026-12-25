@@ -58,7 +58,13 @@ static struct dma_buf *msm_smem_alloc_dmabuf(size_t size, unsigned int flags)
 		if (!heap)
 			return ERR_PTR(-ENODEV);
 	} else {
-		heap = dma_heap_find("qcom,system");
+		if (!(flags & SMEM_CACHED)) {
+			heap = dma_heap_find("qcom,system-uncached");
+			if (!heap)
+				heap = dma_heap_find("system-uncached");
+		}
+		if (!heap)
+			heap = dma_heap_find("qcom,system");
 		if (!heap)
 			heap = dma_heap_find("system");
 		if (!heap)
