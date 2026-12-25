@@ -6,6 +6,9 @@
 
 #include <linux/videodev2.h>
 #include <linux/types.h>
+#ifdef __KERNEL__
+#include <linux/time_types.h>
+#endif
 #include <linux/ioctl.h>
 #include <linux/media.h>
 
@@ -161,8 +164,13 @@
 #define MSM_CAM_IOCTL_SENSOR_V4l2_QUERY_CTRL \
 	_IOR(MSM_CAM_IOCTL_MAGIC, 48, struct v4l2_queryctrl)
 
+#ifdef __KERNEL__
+#define MSM_CAM_IOCTL_GET_KERNEL_SYSTEM_TIME \
+	_IOW(MSM_CAM_IOCTL_MAGIC, 49, struct __kernel_old_timeval *)
+#else
 #define MSM_CAM_IOCTL_GET_KERNEL_SYSTEM_TIME \
 	_IOW(MSM_CAM_IOCTL_MAGIC, 49, struct timeval *)
+#endif
 
 #define MSM_CAM_IOCTL_SET_VFE_OUTPUT_TYPE \
 	_IOW(MSM_CAM_IOCTL_MAGIC, 50, uint32_t *)
@@ -254,8 +262,12 @@ struct msm_mctl_post_proc_cmd {
 #define MSM_CAMERA_STROBE_FLASH_NONE 0
 #define MSM_CAMERA_STROBE_FLASH_XENON 1
 
+#ifdef __KERNEL__
 #ifdef CONFIG_MACH_XIAOMI_LAVENDER
 #define MSM_MAX_CAMERA_SENSORS  7
+#else
+#define MSM_MAX_CAMERA_SENSORS  6
+#endif
 #else
 #define MSM_MAX_CAMERA_SENSORS  6
 #endif
@@ -317,7 +329,11 @@ struct msm_cam_evt_msg {
 	unsigned int len;	/* size in, number of bytes out */
 	uint32_t frame_id;
 	void *data;
+#ifdef __KERNEL__
+	struct __kernel_old_timespec timestamp;
+#else
 	struct timespec timestamp;
+#endif
 };
 
 struct msm_pp_frame_sp {
@@ -353,7 +369,11 @@ struct msm_pp_frame {
 	int            path;
 	unsigned short image_type;
 	unsigned short num_planes; /* 1 for sp */
+#ifdef __KERNEL__
+	struct __kernel_old_timeval timestamp;
+#else
 	struct timeval timestamp;
+#endif
 	union {
 		struct msm_pp_frame_sp sp;
 		struct msm_pp_frame_mp mp[MAX_PLANES];
@@ -729,7 +749,11 @@ struct msm_mem_map_info {
 #define MSM_PLANE_UV		1
 
 struct msm_frame {
+#ifdef __KERNEL__
+	struct __kernel_old_timespec ts;
+#else
 	struct timespec ts;
+#endif
 	int path;
 	int type;
 	unsigned long buffer;
@@ -1372,8 +1396,10 @@ struct msm_camera_csid_params {
 	uint8_t lane_cnt;
 	uint16_t lane_assign;
 	uint8_t phy_sel;
+#ifdef __KERNEL__
 #ifdef CONFIG_MSMB_CAMERA_OSS
 	uint32_t topology;
+#endif
 #endif
 	struct msm_camera_csid_lut_params lut_params;
 };
@@ -1419,9 +1445,11 @@ struct csic_cfg_data {
 enum csid_cfg_type_t {
 	CSID_INIT,
 	CSID_CFG,
+#ifdef __KERNEL__
 #ifdef CONFIG_MSMB_CAMERA_OSS
 	CSID_SECCAM_TOPOLOGY,
 	CSID_SECCAM_RESET,
+#endif
 #endif
 };
 

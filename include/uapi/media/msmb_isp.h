@@ -857,9 +857,17 @@ struct msm_isp_event_data {
 	/*Wall clock except for buffer divert events
 	 *which use monotonic clock
 	 */
+#ifdef __KERNEL__
+	struct __kernel_old_timeval timestamp;
+#else
 	struct timeval timestamp;
+#endif
 	/* Monotonic timestamp since bootup */
+#ifdef __KERNEL__
+	struct __kernel_old_timeval mono_timestamp;
+#else
 	struct timeval mono_timestamp;
+#endif
 	uint32_t frame_id;
 	union {
 		/* Sent for Stats_Done event */
@@ -890,9 +898,17 @@ struct msm_isp32_event_data {
 	/*Wall clock except for buffer divert events
 	 *which use monotonic clock
 	 */
+#ifdef __KERNEL__
+	struct __kernel_old_timeval timestamp;
+#else
 	struct timeval timestamp;
+#endif
 	/* Monotonic timestamp since bootup */
+#ifdef __KERNEL__
+	struct __kernel_old_timeval mono_timestamp;
+#else
 	struct timeval mono_timestamp;
+#endif
 	enum msm_vfe_input_src input_intf;
 	uint32_t frame_id;
 	union {
@@ -969,10 +985,17 @@ struct msm_vfe_nano_sec_timestamp {
 #define V4L2_PIX_FMT_NV41 v4l2_fourcc('N', 'V', '4', '1')
 #define V4L2_PIX_FMT_META v4l2_fourcc('Q', 'M', 'E', 'T')
 #define V4L2_PIX_FMT_META10 v4l2_fourcc('Q', 'M', '1', '0')
+#ifndef V4L2_PIX_FMT_SBGGR14
 #define V4L2_PIX_FMT_SBGGR14 v4l2_fourcc('B', 'G', '1', '4') /* 14 BGBG.GRGR.*/
+#endif
+#ifndef V4L2_PIX_FMT_SGBRG14
 #define V4L2_PIX_FMT_SGBRG14 v4l2_fourcc('G', 'B', '1', '4') /* 14 GBGB.RGRG.*/
+#endif
+#undef V4L2_PIX_FMT_SGRBG14
 #define V4L2_PIX_FMT_SGRBG14 v4l2_fourcc('B', 'A', '1', '4') /* 14 GRGR.BGBG.*/
+#ifndef V4L2_PIX_FMT_SRGGB14
 #define V4L2_PIX_FMT_SRGGB14 v4l2_fourcc('R', 'G', '1', '4') /* 14 RGRG.GBGB.*/
+#endif
 
 enum msm_isp_ioctl_cmd_code {
 	MSM_VFE_REG_CFG = BASE_VIDIOC_PRIVATE,

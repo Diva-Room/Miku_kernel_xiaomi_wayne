@@ -70,7 +70,11 @@ enum msm_ispif_csid {
 	CSID1,
 	CSID2,
 	CSID3,
+#ifndef __KERNEL__
 	CSID_MAX
+#else
+	MSM_ISPIF_CSID_MAX
+#endif
 };
 
 enum msm_ispif_pixel_odd_even {
@@ -114,11 +118,21 @@ struct msm_ispif_param_data_ext {
 	struct msm_ispif_right_param_entry right_entries[MAX_PARAM_ENTRIES];
 	uint32_t stereo_enable;
 	uint16_t line_width[VFE_MAX];
+#ifdef __KERNEL__
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+	uint32_t reserved_param;
+#endif
+#endif
 };
 
 struct msm_ispif_param_data {
 	uint32_t num;
 	struct msm_ispif_params_entry entries[MAX_PARAM_ENTRIES];
+#ifdef __KERNEL__
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+	uint32_t reserved_param;
+#endif
+#endif
 };
 
 struct msm_isp_info {

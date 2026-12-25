@@ -179,8 +179,10 @@ enum msm_actuator_write_type {
 enum msm_actuator_i2c_operation {
 	MSM_ACT_WRITE = 0,
 	MSM_ACT_POLL,
-#ifdef CONFIG_MACH_MI
+#ifdef __KERNEL__
+#if defined(CONFIG_MACH_MI) || defined(CONFIG_MACH_XIAOMI_MSM8998)
 	MSM_ACT_POLL_RESULT,
+#endif
 #endif
 };
 
@@ -310,6 +312,7 @@ struct msm_sensor_id_info_t {
 	unsigned short sensor_id_mask;
 };
 
+#ifdef __KERNEL__
 #ifdef CONFIG_MACH_XIAOMI_SDM660
 enum msm_cci_i2c_master_t {
 	MSM_MASTER_0,
@@ -346,6 +349,7 @@ struct msm_lens_id_info_t {
 	enum msm_cci_i2c_master_t cci_i2c_master;
 };
 #endif
+#endif
 
 struct msm_camera_sensor_slave_info {
 	char sensor_name[32];
@@ -358,6 +362,7 @@ struct msm_camera_sensor_slave_info {
 	enum i2c_freq_mode_t i2c_freq_mode;
 	enum msm_camera_i2c_reg_addr_type addr_type;
 	struct msm_sensor_id_info_t sensor_id_info;
+#ifdef __KERNEL__
 #if defined(CONFIG_MACH_XIAOMI_SDM660) && !defined(CONFIG_MACH_XIAOMI_WAYNE)
 	struct msm_vendor_id_info_t vendor_id_info;
 	struct msm_vcm_id_info_t vcm_id_info;
@@ -365,15 +370,18 @@ struct msm_camera_sensor_slave_info {
 #ifdef CONFIG_MACH_XIAOMI_LAVENDER
 	struct msm_lens_id_info_t lens_id_info;
 #endif
+#endif
 	struct msm_sensor_power_setting_array power_setting_array;
 	unsigned char  is_init_params_valid;
 	struct msm_sensor_init_params sensor_init_params;
 	enum msm_sensor_output_format_t output_format;
 	uint8_t bypass_video_node_creation;
+#ifdef __KERNEL__
 #ifdef CONFIG_MACH_XIAOMI_WAYNE
 	struct msm_vendor_id_info_t vendor_id_info;
 	struct msm_vcm_id_info_t vcm_id_info;
 	struct msm_lens_id_info_t lens_id_info;
+#endif
 #endif
 };
 

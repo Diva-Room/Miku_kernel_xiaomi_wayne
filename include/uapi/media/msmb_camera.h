@@ -55,8 +55,12 @@
 #define MSM_CAMERA_SUBDEV_EXT          19
 #define MSM_CAMERA_SUBDEV_TOF          20
 #define MSM_CAMERA_SUBDEV_LASER_LED    21
+#ifdef __KERNEL__
 #ifdef CONFIG_MACH_XIAOMI_LAVENDER
 #define MSM_MAX_CAMERA_SENSORS  7
+#else
+#define MSM_MAX_CAMERA_SENSORS  6
+#endif
 #else
 #define MSM_MAX_CAMERA_SENSORS  6
 #endif

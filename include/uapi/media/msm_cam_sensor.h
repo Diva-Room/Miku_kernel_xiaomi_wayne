@@ -34,9 +34,6 @@
 #define MAX_AF_ITERATIONS 3
 #define MAX_NUMBER_OF_STEPS 47
 #define MAX_REGULATOR 5
-#ifdef CONFIG_MACH_MI
-#define NAME_SIZE_MAX 64
-#endif
 
 /*msm_flash_query_data_t query types*/
 #define FLASH_QUERY_CURRENT 1
@@ -246,6 +243,16 @@ struct sensorb_cfg_data {
 	} cfg;
 };
 
+#ifdef __KERNEL__
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+struct sensorb_info_fusion_id {
+	char sensor_type;
+	char *data_buffer;
+	char data_nums;
+};
+#endif
+#endif
+
 struct csid_cfg_data {
 	enum csid_cfg_type_t cfgtype;
 	union {
@@ -361,6 +368,11 @@ enum msm_sensor_cfg_type_t {
 	CFG_WRITE_I2C_ARRAY_ASYNC,
 	CFG_WRITE_I2C_ARRAY_SYNC,
 	CFG_WRITE_I2C_ARRAY_SYNC_BLOCK,
+#ifdef __KERNEL__
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+	CFG_GET_SENSOR_FUSION_ID,
+#endif
+#endif
 };
 
 enum msm_actuator_cfg_type_t {
@@ -586,31 +598,6 @@ struct sensor_init_cfg_data {
 	} cfg;
 };
 
-#ifdef CONFIG_MACH_MI
-enum msm_actuator_cfg_download_type_t {
-	CFG_ACTUATOR_DOWNLOAD,
-	CFG_ACTUATOR_DATA_CONFIG,
-};
-
-struct msm_actuator_opcode {
-	uint32_t prog;
-	uint32_t coeff;
-	uint32_t pheripheral;
-	uint32_t memory;
-};
-
-struct msm_actuator_slave_info {
-	char actuator_name[NAME_SIZE_MAX];
-	uint32_t i2c_addr;
-	struct msm_actuator_opcode opcode;
-};
-
-struct msm_actuator_cfg_download_data {
-	int cfgtype;
-	struct msm_actuator_slave_info slave_info;
-};
-#endif
-
 #define VIDIOC_MSM_SENSOR_CFG \
 	_IOWR('V', BASE_VIDIOC_PRIVATE + 1, struct sensorb_cfg_data)
 
@@ -659,11 +646,17 @@ struct msm_actuator_cfg_download_data {
 #define VIDIOC_MSM_IR_CUT_CFG \
 	_IOWR('V', BASE_VIDIOC_PRIVATE + 15, struct msm_ir_cut_cfg_data_t)
 
+#ifdef __KERNEL__
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+#define VIDIOC_MSM_READ_FUSION_ID \
+	_IOWR('V', BASE_VIDIOC_PRIVATE + 16, struct sensorb_info_fusion_id)
+
+#define VIDIOC_MSM_READ_FUSION_ID_LEN \
+	_IOR('V', BASE_VIDIOC_PRIVATE + 16, uint8_t)
+#endif
+#endif
+
 #define VIDIOC_MSM_LASER_LED_CFG \
 	_IOWR('V', BASE_VIDIOC_PRIVATE + 16, struct msm_laser_led_cfg_data_t)
 
-#ifdef CONFIG_MACH_MI
-#define VIDIOC_MSM_ACTUATOR_CFG_DOWNLOAD \
-	_IOWR('V', BASE_VIDIOC_PRIVATE + 17, struct msm_actuator_cfg_download_data)
-#endif
 #endif

@@ -4,6 +4,9 @@
 
 #include <linux/videodev2.h>
 #include <linux/types.h>
+#ifdef __KERNEL__
+#include <linux/time_types.h>
+#endif
 #include <media/msmb_generic_buf_mgr.h>
 
 /* Should be same as VIDEO_MAX_PLANES in videodev2.h */
@@ -60,7 +63,11 @@ struct msm_cpp_batch_info_t {
 
 struct msm_cpp_frame_info_t {
 	int32_t frame_id;
+#ifdef __KERNEL__
+	struct __kernel_old_timeval timestamp;
+#else
 	struct timeval timestamp;
+#endif
 	uint32_t inst_id;
 	uint32_t identity;
 	uint32_t client_id;
@@ -70,7 +77,11 @@ struct msm_cpp_frame_info_t {
 	uint32_t *cpp_cmd_msg;
 	int src_fd;
 	int dst_fd;
+#ifdef __KERNEL__
+	struct __kernel_old_timeval in_time, out_time;
+#else
 	struct timeval in_time, out_time;
+#endif
 	void __user *cookie;
 	int32_t *status;
 	int32_t duplicate_output;
@@ -146,7 +157,11 @@ struct msm_vpe_stream_buff_info_t {
 
 struct msm_vpe_frame_info_t {
 	int32_t frame_id;
+#ifdef __KERNEL__
+	struct __kernel_old_timeval timestamp;
+#else
 	struct timeval timestamp;
+#endif
 	uint32_t inst_id;
 	uint32_t identity;
 	uint32_t client_id;
@@ -160,7 +175,11 @@ struct msm_vpe_frame_info_t {
 	unsigned long dest_phyaddr;
 	unsigned long src_chroma_plane_offset;
 	unsigned long dest_chroma_plane_offset;
+#ifdef __KERNEL__
+	struct __kernel_old_timeval in_time, out_time;
+#else
 	struct timeval in_time, out_time;
+#endif
 	void *cookie;
 
 	struct msm_vpe_buffer_info_t input_buffer_info;
