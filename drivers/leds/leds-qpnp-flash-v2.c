@@ -27,7 +27,7 @@
 #include <linux/leds-qpnp-flash-v2.h>
 #include <linux/iio/consumer.h>
 #include <linux/log2.h>
-#include <linux/soc/qcom/battery_charger.h>
+#include <linux/pinctrl/consumer.h>
 #include "leds.h"
 
 #define	FLASH_LED_REG_LED_STATUS1(base)		(base + 0x08)
@@ -964,49 +964,10 @@ static int qpnp_flash_led_calc_max_current(struct qpnp_flash_led *led,
 	int rbatt_uohm = 0;
 	int64_t ibat_flash_ua, avail_flash_ua, avail_flash_power_fw;
 	int64_t ibat_safe_ua, vin_flash_uv, vph_flash_uv, vph_flash_vdip;
-	union power_supply_propval prop = {};
 
-	if (led->pdata->use_qti_battery_interface) {
-		rc = qti_battery_charger_get_prop("battery", BATTERY_RESISTANCE,
-						&rbatt_uohm);
-		if (rc < 0) {
-			pr_err("Failed to get battery resistance, rc=%d\n",
-				rc);
-			return rc;
-		}
-
-		if (!rbatt_uohm) {
-			*max_current = FLASH_LED_MAX_TOTAL_CURRENT_MA;
-			return 0;
-		}
-
-		if (!led->batt_psy) {
-			led->batt_psy = power_supply_get_by_name("battery");
-			/* check if batt_psy is really obtained after get_by_name */
-			if (!led->batt_psy) {
-				pr_err("Failed to get battery power supply, rc=%d\n", rc);
-				return -EINVAL;
-			}
-		}
-
-		rc = power_supply_get_property(led->batt_psy,
-			POWER_SUPPLY_PROP_VOLTAGE_OCV, &prop);
-		if (rc < 0) {
-			pr_err("Failed to get battery OCV, rc=%d\n", rc);
-			return rc;
-		}
-		ocv_uv = prop.intval;
-
-		rc = power_supply_get_property(led->batt_psy,
-			POWER_SUPPLY_PROP_CURRENT_NOW, &prop);
-		if (rc < 0) {
-			pr_err("Failed to get battery current, rc=%d\n", rc);
-			return rc;
-		}
-
-		/* Battery power supply returns -ve value for discharging */
-		ibat_now = -(prop.intval);
-	} else {
+	if (led->pdata->use_qti_battery_interface)
+		return -EOPNOTSUPP;
+	{
 		/* RESISTANCE = esr_uohm + rslow_uohm */
 		rc = qpnp_flash_iio_getprop(led, RBATT, &rbatt_uohm);
 		/* Do not return error if the QG driver is not probed */
@@ -1117,19 +1078,6 @@ static int is_usb_psy_available(struct qpnp_flash_led *led)
 	return 0;
 }
 
-static int is_batt_psy_available(struct qpnp_flash_led *led)
-{
-	if (!led->batt_psy) {
-		led->batt_psy = power_supply_get_by_name("battery");
-		if (!led->batt_psy) {
-			pr_err_ratelimited("Couldn't get batt_psy\n");
-			return -ENODEV;
-		}
-	}
-
-	return 0;
-}
-
 #define CHGBST_EFFICIENCY		800LL
 #define CHGBST_FLASH_VDIP_MARGIN	10000
 #define VIN_FLASH_UV			5000000
@@ -1159,46 +1107,9 @@ static int qpnp_flash_led_calc_bharger_max_current(struct qpnp_flash_led *led,
 
 
 
-	if (led->pdata->use_qti_battery_interface) {
-		/* RESISTANCE = esr_uohm + rslow_uohm */
-		rc = qti_battery_charger_get_prop("battery",
-				BATTERY_RESISTANCE, &rbatt_uohm);
-		if (rc < 0) {
-			pr_err("Unable to read battery resistance, rc=%d\n", rc);
-			return rc;
-		}
-
-		/* If no battery is connected, return max possible flash current */
-		if (!rbatt_uohm) {
-			*max_current = (otg_enable == POWER_SUPPLY_SCOPE_SYSTEM) ?
-				       BHARGER_FLASH_LED_WITH_OTG_MAX_TOTAL_CURRENT_MA :
-				       BHARGER_FLASH_LED_MAX_TOTAL_CURRENT_MA;
-			return 0;
-		}
-
-		rc = is_batt_psy_available(led);
-		if (rc < 0)
-			return rc;
-
-		rc = power_supply_get_property(led->batt_psy,
-			POWER_SUPPLY_PROP_VOLTAGE_OCV, &pval);
-		if (rc < 0) {
-			pr_err("Unable to read OCV, rc=%d\n", rc);
-			return rc;
-		}
-
-		ocv_uv = pval.intval;
-
-		rc = power_supply_get_property(led->batt_psy,
-			POWER_SUPPLY_PROP_CURRENT_NOW, &pval);
-
-		if (rc < 0) {
-			pr_err("Unable to read current, rc=%d\n", rc);
-			return rc;
-		}
-
-		ibat_now = -(pval.intval);
-	} else {
+	if (led->pdata->use_qti_battery_interface)
+		return -EOPNOTSUPP;
+	{
 
 		/* RESISTANCE = esr_uohm + rslow_uohm */
 		rc = qpnp_flash_iio_getprop(led, RBATT, &rbatt_uohm);
@@ -1844,7 +1755,7 @@ static int qpnp_flash_led_regulator_control(struct led_classdev *led_cdev,
 		if (led->pmic_type == PMI632) {
 			val = 1;
 			if (led->pdata->use_qti_battery_interface)
-				rc = qti_battery_charger_set_prop("usb", FLASH_ACTIVE, val);
+				rc = -EOPNOTSUPP;
 			else
 				rc = qpnp_flash_iio_setprop(led, F_ACTIVE, val);
 
@@ -1867,7 +1778,7 @@ static int qpnp_flash_led_regulator_control(struct led_classdev *led_cdev,
 		if (led->pmic_type == PMI632) {
 			val = 0;
 			if (led->pdata->use_qti_battery_interface)
-				rc = qti_battery_charger_set_prop("usb", FLASH_ACTIVE, val);
+				rc = -EOPNOTSUPP;
 			else
 				rc = qpnp_flash_iio_setprop(led, F_ACTIVE, val);
 
