@@ -908,44 +908,39 @@ static int fts_power_source_ctrl(struct fts_ts_data *ts_data, int enable)
 {
 	int ret = 0;
 
-	if (IS_ERR_OR_NULL(ts_data->vdd)) {
-		FTS_ERROR("vdd is invalid");
-		return -EINVAL;
-	}
-
 	FTS_FUNC_ENTER();
 	if (enable) {
 		if (ts_data->power_disabled) {
 			FTS_DEBUG("regulator enable !");
-			gpio_direction_output(ts_data->pdata->reset_gpio, 0);
-			msleep(1);
-			ret = regulator_enable(ts_data->vdd);
-			if (ret) {
-				FTS_ERROR("enable vdd regulator failed,ret=%d", ret);
+			if (!IS_ERR_OR_NULL(ts_data->vdd)) {
+				gpio_direction_output(ts_data->pdata->reset_gpio, 0);
+				msleep(1);
+				ret = regulator_enable(ts_data->vdd);
+				if (ret)
+					FTS_ERROR("enable vdd regulator failed,ret=%d", ret);
 			}
 
 			if (!IS_ERR_OR_NULL(ts_data->vcc_i2c)) {
 				ret = regulator_enable(ts_data->vcc_i2c);
-				if (ret) {
+				if (ret)
 					FTS_ERROR("enable vcc_i2c regulator failed,ret=%d", ret);
-				}
 			}
 			ts_data->power_disabled = false;
 		}
 	} else {
 		if (!ts_data->power_disabled) {
 			FTS_DEBUG("regulator disable !");
-			gpio_direction_output(ts_data->pdata->reset_gpio, 0);
-			msleep(1);
-			ret = regulator_disable(ts_data->vdd);
-			if (ret) {
-				FTS_ERROR("disable vdd regulator failed,ret=%d", ret);
+			if (!IS_ERR_OR_NULL(ts_data->vdd)) {
+				gpio_direction_output(ts_data->pdata->reset_gpio, 0);
+				msleep(1);
+				ret = regulator_disable(ts_data->vdd);
+				if (ret)
+					FTS_ERROR("disable vdd regulator failed,ret=%d", ret);
 			}
 			if (!IS_ERR_OR_NULL(ts_data->vcc_i2c)) {
 				ret = regulator_disable(ts_data->vcc_i2c);
-				if (ret) {
+				if (ret)
 					FTS_ERROR("disable vcc_i2c regulator failed,ret=%d", ret);
-				}
 			}
 			ts_data->power_disabled = true;
 		}
@@ -970,19 +965,24 @@ static int fts_power_source_init(struct fts_ts_data *ts_data)
 	int ret = 0;
 
 	FTS_FUNC_ENTER();
-	ts_data->vdd = regulator_get(ts_data->dev, "vdd");
-	if (IS_ERR_OR_NULL(ts_data->vdd)) {
+	ts_data->vdd = regulator_get_optional(ts_data->dev, "vdd");
+	if (IS_ERR(ts_data->vdd)) {
 		ret = PTR_ERR(ts_data->vdd);
-		FTS_ERROR("get vdd regulator failed,ret=%d", ret);
-		return ret;
+		ts_data->vdd = NULL;
+		if (ret != -ENODEV) {
+			FTS_ERROR("get vdd regulator failed,ret=%d", ret);
+			return ret;
+		}
 	}
 
-	if (regulator_count_voltages(ts_data->vdd) > 0) {
+	if (!IS_ERR_OR_NULL(ts_data->vdd) &&
+	    regulator_count_voltages(ts_data->vdd) > 0) {
 		ret = regulator_set_voltage(ts_data->vdd, FTS_VTG_MIN_UV,
 						FTS_VTG_MAX_UV);
 		if (ret) {
 			FTS_ERROR("vdd regulator set_vtg failed ret=%d", ret);
 			regulator_put(ts_data->vdd);
+			ts_data->vdd = NULL;
 			return ret;
 		}
 
@@ -990,11 +990,22 @@ static int fts_power_source_init(struct fts_ts_data *ts_data)
 		if (ret) {
 			FTS_ERROR("vdd regulator set_load failed ret=%d", ret);
 			regulator_put(ts_data->vdd);
+			ts_data->vdd = NULL;
 			return ret;
 		}
 	}
 
-	ts_data->vcc_i2c = regulator_get(ts_data->dev, "vcc_i2c");
+	ts_data->vcc_i2c = regulator_get_optional(ts_data->dev, "vcc_i2c");
+	if (IS_ERR(ts_data->vcc_i2c) && PTR_ERR(ts_data->vcc_i2c) == -ENODEV)
+		ts_data->vcc_i2c = regulator_get_optional(ts_data->dev, "vddio");
+	if (IS_ERR(ts_data->vcc_i2c)) {
+		ret = PTR_ERR(ts_data->vcc_i2c);
+		ts_data->vcc_i2c = NULL;
+		if (ret != -ENODEV) {
+			FTS_ERROR("get vcc_i2c regulator failed,ret=%d", ret);
+			return ret;
+		}
+	}
 	if (!IS_ERR_OR_NULL(ts_data->vcc_i2c)) {
 		if (regulator_count_voltages(ts_data->vcc_i2c) > 0) {
 			ret = regulator_set_voltage(ts_data->vcc_i2c,
@@ -1003,6 +1014,7 @@ static int fts_power_source_init(struct fts_ts_data *ts_data)
 			if (ret) {
 				FTS_ERROR("vcc_i2c regulator set_vtg failed,ret=%d", ret);
 				regulator_put(ts_data->vcc_i2c);
+				ts_data->vcc_i2c = NULL;
 			}
 		}
 	}
