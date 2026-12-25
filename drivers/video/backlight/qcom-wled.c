@@ -965,7 +965,14 @@ static int wled4_setup(struct wled *wled)
 	int rc, temp, i, j;
 	u16 addr;
 	u8 sink_en = 0;
-	u32 sink_cfg;
+	u32 sink_cfg, mod_en;
+	bool boot_enabled;
+
+	rc = regmap_read(wled->regmap, wled->ctrl_addr +
+			 WLED3_CTRL_REG_MOD_EN, &mod_en);
+	if (rc < 0)
+		return rc;
+	boot_enabled = !!(mod_en & WLED3_CTRL_REG_MOD_EN_MASK);
 
 	rc = regmap_update_bits(wled->regmap,
 				wled->ctrl_addr + WLED3_CTRL_REG_OVP,
@@ -1018,17 +1025,19 @@ static int wled4_setup(struct wled *wled)
 		return rc;
 	}
 
-	rc = regmap_update_bits(wled->regmap,
-				wled->sink_addr + WLED4_SINK_REG_CURR_SINK,
-				WLED4_SINK_REG_CURR_SINK_MASK, 0);
-	if (rc < 0)
-		return rc;
+	if (!boot_enabled) {
+		rc = regmap_update_bits(wled->regmap,
+					wled->sink_addr + WLED4_SINK_REG_CURR_SINK,
+					WLED4_SINK_REG_CURR_SINK_MASK, 0);
+		if (rc < 0)
+			return rc;
 
-	rc = regmap_update_bits(wled->regmap, wled->ctrl_addr +
-				WLED3_CTRL_REG_MOD_EN,
-				WLED3_CTRL_REG_MOD_EN_MASK, 0);
-	if (rc < 0)
-		return rc;
+		rc = regmap_update_bits(wled->regmap, wled->ctrl_addr +
+					WLED3_CTRL_REG_MOD_EN,
+					WLED3_CTRL_REG_MOD_EN_MASK, 0);
+		if (rc < 0)
+			return rc;
+	}
 
 	/* Per sink/string configuration */
 	for (i = 0; i < wled->cfg.num_strings; i++) {
