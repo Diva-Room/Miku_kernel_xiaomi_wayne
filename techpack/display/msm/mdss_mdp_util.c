@@ -1078,14 +1078,14 @@ static int mdss_mdp_get_img(struct msmfb_data *img,
 				}
 
 				if (((uint64_t)sg_dma_address(sg_ptr->sgl) >=
-					PHY_ADDR_4G - sg_ptr->sgl->length)) {
+					PHY_ADDR_4G - sg_dma_len(sg_ptr->sgl))) {
 					pr_err("ion buffer mapped size is invalid\n");
 					ret = -EINVAL;
 					break;
 				}
 
 				data->addr = sg_dma_address(sg_ptr->sgl);
-				data->len = sg_ptr->sgl->length;
+				data->len = sg_dma_len(sg_ptr->sgl);
 				data->mapped = true;
 				ret = 0;
 			} while (0);
@@ -1152,7 +1152,7 @@ static int mdss_mdp_map_buffer(struct mdss_mdp_img_data *data, bool rotator,
 			data->addr = sg_phys(data->srcp_table->sgl);
 			data->len = 0;
 			table = data->srcp_table;
-			for_each_sg(table->sgl, sg, table->nents, i) {
+			for_each_sgtable_sg(table, sg, i) {
 				data->len += sg->length;
 			}
 			ret = 0;
@@ -1242,8 +1242,10 @@ void mdss_mdp_data_free(struct mdss_mdp_data *data, bool rotator, int dir)
 	int i;
 
 	mdss_iommu_ctrl(1);
-	for (i = 0; i < data->num_planes && data->p[i].len; i++)
-		mdss_mdp_put_img(&data->p[i], rotator, dir);
+	for (i = 0; i < data->num_planes; i++) {
+		if (data->p[i].len || data->p[i].srcp_dma_buf)
+			mdss_mdp_put_img(&data->p[i], rotator, dir);
+	}
 	memset(&data->p, 0, sizeof(struct mdss_mdp_img_data) * MAX_PLANES);
 	mdss_iommu_ctrl(0);
 

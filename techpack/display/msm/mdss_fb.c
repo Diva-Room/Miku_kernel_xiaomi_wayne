@@ -2370,9 +2370,14 @@ static int mdss_fb_fbmem_ion_mmap(struct fb_info *info,
 		return -EINVAL;
 	}
 
+	if (mfd->mdp_fb_page_protection ==
+			MDP_FB_PAGE_PROTECTION_WRITECOMBINE)
+		vma->vm_page_prot =
+			pgprot_writecombine(vma->vm_page_prot);
+
 	page = sg_page(table->sgl);
 	if (page) {
-		for_each_sg(table->sgl, sg, table->nents, i) {
+		for_each_sgtable_sg(table, sg, i) {
 			unsigned long remainder = vma->vm_end - addr;
 			unsigned long len = sg->length;
 
@@ -2388,11 +2393,6 @@ static int mdss_fb_fbmem_ion_mmap(struct fb_info *info,
 			}
 			len = min(len, remainder);
 
-			if (mfd->mdp_fb_page_protection ==
-					MDP_FB_PAGE_PROTECTION_WRITECOMBINE)
-				vma->vm_page_prot =
-					pgprot_writecombine(vma->vm_page_prot);
-
 			pr_debug("vma=%pK, addr=%x len=%ld\n",
 					vma, (unsigned int)addr, len);
 			pr_debug("vm_start=%x vm_end=%x vm_page_prot=%ld\n",
@@ -2401,8 +2401,10 @@ static int mdss_fb_fbmem_ion_mmap(struct fb_info *info,
 					(unsigned long)pgprot_val
 							(vma->vm_page_prot));
 
-			io_remap_pfn_range(vma, addr, page_to_pfn(page), len,
+			rc = io_remap_pfn_range(vma, addr, page_to_pfn(page), len,
 					vma->vm_page_prot);
+			if (rc)
+				return rc;
 			addr += len;
 			if (addr >= vma->vm_end)
 				break;
@@ -3835,7 +3837,7 @@ static int __mdss_fb_display_thread(void *data)
 				mfd->index);
 
 	while (1) {
-		wait_event(mfd->commit_wait_q,
+		wait_event_idle(mfd->commit_wait_q,
 				(atomic_read(&mfd->commits_pending) ||
 				 kthread_should_stop()));
 
@@ -4834,6 +4836,7 @@ static int mdss_fb_atomic_commit_ioctl(struct fb_info *info,
 			sizeof(struct mdp_layer_commit));
 		if (rc) {
 			pr_err("copy to user for release & retire fence failed\n");
+			ret = -EFAULT;
 			goto err;
 		}
 	}
