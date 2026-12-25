@@ -187,7 +187,7 @@ struct rpm_smd_clk_desc {
 
 static DEFINE_MUTEX(rpm_smd_clk_lock);
 
-static int clk_smd_rpm_handoff(const struct clk_smd_rpm *r)
+static int clk_smd_rpm_handoff(const struct clk_smd_rpm *r, bool active_only)
 {
 	int ret;
 	struct clk_smd_rpm_req req = {
@@ -199,7 +199,7 @@ static int clk_smd_rpm_handoff(const struct clk_smd_rpm *r)
 	ret = qcom_rpm_smd_write(rpmcc_smd_rpm, QCOM_SMD_RPM_ACTIVE_STATE,
 				 r->rpm_res_type, r->rpm_clk_id, &req,
 				 sizeof(req));
-	if (ret)
+	if (ret || active_only)
 		return ret;
 	ret = qcom_rpm_smd_write(rpmcc_smd_rpm, QCOM_SMD_RPM_SLEEP_STATE,
 				 r->rpm_res_type, r->rpm_clk_id, &req,
@@ -1371,7 +1371,7 @@ static int rpm_smd_clk_probe(struct platform_device *pdev)
 		if (!rpm_smd_clks[i])
 			continue;
 
-		ret = clk_smd_rpm_handoff(rpm_smd_clks[i]);
+		ret = clk_smd_rpm_handoff(rpm_smd_clks[i], false);
 		if (ret)
 			goto err;
 
@@ -1380,10 +1380,14 @@ static int rpm_smd_clk_probe(struct platform_device *pdev)
 	}
 
 	for (i = 0; i < desc->num_icc_clks; i++) {
+		bool icc_active_only =
+			!IS_ENABLED(CONFIG_INTERCONNECT_QCOM_MSM8998) &&
+			desc == &rpm_clk_msm8998;
+
 		if (!desc->icc_clks[i])
 			continue;
 
-		ret = clk_smd_rpm_handoff(desc->icc_clks[i]);
+		ret = clk_smd_rpm_handoff(desc->icc_clks[i], icc_active_only);
 		if (ret)
 			goto err;
 	}
