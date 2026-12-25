@@ -448,6 +448,29 @@ static int qcom_smmu_init_context(struct arm_smmu_domain *smmu_domain,
 	return 0;
 }
 
+static void qcom_smmu_init_bypass_cb(struct arm_smmu_device *smmu)
+{
+	struct qcom_smmu *qsmmu = to_qcom_smmu(smmu);
+	u32 reg;
+
+	if (!qsmmu->bypass_quirk)
+		return;
+
+	if (smmu->version > ARM_SMMU_V1)
+		arm_smmu_gr1_write(smmu, ARM_SMMU_GR1_CBA2R(qsmmu->bypass_cbndx),
+				   ARM_SMMU_CBA2R_VA64);
+
+	reg = FIELD_PREP(ARM_SMMU_CBAR_TYPE, CBAR_TYPE_S1_TRANS_S2_BYPASS) |
+	      FIELD_PREP(ARM_SMMU_CBAR_S1_BPSHCFG,
+			 ARM_SMMU_CBAR_S1_BPSHCFG_NSH) |
+	      FIELD_PREP(ARM_SMMU_CBAR_S1_MEMATTR,
+			 ARM_SMMU_CBAR_S1_MEMATTR_WB);
+	arm_smmu_gr1_write(smmu, ARM_SMMU_GR1_CBAR(qsmmu->bypass_cbndx), reg);
+
+	reg = FIELD_PREP(ARM_SMMU_SCTLR_SHCFG, ARM_SMMU_SCTLR_SHCFG_NSH);
+	arm_smmu_cb_write(smmu, qsmmu->bypass_cbndx, ARM_SMMU_CB_SCTLR, reg);
+}
+
 static int qcom_smmu_cfg_probe(struct arm_smmu_device *smmu)
 {
 	struct qcom_smmu *qsmmu = to_qcom_smmu(smmu);
@@ -503,10 +526,7 @@ static int qcom_smmu_cfg_probe(struct arm_smmu_device *smmu)
 
 		set_bit(qsmmu->bypass_cbndx, smmu->context_map);
 
-		arm_smmu_cb_write(smmu, qsmmu->bypass_cbndx, ARM_SMMU_CB_SCTLR, 0);
-
-		reg = FIELD_PREP(ARM_SMMU_CBAR_TYPE, CBAR_TYPE_S1_TRANS_S2_BYPASS);
-		arm_smmu_gr1_write(smmu, ARM_SMMU_GR1_CBAR(qsmmu->bypass_cbndx), reg);
+		qcom_smmu_init_bypass_cb(smmu);
 
 		if (smmu->num_mapping_groups > 128) {
 			dev_notice(smmu->dev, "\tLimiting the stream matching groups to 128\n");
@@ -595,11 +615,26 @@ static int qcom_smmu_def_domain_type(struct device *dev)
 	return 0;
 }
 
+static int qcom_smmu_v2_reset(struct arm_smmu_device *smmu)
+{
+	qcom_smmu_init_bypass_cb(smmu);
+	return 0;
+}
+
+static int qcom_smmu_500_reset(struct arm_smmu_device *smmu)
+{
+	int ret = arm_mmu500_reset(smmu);
+
+	qcom_smmu_init_bypass_cb(smmu);
+	return ret;
+}
+
 static int qcom_sdm845_smmu500_reset(struct arm_smmu_device *smmu)
 {
 	int ret;
 
 	arm_mmu500_reset(smmu);
+	qcom_smmu_init_bypass_cb(smmu);
 
 	/*
 	 * To address performance degradation in non-real time clients,
@@ -618,6 +653,7 @@ static const struct arm_smmu_impl qcom_smmu_v2_impl = {
 	.init_context = qcom_smmu_init_context,
 	.cfg_probe = qcom_smmu_cfg_probe,
 	.def_domain_type = qcom_smmu_def_domain_type,
+	.reset = qcom_smmu_v2_reset,
 	.write_s2cr = qcom_smmu_write_s2cr,
 	.tlb_sync = qcom_smmu_tlb_sync,
 };
@@ -626,7 +662,7 @@ static const struct arm_smmu_impl qcom_smmu_500_impl = {
 	.init_context = qcom_smmu_init_context,
 	.cfg_probe = qcom_smmu_cfg_probe,
 	.def_domain_type = qcom_smmu_def_domain_type,
-	.reset = arm_mmu500_reset,
+	.reset = qcom_smmu_500_reset,
 	.write_s2cr = qcom_smmu_write_s2cr,
 	.tlb_sync = qcom_smmu_tlb_sync,
 #ifdef CONFIG_ARM_SMMU_QCOM_DEBUG
