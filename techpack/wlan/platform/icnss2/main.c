@@ -37,16 +37,12 @@
 #include <linux/sysfs.h>
 #include <linux/thermal.h>
 #include <linux/reboot.h>
-#include <soc/qcom/memory_dump.h>
-#include <soc/qcom/secure_buffer.h>
-#include <soc/qcom/socinfo.h>
-#include <soc/qcom/qcom_ramdump.h>
+#include <linux/firmware/qcom/qcom_scm.h>
 #include <linux/soc/qcom/smem.h>
 #include <linux/soc/qcom/smem_state.h>
 #include <linux/remoteproc.h>
 #include <linux/remoteproc/qcom_rproc.h>
 #include <linux/soc/qcom/pdr.h>
-#include <linux/remoteproc.h>
 #include <trace/hooks/remoteproc.h>
 #ifdef SLATE_MODULE_ENABLED
 #include <linux/soc/qcom/slatecom_interface.h>
@@ -57,8 +53,6 @@
 #include <linux/nvmem-consumer.h>
 #include <linux/component.h>
 
-#include <linux/qcom-iommu-util.h>
-#include <soc/qcom/of_common.h>
 #include "main.h"
 #include "qmi.h"
 #include "debug.h"
@@ -118,6 +112,107 @@ static struct icnss_priv *penv;
 static struct work_struct wpss_loader;
 static struct work_struct wpss_ssr_work;
 uint64_t dynamic_feature_mask = ICNSS_DEFAULT_FEATURE_MASK;
+
+struct icnss_msa_perm_list_t {
+	u32 vmids[3];
+	int perms[3];
+	int nelems;
+};
+
+static const struct icnss_msa_perm_list_t msa_perm_secure_list[ICNSS_MSA_PERM_MAX] = {
+	[ICNSS_MSA_PERM_HLOS_ALL] = {
+		.vmids = {QCOM_SCM_VMID_HLOS},
+		.perms = {QCOM_SCM_PERM_RWX},
+		.nelems = 1,
+	},
+	[ICNSS_MSA_PERM_WLAN_HW_RW] = {
+		.vmids = {QCOM_SCM_VMID_MSS_MSA, QCOM_SCM_VMID_WLAN},
+		.perms = {QCOM_SCM_PERM_RW, QCOM_SCM_PERM_RW},
+		.nelems = 2,
+	},
+};
+
+static const struct icnss_msa_perm_list_t msa_perm_list[ICNSS_MSA_PERM_MAX] = {
+	[ICNSS_MSA_PERM_HLOS_ALL] = {
+		.vmids = {QCOM_SCM_VMID_HLOS},
+		.perms = {QCOM_SCM_PERM_RWX},
+		.nelems = 1,
+	},
+	[ICNSS_MSA_PERM_WLAN_HW_RW] = {
+		.vmids = {QCOM_SCM_VMID_MSS_MSA, QCOM_SCM_VMID_WLAN,
+			  QCOM_SCM_VMID_WLAN_CE},
+		.perms = {QCOM_SCM_PERM_RW, QCOM_SCM_PERM_RW, QCOM_SCM_PERM_RW},
+		.nelems = 3,
+	},
+};
+
+static int icnss_assign_msa_perm(struct icnss_priv *priv,
+				 struct icnss_mem_region_info *mem_region,
+				 enum icnss_msa_perm new_perm)
+{
+	const struct icnss_msa_perm_list_t *new_perm_list, *old_perm_list;
+	enum icnss_msa_perm cur_perm = mem_region->perm;
+	struct qcom_scm_vmperm dst_perms[3] = {};
+	u64 src_vmids = 0;
+	int ret, i;
+
+	if (!priv || !priv->is_hyp_enabled)
+		return 0;
+
+	if (cur_perm == new_perm)
+		return 0;
+
+	if (mem_region->secure_flag) {
+		new_perm_list = &msa_perm_secure_list[new_perm];
+		old_perm_list = &msa_perm_secure_list[cur_perm];
+	} else {
+		new_perm_list = &msa_perm_list[new_perm];
+		old_perm_list = &msa_perm_list[cur_perm];
+	}
+
+	for (i = 0; i < old_perm_list->nelems; ++i)
+		src_vmids |= BIT(old_perm_list->vmids[i]);
+
+	for (i = 0; i < new_perm_list->nelems; ++i) {
+		dst_perms[i].vmid = new_perm_list->vmids[i];
+		dst_perms[i].perm = new_perm_list->perms[i];
+	}
+
+	ret = qcom_scm_assign_mem(mem_region->reg_addr, mem_region->size,
+				  &src_vmids, dst_perms, new_perm_list->nelems);
+	if (ret)
+		icnss_pr_err("Hypervisor map failed for PA=%llx size=%u err=%d\n",
+			     mem_region->reg_addr, mem_region->size, ret);
+
+	return ret;
+}
+
+static int icnss_assign_msa_perm_all(struct icnss_priv *priv,
+				     enum icnss_msa_perm new_perm)
+{
+	enum icnss_msa_perm old_perm;
+	int i, ret;
+
+	if (!priv || !priv->is_hyp_enabled)
+		return 0;
+
+	for (i = 0; i < priv->nr_mem_region; ++i) {
+		old_perm = priv->mem_region[i].perm;
+		ret = icnss_assign_msa_perm(priv, &priv->mem_region[i],
+					    new_perm);
+		if (ret)
+			goto err_unmap;
+		priv->mem_region[i].perm = new_perm;
+	}
+	return 0;
+
+err_unmap:
+	for (i--; i >= 0; i--) {
+		icnss_assign_msa_perm(priv, &priv->mem_region[i], old_perm);
+		priv->mem_region[i].perm = old_perm;
+	}
+	return ret;
+}
 
 #define ICNSS_EVENT_PENDING			2989
 
@@ -1368,10 +1463,18 @@ static int icnss_driver_event_server_arrive(struct icnss_priv *priv,
 			goto cleanup_hw_poweroff;
 		}
 
+		if (!test_bit(ICNSS_MSA0_ASSIGNED, &priv->state)) {
+			ret = icnss_assign_msa_perm_all(priv,
+							ICNSS_MSA_PERM_WLAN_HW_RW);
+			if (ret < 0)
+				goto cleanup_hw_poweroff;
+			set_bit(ICNSS_MSA0_ASSIGNED, &priv->state);
+		}
+
 		ret = wlfw_msa_ready_send_sync_msg(priv);
 		if (ret < 0) {
 			ignore_assert = true;
-			goto cleanup_hw_poweroff;
+			goto err_setup_msa;
 		}
 	}
 
@@ -1536,6 +1639,11 @@ static int icnss_driver_event_server_arrive(struct icnss_priv *priv,
 
 cleanup_hw_poweroff:
 	icnss_hw_power_off(priv);
+err_setup_msa:
+	if (test_bit(ICNSS_MSA0_ASSIGNED, &priv->state)) {
+		icnss_assign_msa_perm_all(priv, ICNSS_MSA_PERM_HLOS_ALL);
+		clear_bit(ICNSS_MSA0_ASSIGNED, &priv->state);
+	}
 fail:
 	ICNSS_ASSERT(ignore_assert);
 qmi_registered:
@@ -1849,6 +1957,7 @@ static int icnss_do_host_ramdump(struct icnss_priv *priv,
 			  struct cnss_ssr_driver_dump_entry *ssr_entry,
 			  size_t num_entries_loaded)
 {
+#ifdef CONFIG_QCOM_RAMDUMP
 	struct qcom_dump_segment *seg;
 	struct cnss_host_dump_meta_info *meta_info;
 	struct list_head head;
@@ -1950,6 +2059,9 @@ put_device:
 	icnss_pr_dbg("host ramdump result %d\n", ret);
 	kfree(meta_info);
 	return ret;
+#else
+	return 0;
+#endif
 }
 
 static void icnss_collect_host_dump_info(struct icnss_priv *priv)
@@ -2686,8 +2798,10 @@ static int icnss_m3_dump_upload_req_hdlr(struct icnss_priv *priv,
 					 void *data)
 {
 	struct icnss_m3_upload_segments_req_data *event_data = data;
+	int status = 0, ret = 0;
+#ifdef CONFIG_QCOM_RAMDUMP
 	struct qcom_dump_segment segment;
-	int i, status = 0, ret = 0;
+	int i;
 	struct list_head head;
 
 	if (!dump_enabled()) {
@@ -2751,6 +2865,7 @@ static int icnss_m3_dump_upload_req_hdlr(struct icnss_priv *priv,
 		list_del(&segment.node);
 	}
 send_resp:
+#endif
 	icnss_wlfw_m3_dump_upload_done_send_sync(priv, event_data->pdev_id,
 						 status);
 
@@ -3119,6 +3234,7 @@ static void icnss_soc_wake_msg_work(struct work_struct *work)
 
 static int icnss_msa0_ramdump(struct icnss_priv *priv)
 {
+#ifdef CONFIG_QCOM_RAMDUMP
 	int ret = 0;
 	struct qcom_dump_segment segment;
 	struct icnss_ramdump_info *msa0_dump_dev = priv->msa0_dump_dev;
@@ -3154,6 +3270,9 @@ static int icnss_msa0_ramdump(struct icnss_priv *priv)
 
 	list_del(&segment.node);
 	return ret;
+#else
+	return 0;
+#endif
 }
 
 static void icnss_update_shutdown_state_to_fw(struct icnss_priv *priv,
@@ -3211,31 +3330,6 @@ static char *icnss_qcom_ssr_notify_state_to_str(enum qcom_ssr_notify_type code)
 	}
 };
 
-static int icnss_wpss_early_notifier_nb(struct notifier_block *nb,
-					unsigned long code,
-					void *data)
-{
-	struct icnss_priv *priv = container_of(nb, struct icnss_priv,
-					       wpss_early_ssr_nb);
-
-	icnss_pr_info("WPSS-EARLY-Notify: event %s(%lu)\n",
-		      icnss_qcom_ssr_notify_state_to_str(code), code);
-
-	if (code == QCOM_SSR_BEFORE_SHUTDOWN) {
-		set_bit(ICNSS_FW_DOWN, &priv->state);
-		icnss_ignore_fw_timeout(true);
-		if (priv->device_id == WCN6750_DEVICE_ID ||
-		    priv->device_id == WCN7750_DEVICE_ID ||
-		    priv->device_id == WCN8750_DEVICE_ID ||
-		    priv->device_id == WCN6450_DEVICE_ID) {
-			clear_bit(ICNSS_SOC_WAKE_DONE, &priv->state);
-			complete(&priv->smp2p_soc_wake_wait);
-		}
-	}
-
-	return NOTIFY_DONE;
-}
-
 static int icnss_reboot_notifier(struct notifier_block *nb,
 				 unsigned long action, void *data)
 {
@@ -3275,8 +3369,21 @@ static int icnss_wpss_notifier_nb(struct notifier_block *nb,
 	case QCOM_SSR_AFTER_SHUTDOWN:
 		/* Collect ramdump only when there was a crash. */
 		if (priv->notif_crashed) {
-			icnss_pr_info("Collecting msa0 segment dump\n");
-			icnss_msa0_ramdump(priv);
+			if (priv->is_hyp_enabled &&
+			    test_bit(ICNSS_MSA0_ASSIGNED, &priv->state)) {
+				if (!icnss_assign_msa_perm_all(priv,
+							       ICNSS_MSA_PERM_HLOS_ALL)) {
+					icnss_pr_info("Collecting msa0 segment dump\n");
+					icnss_msa0_ramdump(priv);
+					icnss_assign_msa_perm_all(priv,
+								  ICNSS_MSA_PERM_WLAN_HW_RW);
+				} else {
+					icnss_pr_err("Failed to reassign msa0 perms for dump\n");
+				}
+			} else {
+				icnss_pr_info("Collecting msa0 segment dump\n");
+				icnss_msa0_ramdump(priv);
+			}
 			priv->notif_crashed = false;
 		} else {
 			if (priv->device_id == WCN7750_DEVICE_ID ||
@@ -3382,8 +3489,21 @@ static int icnss_modem_notifier_nb(struct notifier_block *nb,
 	case QCOM_SSR_AFTER_SHUTDOWN:
 		/* Collect ramdump only when there was a crash. */
 		if (notif->crashed) {
-			icnss_pr_info("Collecting msa0 segment dump\n");
-			icnss_msa0_ramdump(priv);
+			if (priv->is_hyp_enabled &&
+			    test_bit(ICNSS_MSA0_ASSIGNED, &priv->state)) {
+				if (!icnss_assign_msa_perm_all(priv,
+							       ICNSS_MSA_PERM_HLOS_ALL)) {
+					icnss_pr_info("Collecting msa0 segment dump\n");
+					icnss_msa0_ramdump(priv);
+					icnss_assign_msa_perm_all(priv,
+								  ICNSS_MSA_PERM_WLAN_HW_RW);
+				} else {
+					icnss_pr_err("Failed to reassign msa0 perms for dump\n");
+				}
+			} else {
+				icnss_pr_info("Collecting msa0 segment dump\n");
+				icnss_msa0_ramdump(priv);
+			}
 		}
 
 		goto out;
@@ -3452,20 +3572,7 @@ out:
 
 static int icnss_wpss_early_ssr_register_notifier(struct icnss_priv *priv)
 {
-	int ret = 0;
-
-	priv->wpss_early_ssr_nb.notifier_call = icnss_wpss_early_notifier_nb;
-
-	priv->wpss_early_notify_handler =
-		qcom_register_early_ssr_notifier("wpss",
-						 &priv->wpss_early_ssr_nb);
-
-	if (IS_ERR_OR_NULL(priv->wpss_early_notify_handler)) {
-		ret = PTR_ERR(priv->wpss_early_notify_handler);
-		icnss_pr_err("WPSS register early notifier failed: %d\n", ret);
-	}
-
-	return ret;
+	return -EOPNOTSUPP;
 }
 
 static int icnss_wpss_ssr_register_notifier(struct icnss_priv *priv)
@@ -3677,11 +3784,6 @@ static int icnss_modem_ssr_register_notifier(struct icnss_priv *priv)
 
 static void icnss_wpss_early_ssr_unregister_notifier(struct icnss_priv *priv)
 {
-	if (IS_ERR_OR_NULL(priv->wpss_early_notify_handler))
-		return;
-
-	qcom_unregister_early_ssr_notifier(priv->wpss_early_notify_handler,
-					   &priv->wpss_early_ssr_nb);
 	priv->wpss_early_notify_handler = NULL;
 }
 
@@ -4125,7 +4227,7 @@ int icnss_thermal_cdev_register(struct device *dev, unsigned long max_state,
 
 	if (of_find_property(dev_node, "#cooling-cells", NULL)) {
 		icnss_tcdev->tcdev = thermal_of_cooling_device_register(
-						dev_node,
+						dev_node, 0,
 						cdev_node_name, icnss_tcdev,
 						&icnss_cooling_ops);
 		if (IS_ERR_OR_NULL(icnss_tcdev->tcdev)) {
@@ -5276,7 +5378,7 @@ EXPORT_SYMBOL(icnss_smmu_unmap);
 
 unsigned int icnss_socinfo_get_serial_number(struct device *dev)
 {
-	return socinfo_get_serial_number();
+	return 0;
 }
 EXPORT_SYMBOL(icnss_socinfo_get_serial_number);
 
@@ -5801,6 +5903,9 @@ static int icnss_resource_parse(struct icnss_priv *priv)
 	    priv->device_id == WCN8750_DEVICE_ID)
 		icnss_parse_gpio_config(priv);
 
+	if (of_property_read_bool(pdev->dev.of_node, "qcom,hyp_enabled"))
+		priv->is_hyp_enabled = true;
+
 	if (priv->device_id == ADRASTEA_DEVICE_ID) {
 		res = platform_get_resource_byname(pdev, IORESOURCE_MEM,
 						   "membase");
@@ -6082,25 +6187,9 @@ static void icnss_pci_smmu_fault_handler_irq(struct iommu_domain *domain,
 	icnss_record_smmu_fault_timestamp(priv, SMMU_CB_EXIT);
 }
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 5, 0)) && \
-     (LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0))
 static void icnss_register_iommu_fault_handler_irq(struct icnss_priv *priv)
 {
-	struct platform_device *pdev = priv->pdev;
-	struct device *dev = &pdev->dev;
-
-	qcom_iommu_register_device_fault_handler_irq(
-				dev, icnss_pci_smmu_fault_handler_irq,
-				priv);
 }
-#else
-static void icnss_register_iommu_fault_handler_irq(struct icnss_priv *priv)
-{
-	qcom_iommu_set_fault_handler_irq(priv->iommu_domain,
-					 icnss_pci_smmu_fault_handler_irq,
-					 priv);
-}
-#endif
 #else
 static void icnss_register_iommu_fault_handler_irq(struct icnss_priv *priv)
 {
@@ -6164,19 +6253,11 @@ static inline int icnss_dt_parse_iommu_address(struct device *dev, u32 *addr_win
 }
 #endif
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0))
-static void icnss_set_smmu_fault_handler(struct icnss_priv *priv)
-{
-	qcom_iommu_set_fault_handler(priv->iommu_domain,
-				     icnss_smmu_fault_handler, priv);
-}
-#else
 static void icnss_set_smmu_fault_handler(struct icnss_priv *priv)
 {
 	iommu_set_fault_handler(priv->iommu_domain,
 				icnss_smmu_fault_handler, priv);
 }
-#endif
 
 static int icnss_smmu_dt_parse(struct icnss_priv *priv)
 {
@@ -6470,6 +6551,7 @@ static inline bool icnss_use_nv_mac(struct icnss_priv *priv)
 				     "use-nv-mac");
 }
 
+#if defined(CONFIG_TRACEPOINTS) && defined(CONFIG_ANDROID_VENDOR_HOOKS)
 static void rproc_restart_level_notifier(void *data, struct rproc *rproc)
 {
 	struct icnss_subsys_restart_level_data *restart_level_data;
@@ -6492,6 +6574,7 @@ static void rproc_restart_level_notifier(void *data, struct rproc *rproc)
 					0, restart_level_data);
 	}
 }
+#endif
 
 #if IS_ENABLED(CONFIG_WCNSS_MEM_PRE_ALLOC)
 static void icnss_initialize_mem_pool(unsigned long device_id)
@@ -6513,12 +6596,16 @@ static void icnss_deinitialize_mem_pool(void)
 
 static void register_rproc_restart_level_notifier(void)
 {
+#if defined(CONFIG_TRACEPOINTS) && defined(CONFIG_ANDROID_VENDOR_HOOKS)
 	register_trace_android_vh_rproc_recovery_set(rproc_restart_level_notifier, NULL);
+#endif
 }
 
 static void unregister_rproc_restart_level_notifier(void)
 {
+#if defined(CONFIG_TRACEPOINTS) && defined(CONFIG_ANDROID_VENDOR_HOOKS)
 	unregister_trace_android_vh_rproc_recovery_set(rproc_restart_level_notifier, NULL);
+#endif
 }
 
 void icnss_get_cpumask_for_wlan_rx_interrupts(struct device *dev,
@@ -6746,7 +6833,7 @@ static int icnss_probe(struct platform_device *pdev)
 	icnss_allow_recursive_recovery(dev);
 	icnss_get_cpumask_for_wlan_txrx_intr(priv);
 
-	priv->ddr_type = of_fdt_get_ddrtype();
+	priv->ddr_type = 0;
 
 	if (!prealloc_initialized) {
 		icnss_initialize_mem_pool(priv->device_id);
@@ -7006,6 +7093,11 @@ static void icnss_remove(struct platform_device *pdev)
 	priv->iommu_domain = NULL;
 
 	icnss_hw_power_off(priv);
+
+	if (test_bit(ICNSS_MSA0_ASSIGNED, &priv->state)) {
+		icnss_assign_msa_perm_all(priv, ICNSS_MSA_PERM_HLOS_ALL);
+		clear_bit(ICNSS_MSA0_ASSIGNED, &priv->state);
+	}
 
 	if (priv->wcn_ktb_info_buf)
 		kfree(priv->wcn_ktb_info_buf);

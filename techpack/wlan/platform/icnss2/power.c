@@ -8,7 +8,6 @@
 #include <linux/of.h>
 #include <linux/of_gpio.h>
 #include <linux/pinctrl/consumer.h>
-#include <linux/pinctrl/qcom-pinctrl.h>
 #include <linux/regulator/consumer.h>
 #include <soc/qcom/cmd-db.h>
 #include "main.h"
@@ -766,7 +765,8 @@ int icnss_get_pinctrl(struct icnss_priv *priv)
 				continue;
 			}
 
-			ret = msm_gpio_mpm_wake_set(gpio_id, 1);
+			/* msm_gpio_mpm_wake_set is downstream-only */
+			ret = -EOPNOTSUPP;
 			if (ret < 0) {
 				icnss_pr_err("Failed to setup gpio_id: %d as interrupt wakeup capable, ret: %d\n",
 					     gpio_id, ret);

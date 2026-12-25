@@ -24,7 +24,11 @@
 #include <linux/interconnect.h>
 #endif
 #include "wlan_firmware_service_v01.h"
+#ifdef CONFIG_CNSS_OUT_OF_TREE
 #include "cnss_prealloc.h"
+#else
+#include <net/cnss_prealloc.h>
+#endif
 #include "cnss_common.h"
 #include <linux/mailbox_client.h>
 #include <linux/timer.h>
@@ -205,6 +209,13 @@ enum icnss_driver_state {
 	ICNSS_LOW_POWER,
 	ICNSS_SOC_WAKE_DONE,
 	ICNSS_REBOOT_REGISTERED,
+	ICNSS_MSA0_ASSIGNED,
+};
+
+enum icnss_msa_perm {
+	ICNSS_MSA_PERM_HLOS_ALL = 0,
+	ICNSS_MSA_PERM_WLAN_HW_RW,
+	ICNSS_MSA_PERM_MAX,
 };
 
 struct ce_irq_list {
@@ -400,6 +411,7 @@ struct icnss_mem_region_info {
 	uint64_t reg_addr;
 	uint32_t size;
 	uint8_t secure_flag;
+	enum icnss_msa_perm perm;
 };
 
 struct icnss_msi_user {
@@ -788,6 +800,7 @@ struct icnss_priv {
 	struct timer_list recovery_timer;
 	struct timer_list wpss_ssr_timer;
 	bool wpss_self_recovery_enabled;
+	bool is_hyp_enabled;
 	enum icnss_rd_card_chain_cap rd_card_chain_cap;
 	enum icnss_phy_he_channel_width_cap phy_he_channel_width_cap;
 	enum icnss_phy_qam_cap phy_qam_cap;

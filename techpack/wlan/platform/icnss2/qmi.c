@@ -27,7 +27,6 @@
 #else
 #include <soc/qcom/icnss2.h>
 #endif
-#include <soc/qcom/of_common.h>
 #include "wlan_firmware_service_v01.h"
 #include "main.h"
 #include "qmi.h"

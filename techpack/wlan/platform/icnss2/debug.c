@@ -453,6 +453,10 @@ static int icnss_stats_show_state(struct seq_file *s, struct icnss_priv *priv)
 			continue;
 		case ICNSS_REBOOT_REGISTERED:
 			seq_puts(s, "ICNSS_REBOOT_REGISTERED");
+			continue;
+		case ICNSS_MSA0_ASSIGNED:
+			seq_puts(s, "MSA0_ASSIGNED");
+			continue;
 		}
 
 		seq_printf(s, "UNKNOWN-%d", i);
