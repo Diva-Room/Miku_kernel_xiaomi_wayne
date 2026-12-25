@@ -497,6 +497,7 @@ static int msm_jpegdma_queue_init(void *priv, struct vb2_queue *src_vq,
 	src_vq->ops = &msm_jpegdma_vb2_q_ops;
 	src_vq->buf_struct_size = sizeof(struct v4l2_m2m_buffer);
 	src_vq->timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_COPY;
+	src_vq->lock = &ctx->lock;
 
 	ret = vb2_queue_init(src_vq);
 	if (ret) {
@@ -511,6 +512,7 @@ static int msm_jpegdma_queue_init(void *priv, struct vb2_queue *src_vq,
 	dst_vq->ops = &msm_jpegdma_vb2_q_ops;
 	dst_vq->buf_struct_size = sizeof(struct v4l2_m2m_buffer);
 	dst_vq->timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_COPY;
+	dst_vq->lock = &ctx->lock;
 
 	ret = vb2_queue_init(dst_vq);
 	if (ret) {
@@ -687,7 +689,7 @@ static int msm_jpegdma_enum_fmt_vid_out(struct file *file,
 static int msm_jpegdma_g_fmt_cap(struct file *file, void *fh,
 	struct v4l2_format *f)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 
 	*f = ctx->format_cap;
 
@@ -703,7 +705,7 @@ static int msm_jpegdma_g_fmt_cap(struct file *file, void *fh,
 static int msm_jpegdma_g_fmt_out(struct file *file, void *fh,
 	struct v4l2_format *f)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 
 	*f = ctx->format_out;
 
@@ -719,7 +721,7 @@ static int msm_jpegdma_g_fmt_out(struct file *file, void *fh,
 static int msm_jpegdma_try_fmt_vid_cap(struct file *file,
 	void *fh, struct v4l2_format *f)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 
 	msm_jpegdma_align_format(f, ctx->format_idx);
 
@@ -735,7 +737,7 @@ static int msm_jpegdma_try_fmt_vid_cap(struct file *file,
 static int msm_jpegdma_try_fmt_vid_out(struct file *file,
 	void *fh, struct v4l2_format *f)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 
 	msm_jpegdma_align_format(f, ctx->format_idx);
 
@@ -751,7 +753,7 @@ static int msm_jpegdma_try_fmt_vid_out(struct file *file,
 static int msm_jpegdma_s_fmt_vid_cap(struct file *file,
 	void *fh, struct v4l2_format *f)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 	int ret;
 
 	ret = msm_jpegdma_get_format_idx(ctx, f);
@@ -782,7 +784,7 @@ static int msm_jpegdma_s_fmt_vid_cap(struct file *file,
 static int msm_jpegdma_s_fmt_vid_out(struct file *file,
 	void *fh, struct v4l2_format *f)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 	int ret;
 
 	ret = msm_jpegdma_get_format_idx(ctx, f);
@@ -814,7 +816,7 @@ static int msm_jpegdma_reqbufs(struct file *file,
 	void *fh, struct v4l2_requestbuffers *req)
 {
 	int ret = 0;
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 
 	mutex_lock(&ctx->lock);
 	ret = v4l2_m2m_reqbufs(file, ctx->m2m_ctx, req);
@@ -831,7 +833,7 @@ static int msm_jpegdma_reqbufs(struct file *file,
 static int msm_jpegdma_qbuf(struct file *file, void *fh,
 	struct v4l2_buffer *buf)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 	struct msm_jpeg_dma_buff __user *up_buff;
 	struct msm_jpeg_dma_buff kp_buff;
 	int ret;
@@ -888,7 +890,7 @@ static int msm_jpegdma_qbuf(struct file *file, void *fh,
 static int msm_jpegdma_dqbuf(struct file *file,
 	void *fh, struct v4l2_buffer *buf)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 	int ret;
 
 	mutex_lock(&ctx->lock);
@@ -906,7 +908,7 @@ static int msm_jpegdma_dqbuf(struct file *file,
 static int msm_jpegdma_streamon(struct file *file,
 	void *fh, enum v4l2_buf_type buf_type)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 	int ret;
 
 	mutex_lock(&ctx->lock);
@@ -930,7 +932,7 @@ static int msm_jpegdma_streamon(struct file *file,
 static int msm_jpegdma_streamoff(struct file *file,
 	void *fh, enum v4l2_buf_type buf_type)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 	int ret;
 
 	mutex_lock(&ctx->lock);
@@ -944,7 +946,7 @@ static int msm_jpegdma_streamoff(struct file *file,
 static int msm_jpegdma_g_selection(struct file *file, void *fh,
 	struct v4l2_selection *s)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 
 	switch (s->type) {
 	case V4L2_BUF_TYPE_VIDEO_OUTPUT:
@@ -995,7 +997,7 @@ static int msm_jpegdma_g_selection(struct file *file, void *fh,
 static int msm_jpegdma_s_selection(struct file *file, void *fh,
 	struct v4l2_selection *s)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 	int ret = 0;
 
 	/* Crop is supported only for input buffers */
@@ -1046,7 +1048,7 @@ static int msm_jpegdma_s_selection(struct file *file, void *fh,
 static int msm_jpegdma_g_parm(struct file *file, void *fh,
 	struct v4l2_streamparm *a)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 
 	/* Get param is supported only for input buffers */
 	if (a->type != V4L2_BUF_TYPE_VIDEO_OUTPUT)
@@ -1070,7 +1072,7 @@ static int msm_jpegdma_g_parm(struct file *file, void *fh,
 static int msm_jpegdma_s_parm(struct file *file, void *fh,
 	struct v4l2_streamparm *a)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 	/* Set param is supported only for input buffers */
 	if (a->type != V4L2_BUF_TYPE_VIDEO_OUTPUT)
 		return -EINVAL;
@@ -1096,7 +1098,7 @@ static int msm_jpegdma_s_parm(struct file *file, void *fh,
 static int msm_jpegdma_g_ctrl(struct file *file, void *fh,
 	struct v4l2_control *a)
 {
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
+	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(file->private_data);
 
 	switch (a->id) {
 	case V4L2_CID_JPEG_DMA_MAX_DOWN_SCALE:

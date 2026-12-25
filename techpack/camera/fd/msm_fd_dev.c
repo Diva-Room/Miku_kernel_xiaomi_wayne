@@ -435,6 +435,7 @@ static int msm_fd_open(struct file *file)
 	ctx->vb2_q.io_modes = VB2_USERPTR;
 	ctx->vb2_q.timestamp_flags = V4L2_BUF_FLAG_TIMESTAMP_COPY;
 	mutex_init(&ctx->lock);
+	ctx->vb2_q.lock = &ctx->lock;
 	ret = vb2_queue_init(&ctx->vb2_q);
 	if (ret < 0) {
 		dev_err(device->dev, "Error queue init\n");
@@ -542,7 +543,7 @@ static long msm_fd_private_ioctl(struct file *file, void *fh,
 	bool valid_prio, unsigned int cmd, void *arg)
 {
 	struct msm_fd_result *req_result = arg;
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 	struct msm_fd_stats *stats;
 	int stats_idx;
 	int ret = 0;
@@ -694,7 +695,7 @@ static int msm_fd_enum_fmt_vid_out(struct file *file,
  */
 static int msm_fd_g_fmt(struct file *file, void *fh, struct v4l2_format *f)
 {
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 
 	return msm_fd_fill_format_from_ctx(f, ctx);
 }
@@ -724,7 +725,7 @@ static int msm_fd_try_fmt_vid_out(struct file *file,
 static int msm_fd_s_fmt_vid_out(struct file *file,
 	void *fh, struct v4l2_format *f)
 {
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 	int index;
 
 	index = msm_fd_get_format_index(f);
@@ -755,7 +756,7 @@ static int msm_fd_reqbufs(struct file *file,
 	void *fh, struct v4l2_requestbuffers *req)
 {
 	int ret;
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 
 	mutex_lock(&ctx->lock);
 	ret = vb2_reqbufs(&ctx->vb2_q, req);
@@ -773,7 +774,7 @@ static int msm_fd_qbuf(struct file *file, void *fh,
 	struct v4l2_buffer *pb)
 {
 	int ret;
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 
 	mutex_lock(&ctx->lock);
 	ret = vb2_qbuf(&ctx->vb2_q, NULL, pb);
@@ -792,7 +793,7 @@ static int msm_fd_dqbuf(struct file *file,
 	void *fh, struct v4l2_buffer *pb)
 {
 	int ret;
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 
 	mutex_lock(&ctx->lock);
 	ret = vb2_dqbuf(&ctx->vb2_q, pb, file->f_flags & O_NONBLOCK);
@@ -809,7 +810,7 @@ static int msm_fd_dqbuf(struct file *file,
 static int msm_fd_streamon(struct file *file,
 	void *fh, enum v4l2_buf_type buf_type)
 {
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 	int ret;
 
 	mutex_lock(&ctx->lock);
@@ -830,7 +831,7 @@ static int msm_fd_streamon(struct file *file,
 static int msm_fd_streamoff(struct file *file,
 	void *fh, enum v4l2_buf_type buf_type)
 {
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 	int ret;
 
 	mutex_lock(&ctx->lock);
@@ -890,7 +891,7 @@ static int msm_fd_unsubscribe_event(struct v4l2_fh *fh,
 static int msm_fd_guery_ctrl(struct file *file, void *fh,
 	struct v4l2_queryctrl *a)
 {
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 
 	switch (a->id) {
 	case V4L2_CID_FD_SPEED:
@@ -971,7 +972,7 @@ static int msm_fd_guery_ctrl(struct file *file, void *fh,
  */
 static int msm_fd_g_ctrl(struct file *file, void *fh, struct v4l2_control *a)
 {
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 
 	switch (a->id) {
 	case V4L2_CID_FD_SPEED:
@@ -1016,7 +1017,7 @@ static int msm_fd_g_ctrl(struct file *file, void *fh, struct v4l2_control *a)
  */
 static int msm_fd_s_ctrl(struct file *file, void *fh, struct v4l2_control *a)
 {
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 	int idx;
 	int ret;
 
@@ -1091,7 +1092,7 @@ static int msm_fd_s_ctrl(struct file *file, void *fh, struct v4l2_control *a)
 static int msm_fd_g_selection(struct file *file, void *fh,
 	struct v4l2_selection *s)
 {
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 
 	if (!ctx->format.size) {
 		dev_err(ctx->fd_device->dev,
@@ -1123,7 +1124,7 @@ static int msm_fd_g_selection(struct file *file, void *fh,
 static int msm_fd_s_selection(struct file *file, void *fh,
 	struct v4l2_selection *s)
 {
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
+	struct fd_ctx *ctx = msm_fd_ctx_from_fh(file->private_data);
 	int min_face_size;
 
 	if (s->target != V4L2_SEL_TGT_CROP &&
