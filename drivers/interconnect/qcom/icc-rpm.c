@@ -512,6 +512,8 @@ int qnoc_probe(struct platform_device *pdev)
 	qp->keep_alive = desc->keep_alive;
 	qp->type = desc->type;
 	qp->qos_offset = desc->qos_offset;
+	qp->ab_coeff = desc->ab_coeff;
+	qp->ib_coeff = desc->ib_coeff;
 
 	if (desc->regmap_cfg) {
 		struct resource *res;
