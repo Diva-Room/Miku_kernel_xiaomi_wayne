@@ -17,6 +17,7 @@
 #include <linux/firmware/qcom/qcom_qseecom.h>
 #include <linux/firmware/qcom/qcom_scm.h>
 #include <linux/fs.h>
+#include <linux/init.h>
 #include <linux/iosys-map.h>
 #include <linux/kref.h>
 #include <linux/list.h>
@@ -62,6 +63,14 @@ static struct device *qseecom_dev;
 static bool qseecom_active;
 static bool qseecom_whitelist;
 static bool qseecom_rmem_init;
+static int qseecom_apps_region_protected;
+
+static int __init qseecom_keymaster_setup(char *str)
+{
+	get_option(&str, &qseecom_apps_region_protected);
+	return 1;
+}
+__setup("androidboot.keymaster=", qseecom_keymaster_setup);
 
 /* Serialize complete firmware calls and protect listeners and apps. */
 static DEFINE_MUTEX(qseecom_transport_lock);
@@ -1915,12 +1924,11 @@ static struct miscdevice qseecom_misc = {
 static int qseecom_legacy_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
+	struct resource *secapp_res;
 	bool rmem_init = false;
 	u32 version;
 	int ret;
 
-	if (!of_machine_is_compatible("oneplus,guacamole"))
-		return -ENODEV;
 	if (!qcom_scm_is_available())
 		return dev_err_probe(dev, -EPROBE_DEFER, "waiting for Qualcomm SCM\n");
 	if (device_iommu_mapped(dev))
@@ -1956,6 +1964,14 @@ static int qseecom_legacy_probe(struct platform_device *pdev)
 	qseecom_cmnlib64_loaded = of_property_read_bool(dev->of_node,
 						      "qcom,commonlib64-loaded-by-uefi");
 	qseecom_dev = get_device(dev);
+	secapp_res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "secapp-region");
+	if (!qseecom_cmnlib32_loaded && !qseecom_apps_region_protected && secapp_res) {
+		int reg_ret = qcom_scm_qseecom_legacy_app_region(secapp_res->start,
+								  resource_size(secapp_res));
+		if (reg_ret)
+			dev_warn(dev, "secapp-region notification skipped/failed: %d\n",
+				 reg_ret);
+	}
 	qseecom_misc.parent = dev;
 	WRITE_ONCE(qseecom_active, true);
 	ret = misc_register(&qseecom_misc);
@@ -1968,9 +1984,10 @@ static int qseecom_legacy_probe(struct platform_device *pdev)
 			of_reserved_mem_device_release(dev);
 			qseecom_rmem_init = false;
 		}
+		return ret;
 	}
 
-	return ret;
+	return 0;
 }
 
 static void qseecom_legacy_remove(struct platform_device *pdev)
@@ -2004,15 +2021,17 @@ static void qseecom_legacy_remove(struct platform_device *pdev)
 	}
 }
 
-static const struct of_device_id qseecom_legacy_of_match[2] = {
+static const struct of_device_id qseecom_legacy_of_match[] = {
+	{ .compatible = "qcom,qseecom" },
 	{ .compatible = "qcom,sm8150-qseecom" },
+	{}
 };
 
 static struct platform_driver qseecom_legacy_driver = {
 	.probe = qseecom_legacy_probe,
 	.remove = qseecom_legacy_remove,
 	.driver = {
-		.name = "qcom-sm8150-qseecom",
+		.name = "qcom-qseecom-legacy",
 		.of_match_table = qseecom_legacy_of_match,
 		.suppress_bind_attrs = true,
 	},

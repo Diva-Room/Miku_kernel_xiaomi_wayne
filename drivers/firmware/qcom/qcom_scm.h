@@ -19,6 +19,7 @@ struct qcom_qseecom_listener_ops {
 
 int qcom_scm_qseecom_get_version(u32 *version);
 bool qcom_scm_qseecom_legacy_whitelist(void);
+int qcom_scm_qseecom_legacy_app_region(phys_addr_t addr, u32 size);
 int qcom_scm_qseecom_legacy_load(phys_addr_t image, u32 mdt_len, u32 image_len,
 				 u32 *app_id, bool whitelist,
 				 const struct qcom_qseecom_listener_ops *listener,

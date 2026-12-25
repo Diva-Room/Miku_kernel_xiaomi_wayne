@@ -123,6 +123,7 @@ enum qcom_scm_qseecom_tz_cmd_app {
 	QSEECOM_TZ_CMD_APP_START		= 1,
 	QSEECOM_TZ_CMD_APP_SHUTDOWN		= 2,
 	QSEECOM_TZ_CMD_APP_LOOKUP		= 3,
+	QSEECOM_TZ_CMD_APP_REGION_NOTIFICATION	= 5,
 	QSEECOM_TZ_CMD_APP_SEND_WHITELIST	= 6,
 	QSEECOM_TZ_CMD_LOAD_SERVICES_IMAGE	= 7,
 };
@@ -2402,6 +2403,26 @@ static int qcom_scm_qseecom_alloc_whitelists(void)
 						      GFP_KERNEL);
 
 	return qseecom_whitelists ? 0 : -ENOMEM;
+}
+
+int qcom_scm_qseecom_legacy_app_region(phys_addr_t addr, u32 size)
+{
+	struct qcom_scm_desc desc = {
+		.owner = QSEECOM_TZ_OWNER_QSEE_OS,
+		.svc = QSEECOM_TZ_SVC_APP_MGR,
+		.cmd = QSEECOM_TZ_CMD_APP_REGION_NOTIFICATION,
+		.arginfo = QCOM_SCM_ARGS(2, QCOM_SCM_RW, QCOM_SCM_VAL),
+		.args = { addr, size },
+	};
+	struct qcom_scm_qseecom_resp res = {};
+	int ret;
+
+	guard(mutex)(&qcom_scm_qseecom_call_lock);
+	ret = __qcom_scm_qseecom_call(&desc, &res);
+	if (ret)
+		return ret;
+
+	return res.result == QSEECOM_RESULT_SUCCESS ? 0 : -EIO;
 }
 
 static int qcom_scm_qseecom_legacy_resume(u32 app_id, bool whitelist,
