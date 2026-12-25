@@ -868,3 +868,6 @@ static void __exit msm_vidc_exit(void)
 
 module_init(msm_vidc_init);
 module_exit(msm_vidc_exit);
+
+MODULE_DESCRIPTION("Qualcomm Technologies, Inc. MSM V4L2 3X video driver");
+MODULE_LICENSE("GPL v2");
