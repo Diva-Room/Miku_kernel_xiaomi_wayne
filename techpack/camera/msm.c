@@ -434,16 +434,22 @@ static void msm_add_sd_in_position(struct msm_sd_subdev *msm_subdev,
 
 int msm_sd_register(struct msm_sd_subdev *msm_subdev)
 {
+	int rc;
+
 	if (WARN_ON(!msm_subdev))
 		return -EINVAL;
 
-	if (WARN_ON(!msm_v4l2_dev) || WARN_ON(!msm_v4l2_dev->dev))
-		return -EIO;
+	if (!msm_v4l2_dev || !msm_v4l2_dev->dev)
+		return -EPROBE_DEFER;
+
+	rc = __msm_sd_register_subdev(&msm_subdev->sd);
+	if (rc)
+		return rc;
 
 	mutex_lock(&ordered_sd_mtx);
 	msm_add_sd_in_position(msm_subdev, &ordered_sd_list);
 	mutex_unlock(&ordered_sd_mtx);
-	return __msm_sd_register_subdev(&msm_subdev->sd);
+	return 0;
 }
 EXPORT_SYMBOL(msm_sd_register);
 
@@ -451,6 +457,12 @@ int msm_sd_unregister(struct msm_sd_subdev *msm_subdev)
 {
 	if (WARN_ON(!msm_subdev))
 		return -EINVAL;
+
+	mutex_lock(&ordered_sd_mtx);
+	if (msm_subdev->list.next && msm_subdev->list.prev &&
+	    !list_empty(&msm_subdev->list))
+		list_del_init(&msm_subdev->list);
+	mutex_unlock(&ordered_sd_mtx);
 
 	v4l2_device_unregister_subdev(&msm_subdev->sd);
 	return 0;

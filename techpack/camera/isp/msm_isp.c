@@ -732,7 +732,8 @@ int vfe_hw_probe(struct platform_device *pdev)
 #endif
 	msm_isp_v4l2_fops.mmap = msm_isp_v4l2_fops_mmap;
 
-	vfe_dev->subdev.sd.devnode->fops = &msm_isp_v4l2_fops;
+	if (vfe_dev->subdev.sd.devnode)
+		vfe_dev->subdev.sd.devnode->fops = &msm_isp_v4l2_fops;
 
 	vfe_dev->buf_mgr = &vfe_buf_mgr;
 	v4l2_subdev_notify(&vfe_dev->subdev.sd,
@@ -743,7 +744,7 @@ int vfe_hw_probe(struct platform_device *pdev)
 	if (rc < 0) {
 		pr_err("%s: Unable to create buffer manager\n", __func__);
 		rc = -EINVAL;
-		goto probe_fail3;
+		goto probe_fail_sd;
 	}
 	msm_isp_enable_debugfs(vfe_dev, msm_isp_bw_request_history);
 	vfe_dev->buf_mgr->init_done = 1;
@@ -753,11 +754,13 @@ int vfe_hw_probe(struct platform_device *pdev)
 	if (vfe_dev->isp_page == NULL) {
 		pr_err("%s: no enough memory\n", __func__);
 		rc = -ENOMEM;
-		goto probe_fail3;
+		goto probe_fail_sd;
 	}
 	vfe_dev->isp_page->vfeid = vfe_dev->pdev->id;
 	return rc;
 
+probe_fail_sd:
+	msm_sd_unregister(&vfe_dev->subdev);
 probe_fail3:
 	kfree(vfe_dev->ub_info);
 probe_fail2:

@@ -1242,13 +1242,6 @@ static int csid_probe(struct platform_device *pdev)
 	media_entity_pads_init(&new_csid_dev->msm_sd.sd.entity, 0, NULL);
 	new_csid_dev->msm_sd.sd.entity.group_id = MSM_CAMERA_SUBDEV_CSID;
 	new_csid_dev->msm_sd.close_seq = MSM_SD_CLOSE_2ND_CATEGORY | 0x5;
-	msm_sd_register(&new_csid_dev->msm_sd);
-
-#ifdef CONFIG_COMPAT
-	msm_cam_copy_v4l2_subdev_fops(&msm_csid_v4l2_subdev_fops);
-	msm_csid_v4l2_subdev_fops.compat_ioctl32 = msm_csid_subdev_fops_ioctl32;
-	new_csid_dev->msm_sd.sd.devnode->fops = &msm_csid_v4l2_subdev_fops;
-#endif
 
 	rc = msm_camera_register_irq(pdev, new_csid_dev->irq,
 		msm_csid_irq, IRQF_TRIGGER_RISING, "csid", new_csid_dev);
@@ -1261,7 +1254,7 @@ static int csid_probe(struct platform_device *pdev)
 	if (rc < 0) {
 		pr_err("%s Error registering irq\n", __func__);
 		rc = -EBUSY;
-		goto csid_invalid_irq;
+		goto csid_unregister_irq;
 	}
 
 	if (of_device_is_compatible(new_csid_dev->pdev->dev.of_node,
@@ -1346,12 +1339,28 @@ static int csid_probe(struct platform_device *pdev)
 		pr_err("%s:%d, invalid hw version : 0x%x\n", __func__, __LINE__,
 			new_csid_dev->hw_dts_version);
 		rc = -EINVAL;
-		goto csid_invalid_irq;
+		goto csid_unregister_irq;
 	}
+
+	rc = msm_sd_register(&new_csid_dev->msm_sd);
+	if (rc < 0) {
+		pr_err("%s: msm_sd_register error = %d\n", __func__, rc);
+		goto csid_unregister_irq;
+	}
+
+#ifdef CONFIG_COMPAT
+	msm_cam_copy_v4l2_subdev_fops(&msm_csid_v4l2_subdev_fops);
+	msm_csid_v4l2_subdev_fops.compat_ioctl32 = msm_csid_subdev_fops_ioctl32;
+	if (new_csid_dev->msm_sd.sd.devnode)
+		new_csid_dev->msm_sd.sd.devnode->fops =
+			&msm_csid_v4l2_subdev_fops;
+#endif
 
 	new_csid_dev->csid_state = CSID_POWER_DOWN;
 	return 0;
 
+csid_unregister_irq:
+	msm_camera_unregister_irq(pdev, new_csid_dev->irq, new_csid_dev);
 csid_invalid_irq:
 	msm_camera_put_reg_base(pdev, new_csid_dev->base, "csid", true);
 csid_invalid_vreg_data:
@@ -1369,6 +1378,7 @@ static void msm_csid_exit(struct platform_device *pdev)
 	struct csid_device *csid_dev =
 		v4l2_get_subdevdata(subdev);
 
+	msm_sd_unregister(&csid_dev->msm_sd);
 	msm_camera_put_clk_info(pdev, &csid_dev->csid_clk_info,
 		&csid_dev->csid_clk, csid_dev->num_clk);
 	msm_camera_put_reg_base(pdev, csid_dev->base, "csid", true);

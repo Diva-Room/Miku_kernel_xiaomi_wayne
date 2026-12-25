@@ -2434,7 +2434,6 @@ static int csiphy_probe(struct platform_device *pdev)
 	media_entity_pads_init(&new_csiphy_dev->msm_sd.sd.entity, 0, NULL);
 	new_csiphy_dev->msm_sd.sd.entity.group_id = MSM_CAMERA_SUBDEV_CSIPHY;
 	new_csiphy_dev->msm_sd.close_seq = MSM_SD_CLOSE_2ND_CATEGORY | 0x4;
-	msm_sd_register(&new_csiphy_dev->msm_sd);
 
 	new_csiphy_dev->csiphy_3phase = 0;
 	new_csiphy_dev->num_irq_registers = 0x8;
@@ -2563,16 +2562,25 @@ static int csiphy_probe(struct platform_device *pdev)
 	}
 	msm_camera_enable_irq(new_csiphy_dev->irq, false);
 
+	rc = msm_sd_register(&new_csiphy_dev->msm_sd);
+	if (rc < 0) {
+		pr_err("%s: msm_sd_register error = %d\n", __func__, rc);
+		goto csiphy_unregister_irq;
+	}
+
 	msm_cam_copy_v4l2_subdev_fops(&msm_csiphy_v4l2_subdev_fops);
 #ifdef CONFIG_COMPAT
 	msm_csiphy_v4l2_subdev_fops.compat_ioctl32 =
 		msm_csiphy_subdev_fops_ioctl;
 #endif
-	new_csiphy_dev->msm_sd.sd.devnode->fops =
-		&msm_csiphy_v4l2_subdev_fops;
+	if (new_csiphy_dev->msm_sd.sd.devnode)
+		new_csiphy_dev->msm_sd.sd.devnode->fops =
+			&msm_csiphy_v4l2_subdev_fops;
 	new_csiphy_dev->csiphy_state = CSIPHY_POWER_DOWN;
 	return 0;
 
+csiphy_unregister_irq:
+	msm_camera_unregister_irq(pdev, new_csiphy_dev->irq, new_csiphy_dev);
 csiphy_no_irq_resource:
 	if (new_csiphy_dev->hw_dts_version >= CSIPHY_VERSION_V30) {
 		msm_camera_put_reg_base(pdev, new_csiphy_dev->clk_mux_base,
@@ -2592,6 +2600,7 @@ static void msm_csiphy_exit(struct platform_device *pdev)
 	struct csiphy_device *csiphy_dev =
 		v4l2_get_subdevdata(subdev);
 
+	msm_sd_unregister(&csiphy_dev->msm_sd);
 	msm_camera_put_clk_info(pdev,
 		&csiphy_dev->csiphy_all_clk_info,
 		&csiphy_dev->csiphy_all_clk,

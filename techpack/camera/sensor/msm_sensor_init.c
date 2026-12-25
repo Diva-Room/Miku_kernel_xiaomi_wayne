@@ -211,8 +211,9 @@ static int __init msm_sensor_init_module(void)
 	msm_sensor_init_v4l2_subdev_fops.compat_ioctl32 =
 		msm_sensor_init_subdev_fops_ioctl;
 #endif
-	s_init->msm_sd.sd.devnode->fops =
-		&msm_sensor_init_v4l2_subdev_fops;
+	if (s_init->msm_sd.sd.devnode)
+		s_init->msm_sd.sd.devnode->fops =
+			&msm_sensor_init_v4l2_subdev_fops;
 
 	init_waitqueue_head(&s_init->state_wait);
 
@@ -230,7 +231,7 @@ static void __exit msm_sensor_exit_module(void)
 	kfree(s_init);
 }
 
-module_init(msm_sensor_init_module);
+late_initcall(msm_sensor_init_module);
 module_exit(msm_sensor_exit_module);
 MODULE_DESCRIPTION("msm_sensor_init");
 MODULE_LICENSE("GPL v2");

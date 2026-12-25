@@ -927,7 +927,9 @@ static int32_t __init msm_buf_mngr_init(void)
 		goto end;
 	}
 
-	msm_buf_mngr_dev->subdev.sd.devnode->fops = &msm_buf_v4l2_subdev_fops;
+	if (msm_buf_mngr_dev->subdev.sd.devnode)
+		msm_buf_mngr_dev->subdev.sd.devnode->fops =
+			&msm_buf_v4l2_subdev_fops;
 
 	v4l2_subdev_notify(&msm_buf_mngr_dev->subdev.sd, MSM_SD_NOTIFY_REQ_CB,
 		&msm_buf_mngr_dev->vb2_ops);
@@ -949,7 +951,7 @@ static void __exit msm_buf_mngr_exit(void)
 	kfree(msm_buf_mngr_dev);
 }
 
-module_init(msm_buf_mngr_init);
+late_initcall(msm_buf_mngr_init);
 module_exit(msm_buf_mngr_exit);
 MODULE_DESCRIPTION("MSM Buffer Manager");
 MODULE_LICENSE("GPL v2");

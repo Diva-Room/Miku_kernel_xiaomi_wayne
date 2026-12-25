@@ -2149,14 +2149,17 @@ static int32_t msm_actuator_i2c_probe(struct i2c_client *client)
 	media_entity_pads_init(&act_ctrl_t->msm_sd.sd.entity, 0, NULL);
 	act_ctrl_t->msm_sd.sd.entity.group_id = MSM_CAMERA_SUBDEV_ACTUATOR;
 	act_ctrl_t->msm_sd.close_seq = MSM_SD_CLOSE_2ND_CATEGORY | 0x2;
-	msm_sd_register(&act_ctrl_t->msm_sd);
+	rc = msm_sd_register(&act_ctrl_t->msm_sd);
+	if (rc < 0)
+		goto probe_failure;
 	msm_cam_copy_v4l2_subdev_fops(&msm_actuator_v4l2_subdev_fops);
 #ifdef CONFIG_COMPAT
 	msm_actuator_v4l2_subdev_fops.compat_ioctl32 =
 		msm_actuator_subdev_fops_ioctl;
 #endif
-	act_ctrl_t->msm_sd.sd.devnode->fops =
-		&msm_actuator_v4l2_subdev_fops;
+	if (act_ctrl_t->msm_sd.sd.devnode)
+		act_ctrl_t->msm_sd.sd.devnode->fops =
+			&msm_actuator_v4l2_subdev_fops;
 	act_ctrl_t->actuator_state = ACT_DISABLE_STATE;
 	pr_info("%s : succeeded\n", __func__);
 	CDBG("Exit\n");
@@ -2276,15 +2279,26 @@ static int32_t msm_actuator_platform_probe(struct platform_device *pdev)
 	media_entity_pads_init(&msm_actuator_t->msm_sd.sd.entity, 0, NULL);
 	msm_actuator_t->msm_sd.sd.entity.group_id = MSM_CAMERA_SUBDEV_ACTUATOR;
 	msm_actuator_t->msm_sd.close_seq = MSM_SD_CLOSE_2ND_CATEGORY | 0x2;
-	msm_sd_register(&msm_actuator_t->msm_sd);
+	rc = msm_sd_register(&msm_actuator_t->msm_sd);
+	if (rc < 0) {
+		kfree(msm_actuator_t->i2c_client.cci_client);
+		kfree(msm_actuator_t->vreg_cfg.cam_vreg);
+		kfree(msm_actuator_t->gconf);
+#ifdef CONFIG_MACH_MI
+		kfree(msm_actuator_t->aboard_info);
+#endif
+		kfree(msm_actuator_t);
+		return rc;
+	}
 	msm_actuator_t->actuator_state = ACT_DISABLE_STATE;
 	msm_cam_copy_v4l2_subdev_fops(&msm_actuator_v4l2_subdev_fops);
 #ifdef CONFIG_COMPAT
 	msm_actuator_v4l2_subdev_fops.compat_ioctl32 =
 		msm_actuator_subdev_fops_ioctl;
 #endif
-	msm_actuator_t->msm_sd.sd.devnode->fops =
-		&msm_actuator_v4l2_subdev_fops;
+	if (msm_actuator_t->msm_sd.sd.devnode)
+		msm_actuator_t->msm_sd.sd.devnode->fops =
+			&msm_actuator_v4l2_subdev_fops;
 
 	CDBG("Exit\n");
 	return rc;

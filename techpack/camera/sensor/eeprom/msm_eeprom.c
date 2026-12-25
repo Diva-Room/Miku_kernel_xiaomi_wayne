@@ -2321,13 +2321,19 @@ static int msm_eeprom_platform_probe(struct platform_device *pdev)
 		ARRAY_SIZE(e_ctrl->msm_sd.sd.name), "msm_eeprom");
 	media_entity_pads_init(&e_ctrl->msm_sd.sd.entity, 0, NULL);
 	e_ctrl->msm_sd.sd.entity.group_id = MSM_CAMERA_SUBDEV_EEPROM;
-	msm_sd_register(&e_ctrl->msm_sd);
+	rc = msm_sd_register(&e_ctrl->msm_sd);
+	if (rc < 0) {
+		pr_err("%s: msm_sd_register error = %d\n", __func__, rc);
+		goto memdata_free;
+	}
 
 #ifdef CONFIG_COMPAT
 	msm_cam_copy_v4l2_subdev_fops(&msm_eeprom_v4l2_subdev_fops);
 	msm_eeprom_v4l2_subdev_fops.compat_ioctl32 =
 		msm_eeprom_subdev_fops_ioctl32;
-	e_ctrl->msm_sd.sd.devnode->fops = &msm_eeprom_v4l2_subdev_fops;
+	if (e_ctrl->msm_sd.sd.devnode)
+		e_ctrl->msm_sd.sd.devnode->fops =
+			&msm_eeprom_v4l2_subdev_fops;
 #endif
 
 	e_ctrl->is_supported = (e_ctrl->is_supported << 1) | 1;
