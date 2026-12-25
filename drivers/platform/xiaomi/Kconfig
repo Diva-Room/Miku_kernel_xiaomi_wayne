@@ -60,4 +60,8 @@ config MACH_XIAOMI_SAGIT
 	bool "Xiaomi Mi 6 (sagit)"
 	select MACH_XIAOMI_MSM8998
 
+config MACH_XIAOMI_CHIRON
+	bool "Xiaomi Mi MIX 2 (chiron)"
+	select MACH_XIAOMI_MSM8998
+
 endmenu
