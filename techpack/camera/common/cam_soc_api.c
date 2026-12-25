@@ -717,6 +717,12 @@ int msm_camera_regulator_set_mode(struct msm_cam_regulator *vdd_info,
 
 	for (i = 0; i < cnt; i++) {
 		if (tmp->pd_dev) {
+			rc = dev_pm_genpd_set_hwmode(tmp->pd_dev, mode);
+			if (rc < 0 && rc != -EOPNOTSUPP) {
+				pr_err("genpd set_hwmode(%d) failed %d for %s\n",
+					mode, rc, tmp->name);
+				goto error;
+			}
 			tmp++;
 			continue;
 		}
