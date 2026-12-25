@@ -134,7 +134,7 @@ static struct qcom_rng_match_data qcom_prng_match_data = {
 };
 
 static struct qcom_rng_match_data qcom_prng_ee_match_data = {
-	.hwrng_support = false,
+	.hwrng_support = true,
 };
 
 static struct qcom_rng_match_data qcom_trng_match_data = {
