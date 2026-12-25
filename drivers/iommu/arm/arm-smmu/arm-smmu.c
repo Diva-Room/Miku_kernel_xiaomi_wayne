@@ -23,6 +23,7 @@
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/err.h>
+#include <linux/interconnect.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
@@ -52,6 +53,7 @@
 
 #define MSI_IOVA_BASE			0x8000000
 #define MSI_IOVA_LENGTH			0x100000
+#define ARM_SMMU_ICC_PEAK_KBPS		160000
 
 static int force_stage;
 module_param(force_stage, int, S_IRUGO);
@@ -2143,6 +2145,15 @@ static void arm_smmu_rmr_install_bypass_smr(struct arm_smmu_device *smmu)
 	iort_put_rmr_sids(dev_fwnode(smmu->dev), &rmr_list);
 }
 
+static int arm_smmu_icc_vote(struct arm_smmu_device *smmu, bool enable)
+{
+	if (!smmu->icc_path)
+		return 0;
+
+	return icc_set_bw(smmu->icc_path, 0,
+			  enable ? ARM_SMMU_ICC_PEAK_KBPS : 0);
+}
+
 static int arm_smmu_device_probe(struct platform_device *pdev)
 {
 	struct resource *res;
@@ -2203,6 +2214,13 @@ static int arm_smmu_device_probe(struct platform_device *pdev)
 		smmu->irqs[i] = irq;
 	}
 
+	if (dev->of_node) {
+		smmu->icc_path = devm_of_icc_get(dev, NULL);
+		if (IS_ERR(smmu->icc_path))
+			return dev_err_probe(dev, PTR_ERR(smmu->icc_path),
+					     "failed to get interconnect path\n");
+	}
+
 	err = devm_clk_bulk_get_all(dev, &smmu->clks);
 	if (err < 0) {
 		dev_err(dev, "failed to get clocks %d\n", err);
@@ -2210,20 +2228,25 @@ static int arm_smmu_device_probe(struct platform_device *pdev)
 	}
 	smmu->num_clks = err;
 
-	err = clk_bulk_prepare_enable(smmu->num_clks, smmu->clks);
+	err = arm_smmu_icc_vote(smmu, true);
 	if (err)
 		return err;
 
+	err = clk_bulk_prepare_enable(smmu->num_clks, smmu->clks);
+	if (err)
+		goto err_icc_disable;
+
 	err = arm_smmu_device_cfg_probe(smmu);
 	if (err)
-		return err;
+		goto err_icc_disable;
 
 	if (smmu->version == ARM_SMMU_V2) {
 		if (smmu->num_context_banks > smmu->num_context_irqs) {
 			dev_err(dev,
 			      "found only %d context irq(s) but %d required\n",
 			      smmu->num_context_irqs, smmu->num_context_banks);
-			return -ENODEV;
+			err = -ENODEV;
+			goto err_icc_disable;
 		}
 
 		/* Ignore superfluous interrupts */
@@ -2238,13 +2261,15 @@ static int arm_smmu_device_probe(struct platform_device *pdev)
 	for (i = 0; i < global_irqs; i++) {
 		int irq = platform_get_irq(pdev, i);
 
-		if (irq < 0)
-			return irq;
+		if (irq < 0) {
+			err = irq;
+			goto err_icc_disable;
+		}
 
 		err = devm_request_irq(dev, irq, global_fault, IRQF_SHARED,
 				       "arm-smmu global fault", smmu);
 		if (err)
-			return err;
+			goto err_icc_disable;
 	}
 
 	platform_set_drvdata(pdev, smmu);
@@ -2254,6 +2279,7 @@ static int arm_smmu_device_probe(struct platform_device *pdev)
 
 	arm_smmu_device_reset(smmu);
 	arm_smmu_test_smr_masks(smmu);
+	arm_smmu_icc_vote(smmu, false);
 
 	err = iommu_device_sysfs_add(&smmu->iommu, smmu->dev, NULL,
 				     "smmu.%pa", &smmu->ioaddr);
@@ -2280,6 +2306,10 @@ static int arm_smmu_device_probe(struct platform_device *pdev)
 	}
 
 	return 0;
+
+err_icc_disable:
+	arm_smmu_icc_vote(smmu, false);
+	return err;
 }
 
 static void arm_smmu_device_shutdown(struct platform_device *pdev)
@@ -2289,10 +2319,12 @@ static void arm_smmu_device_shutdown(struct platform_device *pdev)
 	if (!bitmap_empty(smmu->context_map, ARM_SMMU_MAX_CBS))
 		dev_notice(&pdev->dev, "disabling translation\n");
 
+	arm_smmu_icc_vote(smmu, true);
 	arm_smmu_rpm_get(smmu);
 	/* Turn the thing off */
 	arm_smmu_gr0_write(smmu, ARM_SMMU_GR0_sCR0, ARM_SMMU_sCR0_CLIENTPD);
 	arm_smmu_rpm_put(smmu);
+	arm_smmu_icc_vote(smmu, false);
 
 	if (pm_runtime_enabled(smmu->dev))
 		pm_runtime_force_suspend(smmu->dev);
@@ -2340,17 +2372,23 @@ static int __maybe_unused arm_smmu_pm_resume(struct device *dev)
 	int ret;
 	struct arm_smmu_device *smmu = dev_get_drvdata(dev);
 
-	ret = clk_bulk_prepare(smmu->num_clks, smmu->clks);
+	ret = arm_smmu_icc_vote(smmu, true);
 	if (ret)
 		return ret;
 
+	ret = clk_bulk_prepare(smmu->num_clks, smmu->clks);
+	if (ret)
+		goto out_icc;
+
 	if (pm_runtime_suspended(dev))
-		return 0;
+		goto out_icc;
 
 	ret = arm_smmu_runtime_resume(dev);
 	if (ret)
 		clk_bulk_unprepare(smmu->num_clks, smmu->clks);
 
+out_icc:
+	arm_smmu_icc_vote(smmu, false);
 	return ret;
 }
 
