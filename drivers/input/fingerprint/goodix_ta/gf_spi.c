@@ -26,12 +26,14 @@
 #include <linux/slab.h>
 #include <linux/compat.h>
 #include <linux/delay.h>
-#include <asm/uaccess.h>
+#include <linux/uaccess.h>
 #include <linux/interrupt.h>
 #include <linux/irq.h>
 #include <linux/gpio.h>
 #include <linux/of_gpio.h>
+#ifdef CONFIG_FB_MSM
 #include <linux/fb.h>
+#endif
 #include <linux/sched.h>
 
 #include "gf_spi.h"
@@ -79,7 +81,9 @@ static void gf_kernel_key_input(struct gf_device *gf_dev, struct gf_key *gf_key)
 	}
 }
 
+#ifdef CONFIG_TOUCHSCREEN_COMMON
 extern bool capacitive_keys_enabled;
+#endif
 
 static long gf_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 {
@@ -106,7 +110,9 @@ static long gf_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 			rc = -EFAULT;
 			break;
 		}
+#ifdef CONFIG_TOUCHSCREEN_COMMON
 		if (capacitive_keys_enabled)
+#endif
 			gf_kernel_key_input(gf_dev, &gf_key);
 		break;
 	default:
@@ -264,6 +270,7 @@ static void gf_event_worker(struct work_struct *work)
 	sendnlmsg(temp);
 }
 
+#ifdef CONFIG_FB_MSM
 static int gf_fb_state_callback(struct notifier_block *nb,
 		unsigned long type, void *data)
 {
@@ -302,6 +309,7 @@ end:
 static struct notifier_block gf_fb_notifier = {
 	.notifier_call = gf_fb_state_callback,
 };
+#endif
 
 static int gf_probe(struct platform_device *pdev)
 {
@@ -340,7 +348,7 @@ static int gf_probe(struct platform_device *pdev)
 		goto error_chardev;
 	}
 
-	gf_dev->cls = class_create(THIS_MODULE, GF_DEV_NAME);
+	gf_dev->cls = class_create(GF_DEV_NAME);
 	if (IS_ERR(gf_dev->cls)) {
 		pr_err("%s: failed to create device class\n", __func__);
 		rc = PTR_ERR(gf_dev->cls);
@@ -379,10 +387,12 @@ static int gf_probe(struct platform_device *pdev)
 		goto error_wakeup_source;
 	}
 
+#ifdef CONFIG_FB_MSM
 	gf_dev->notifier = gf_fb_notifier;
 	fb_register_client(&gf_dev->notifier);
+#endif
 	gf_dev->event_workqueue = alloc_workqueue("gf-event-wq",
-			WQ_MEM_RECLAIM | WQ_HIGHPRI, 0);
+			WQ_PERCPU | WQ_MEM_RECLAIM | WQ_HIGHPRI, 0);
 	INIT_WORK(&gf_dev->event_work, gf_event_worker);
 
 	netlink_init();
@@ -406,7 +416,7 @@ error_dt:
 	return rc;
 }
 
-static int gf_remove(struct platform_device *pdev)
+static void gf_remove(struct platform_device *pdev)
 {
 	struct gf_device *gf_dev = &gf;
 
@@ -419,15 +429,15 @@ static int gf_remove(struct platform_device *pdev)
 
 	destroy_workqueue(gf_dev->event_workqueue);
 
+#ifdef CONFIG_FB_MSM
 	fb_unregister_client(&gf_dev->notifier);
+#endif
 
 	input_unregister_device(gf_dev->input);
 
 	device_destroy(gf_dev->cls, gf_dev->devt);
 	class_destroy(gf_dev->cls);
 	unregister_chrdev(MAJOR(gf_dev->devt), GF_DEV_NAME);
-
-	return 0;
 }
 
 static struct of_device_id gf_match_table[] = {
