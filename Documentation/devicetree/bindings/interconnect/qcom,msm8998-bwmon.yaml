@@ -22,7 +22,9 @@ description: |
 properties:
   compatible:
     oneOf:
-      - const: qcom,msm8998-bwmon       # BWMON v4
+      - enum:
+          - qcom,msm8998-bwmon       # BWMON v4
+          - qcom,sdm660-bwmon
       - items:
           - enum:
               - qcom,eliza-cpu-bwmon
@@ -99,7 +101,9 @@ allOf:
   - if:
       properties:
         compatible:
-          const: qcom,msm8998-bwmon
+          enum:
+            - qcom,msm8998-bwmon
+            - qcom,sdm660-bwmon
     then:
       properties:
         reg:
