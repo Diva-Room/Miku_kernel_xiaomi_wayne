@@ -48,10 +48,15 @@ int mdss_pll_resource_enable(struct mdss_pll_resources *pll_res, bool enable)
 
 	if (changed) {
 		rc = mdss_pll_util_resource_enable(pll_res, enable);
-		if (rc)
+		if (rc) {
 			pr_err("Resource update failed rc=%d\n", rc);
-		else
+			if (enable)
+				pll_res->resource_ref_cnt--;
+			else if (!pll_res->resource_ref_cnt)
+				pll_res->resource_ref_cnt++;
+		} else {
 			pll_res->resource_enable = enable;
+		}
 	}
 
 	return rc;
