@@ -1920,4 +1920,37 @@ config REGULATOR_MEM_ACC
 	  controls delays applied for memory accesses. This driver
 	  configures the power-mode (corner) for the memory accelerator.
 
+config REGULATOR_CPR3
+	bool "CPR3 regulator core support"
+	help
+	  This driver supports Core Power Reduction (CPR) version 3 controllers
+	  which are used by some Qualcomm Technologies, Inc. (QTI) SoCs to
+	  manage important voltage regulators.
+
+config REGULATOR_CPR3_MMSS
+	bool "RBCPR3 regulator for MMSS"
+	depends on OF
+	select REGULATOR_CPR3
+	help
+	  This driver supports Qualcomm Technologies, Inc. MMSS graphics
+	  processor specific features. The MMSS CPR3 controller uses one
+	  thread to monitor the MMSS voltage requirements.
+
+config REGULATOR_CPR4_MMSS_LDO
+	bool "RBCPR4 regulator for MMSS LDO"
+	depends on OF
+	select REGULATOR_CPR3
+	help
+	  This driver supports Qualcomm Technologies, Inc. MMSS graphics
+	  processor specific features. The MMSS CPR4 controller uses one
+	  thread to monitor the MMSS LDO voltage requirements.
+
+config REGULATOR_CPRH_KBSS
+	bool "CPRh KBSS regulator support"
+	depends on REGULATOR_CPR3
+	help
+	  This driver supports Core Power Reduction Hardened (CPRh) controllers
+	  for Kryo/KBSS CPU clusters on Qualcomm SoCs such as SDM630, SDM660,
+	  and MSM8998.
+
 endif

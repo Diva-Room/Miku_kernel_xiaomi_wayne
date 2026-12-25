@@ -19,7 +19,10 @@
 #include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/platform_device.h>
+#include <linux/panic_notifier.h>
+#include <linux/pm_domain.h>
 #include <linux/pm_opp.h>
+#include <linux/pm_runtime.h>
 #include <linux/slab.h>
 #include <linux/sort.h>
 #include <linux/string.h>
@@ -1412,20 +1415,31 @@ static int cpr3_regulator_init_ctrl(struct cpr3_controller *ctrl)
 	u32 gcnt, cont_dly, up_down_dly, val;
 	u64 temp;
 	char *mode;
+	bool pd_enabled = false, vdd_limit_enabled = false;
+
+	if (ctrl->system_pd) {
+		rc = pm_runtime_resume_and_get(ctrl->system_pd);
+		if (rc) {
+			cpr3_err(ctrl, "pm_runtime_resume_and_get(system_pd) failed, rc=%d\n",
+				rc);
+			return rc;
+		}
+		pd_enabled = true;
+	}
 
 	if (ctrl->core_clk) {
 		rc = clk_set_rate(ctrl->core_clk, ctrl->cpr_clock_rate);
 		if (rc) {
 			cpr3_err(ctrl, "clk_set_rate(core_clk, %u) failed, rc=%d\n",
 				ctrl->cpr_clock_rate, rc);
-			return rc;
+			goto err_put_pd;
 		}
 	}
 
 	rc = cpr3_clock_enable(ctrl);
 	if (rc) {
 		cpr3_err(ctrl, "clock enable failed, rc=%d\n", rc);
-		return rc;
+		goto err_put_pd;
 	}
 	ctrl->cpr_enabled = true;
 
@@ -1503,7 +1517,7 @@ static int cpr3_regulator_init_ctrl(struct cpr3_controller *ctrl)
 		if (rc) {
 			cpr3_err(ctrl, "CPR thread register initialization failed, rc=%d\n",
 				rc);
-			return rc;
+			goto err_disable_clk;
 		}
 	}
 
@@ -1532,8 +1546,9 @@ static int cpr3_regulator_init_ctrl(struct cpr3_controller *ctrl)
 			if (rc) {
 				cpr3_err(ctrl, "CPR limit regulator enable failed, rc=%d\n",
 					rc);
-				return rc;
+				goto err_disable_clk;
 			}
+			vdd_limit_enabled = true;
 
 			if (ctrl->ctrl_type == CPR_CTRL_TYPE_CPR3) {
 				rc = msm_spm_avs_enable_irq(0,
@@ -1541,7 +1556,7 @@ static int cpr3_regulator_init_ctrl(struct cpr3_controller *ctrl)
 				if (rc) {
 					cpr3_err(ctrl, "could not enable max IRQ, rc=%d\n",
 						rc);
-					return rc;
+					goto err_disable_clk;
 				}
 			}
 		}
@@ -1552,14 +1567,14 @@ static int cpr3_regulator_init_ctrl(struct cpr3_controller *ctrl)
 		if (rc) {
 			cpr3_err(ctrl, "CPR4-specific controller initialization failed, rc=%d\n",
 				rc);
-			return rc;
+			goto err_disable_clk;
 		}
 	} else if (ctrl->ctrl_type == CPR_CTRL_TYPE_CPRH) {
 		rc = cpr3_regulator_init_cprh(ctrl);
 		if (rc) {
 			cpr3_err(ctrl, "CPRh-specific controller initialization failed, rc=%d\n",
 				 rc);
-			return rc;
+			goto err_disable_clk;
 		}
 	}
 
@@ -1570,6 +1585,8 @@ static int cpr3_regulator_init_ctrl(struct cpr3_controller *ctrl)
 	if (ctrl->ctrl_type != CPR_CTRL_TYPE_CPRH) {
 		cpr3_clock_disable(ctrl);
 		ctrl->cpr_enabled = false;
+		if (pd_enabled)
+			pm_runtime_put_sync(ctrl->system_pd);
 	}
 
 	if (!ctrl->cpr_allowed_sw || !ctrl->cpr_allowed_hw)
@@ -1588,6 +1605,16 @@ static int cpr3_regulator_init_ctrl(struct cpr3_controller *ctrl)
 	cpr3_info(ctrl, "Default CPR mode = %s", mode);
 
 	return 0;
+
+err_disable_clk:
+	if (vdd_limit_enabled)
+		regulator_disable(ctrl->vdd_limit_regulator);
+	cpr3_clock_disable(ctrl);
+	ctrl->cpr_enabled = false;
+err_put_pd:
+	if (pd_enabled)
+		pm_runtime_put_sync(ctrl->system_pd);
+	return rc;
 }
 
 /**
@@ -2705,6 +2732,14 @@ static int cpr3_regulator_scale_vdd_voltage(struct cpr3_controller *ctrl,
 					aggr_corner->system_volt, rc);
 				return rc;
 			}
+		} else if (ctrl->system_pd && aggr_corner->system_volt) {
+			rc = dev_pm_genpd_set_performance_state(ctrl->system_pd,
+				aggr_corner->system_volt);
+			if (rc) {
+				cpr3_err(ctrl, "dev_pm_genpd_set_performance_state(system_pd) == %d failed, rc=%d\n",
+					aggr_corner->system_volt, rc);
+				return rc;
+			}
 		}
 	}
 
@@ -2767,6 +2802,14 @@ static int cpr3_regulator_scale_vdd_voltage(struct cpr3_controller *ctrl,
 				aggr_corner->system_volt, INT_MAX);
 			if (rc) {
 				cpr3_err(ctrl, "regulator_set_voltage(system) == %d failed, rc=%d\n",
+					aggr_corner->system_volt, rc);
+				return rc;
+			}
+		} else if (ctrl->system_pd && aggr_corner->system_volt) {
+			rc = dev_pm_genpd_set_performance_state(ctrl->system_pd,
+				aggr_corner->system_volt);
+			if (rc) {
+				cpr3_err(ctrl, "dev_pm_genpd_set_performance_state(system_pd) == %d failed, rc=%d\n",
 					aggr_corner->system_volt, rc);
 				return rc;
 			}
@@ -3492,7 +3535,7 @@ static int cpr3_regulator_wait_for_idle(struct cpr3_controller *ctrl,
  *
  * Return: >0 if a > b, 0 if a == b, <0 if a < b
  */
-static int cmp_int(const void *a, const void *b)
+static int cpr3_cmp_int(const void *a, const void *b)
 {
 	return *(int *)a - *(int *)b;
 }
@@ -3677,7 +3720,7 @@ static int cpr3_regulator_measure_aging(struct cpr3_controller *ctrl,
 		= aging_measurement_count - CPR3_AGING_MEASUREMENT_FILTER * 2;
 	if (filtered_count > 0) {
 		sort(quot_delta_results, aging_measurement_count,
-			sizeof(*quot_delta_results), cmp_int, NULL);
+			sizeof(*quot_delta_results), cpr3_cmp_int, NULL);
 
 		quot_delta_scaled_sum = 0;
 		for (i = 0; i < filtered_count; i++)
@@ -4216,7 +4259,7 @@ static int cpr3_regulator_set_voltage(struct regulator_dev *rdev,
 	int last_corner;
 
 	corner -= CPR3_CORNER_OFFSET;
-	corner_max -= CPR3_CORNER_OFFSET;
+	(void)corner_max;
 	*selector = corner;
 
 	mutex_lock(&ctrl->lock);
@@ -4354,12 +4397,19 @@ static int cpr3_regulator_enable(struct regulator_dev *rdev)
 				rc);
 			goto done;
 		}
+	} else if (ctrl->system_pd) {
+		rc = pm_runtime_resume_and_get(ctrl->system_pd);
+		if (rc) {
+			cpr3_err(ctrl, "pm_runtime_resume_and_get(system_pd) failed, rc=%d\n",
+				rc);
+			goto done;
+		}
 	}
 
 	rc = regulator_enable(ctrl->vdd_regulator);
 	if (rc) {
 		cpr3_err(vreg, "regulator_enable(vdd) failed, rc=%d\n", rc);
-		goto done;
+		goto err_disable_system;
 	}
 
 	if (vreg->ldo_regulator) {
@@ -4367,7 +4417,7 @@ static int cpr3_regulator_enable(struct regulator_dev *rdev)
 		if (rc) {
 			cpr3_err(vreg, "regulator_enable(ldo) failed, rc=%d\n",
 				 rc);
-			goto done;
+			goto err_disable_vdd;
 		}
 	}
 
@@ -4375,12 +4425,23 @@ static int cpr3_regulator_enable(struct regulator_dev *rdev)
 	rc = cpr3_regulator_update_ctrl_state(ctrl);
 	if (rc) {
 		cpr3_err(vreg, "could not update CPR state, rc=%d\n", rc);
-		regulator_disable(ctrl->vdd_regulator);
 		vreg->vreg_enabled = false;
-		goto done;
+		goto err_disable_ldo;
 	}
 
 	cpr3_debug(vreg, "Enabled\n");
+	goto done;
+
+err_disable_ldo:
+	if (vreg->ldo_regulator)
+		regulator_disable(vreg->ldo_regulator);
+err_disable_vdd:
+	regulator_disable(ctrl->vdd_regulator);
+err_disable_system:
+	if (ctrl->system_regulator)
+		regulator_disable(ctrl->system_regulator);
+	else if (ctrl->system_pd)
+		pm_runtime_put_sync(ctrl->system_pd);
 done:
 	mutex_unlock(&ctrl->lock);
 
@@ -4463,6 +4524,17 @@ static int cpr3_regulator_disable(struct regulator_dev *rdev)
 					rc);
 			goto done;
 		}
+	} else if (ctrl->system_pd) {
+		if (ctrl->support_ldo300_vreg) {
+			rc = dev_pm_genpd_set_performance_state(ctrl->system_pd,
+								0);
+			if (rc)
+				cpr3_err(ctrl, "failed to clear performance state on system_pd rc=%d\n",
+					rc);
+		}
+		pm_runtime_put_sync(ctrl->system_pd);
+		if (ctrl->support_ldo300_vreg)
+			goto done;
 	}
 
 	cpr3_debug(vreg, "Disabled\n");
@@ -4927,7 +4999,7 @@ static int cpr3_regulator_vreg_register(struct cpr3_regulator *vreg)
 	config.init_data	= init_data;
 	config.of_node		= vreg->of_node;
 
-	vreg->rdev = regulator_register(rdesc, &config);
+	vreg->rdev = regulator_register(vreg->thread->ctrl->dev, rdesc, &config);
 	if (IS_ERR(vreg->rdev)) {
 		rc = PTR_ERR(vreg->rdev);
 		cpr3_err(vreg, "regulator_register failed, rc=%d\n", rc);
@@ -5220,7 +5292,7 @@ static const struct file_operations cpr3_debug_quot_fops = {
 	.open	 = cpr3_debug_quot_open,
 	.release = cpr3_debug_quot_release,
 	.read	 = cpr3_debug_quot_read,
-	.llseek  = no_llseek,
+	.llseek  = noop_llseek,
 };
 
 /**
@@ -6313,14 +6385,17 @@ int cpr3_regulator_register(struct platform_device *pdev,
 		}
 	}
 
-	if (ctrl->supports_hw_closed_loop) {
+	if (ctrl->supports_hw_closed_loop &&
+	    ctrl->ctrl_type == CPR_CTRL_TYPE_CPR3) {
 		rc = msm_spm_probe_done();
 		if (rc) {
 			if (rc != -EPROBE_DEFER)
 				cpr3_err(ctrl, "spm unavailable, rc=%d\n", rc);
 			return rc;
 		}
+	}
 
+	if (ctrl->supports_hw_closed_loop) {
 		if (ctrl->ctrl_type == CPR_CTRL_TYPE_CPR3) {
 			ctrl->ceiling_irq = platform_get_irq_byname(pdev,
 						"ceiling");
@@ -6442,11 +6517,12 @@ int cpr3_regulator_unregister(struct cpr3_controller *ctrl)
 	cpr3_regulator_debugfs_ctrl_remove(ctrl);
 	mutex_unlock(&cpr3_controller_list_mutex);
 
-	if (ctrl->ctrl_type == CPR_CTRL_TYPE_CPR4)
+	if (ctrl->ctrl_type == CPR_CTRL_TYPE_CPR4) {
 		rc = cpr3_ctrl_clear_cpr4_config(ctrl);
 		if (rc)
 			cpr3_err(ctrl, "failed to clear CPR4 configuration,rc=%d\n",
 				rc);
+	}
 
 	cpr3_ctrl_loop_disable(ctrl);
 

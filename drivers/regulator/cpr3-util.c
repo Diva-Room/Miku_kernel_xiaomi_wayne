@@ -16,6 +16,7 @@
 #include <linux/kernel.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/pm_runtime.h>
 #include <linux/slab.h>
 #include <linux/types.h>
 
@@ -1238,6 +1239,13 @@ int cpr3_parse_common_ctrl_data(struct cpr3_controller *ctrl)
 		} else {
 			return rc;
 		}
+	}
+
+	if (!ctrl->system_regulator && ctrl->dev->pm_domain) {
+		ctrl->system_pd = ctrl->dev;
+		rc = devm_pm_runtime_enable(ctrl->dev);
+		if (rc)
+			return rc;
 	}
 
 	ctrl->mem_acc_regulator = devm_regulator_get_optional(ctrl->dev,

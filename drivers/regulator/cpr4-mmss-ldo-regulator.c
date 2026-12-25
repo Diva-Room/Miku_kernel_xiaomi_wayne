@@ -730,11 +730,15 @@ static int cpr4_mmss_regulator_probe(struct platform_device *pdev)
 	return cpr3_regulator_register(pdev, ctrl);
 }
 
-static int cpr4_mmss_regulator_remove(struct platform_device *pdev)
+static void cpr4_mmss_regulator_remove(struct platform_device *pdev)
 {
 	struct cpr3_controller *ctrl = platform_get_drvdata(pdev);
+	int rc;
 
-	return cpr3_regulator_unregister(ctrl);
+	rc = cpr3_regulator_unregister(ctrl);
+	if (rc)
+		cpr3_err(ctrl, "failed to unregister CPR4 regulator, rc=%d\n",
+			 rc);
 }
 
 static int cpr4_mmss_regulator_suspend(struct platform_device *pdev,

@@ -770,6 +770,7 @@ struct cpr3_controller {
 	struct mutex		lock;
 	struct regulator	*vdd_regulator;
 	struct regulator	*system_regulator;
+	struct device		*system_pd;
 	struct regulator	*mem_acc_regulator;
 	struct regulator	*vdd_limit_regulator;
 	int			system_supply_max_volt;
