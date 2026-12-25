@@ -13,12 +13,18 @@
 
 #define pr_fmt(fmt) "CAM-AHB %s:%d " fmt, __func__, __LINE__
 #define TRUE   1
+#include <linux/clk.h>
+#include <linux/interconnect.h>
 #include <linux/module.h>
 #include <linux/msm-bus.h>
 #include <linux/msm-bus-board.h>
 #include <linux/of.h>
 #include <linux/of_platform.h>
+#include <linux/platform_device.h>
+#include <linux/pm_domain.h>
 #include <linux/pm_opp.h>
+#include <linux/pm_runtime.h>
+#include <dt-bindings/power/qcom-rpmpd.h>
 #include "cam_hw_ops.h"
 
 enum rpm_regulator_voltage_corner {
@@ -56,10 +62,170 @@ struct cam_ahb_client_data {
 	u32 cnt;
 	u32 probe_done;
 	struct cam_ahb_client clients[CAM_AHB_CLIENT_MAX];
-	struct mutex lock;
+	struct device *cx_dev;
+	struct device *mx_dev;
+	struct icc_path *ahb_icc;
+	struct icc_path *vfe_icc;
+	struct icc_path *cpp_icc;
+	struct clk *ahb_clk;
+	unsigned long cur_ahb_rate;
+	bool ahb_clk_enabled;
+	bool pd_active;
+	unsigned int peak_clk_level;
+	unsigned int cur_cx_level;
+	unsigned int cur_mx_level;
 };
 
 static struct cam_ahb_client_data data;
+static DEFINE_MUTEX(cam_ahb_lock);
+
+static unsigned int cam_clk_rate_to_level(unsigned long rate)
+{
+	if (rate <= 120000000UL)
+		return 0;
+	if (rate <= 256000000UL)
+		return RPM_SMD_LEVEL_SVS;
+	if (rate <= 384000000UL)
+		return RPM_SMD_LEVEL_SVS_PLUS;
+	if (rate <= 480000000UL)
+		return RPM_SMD_LEVEL_NOM;
+	if (rate <= 540000000UL)
+		return RPM_SMD_LEVEL_NOM_PLUS;
+	return RPM_SMD_LEVEL_TURBO;
+}
+
+static unsigned int cam_ahb_vote_to_level(u32 vote)
+{
+	switch (vote) {
+	case CAM_AHB_SVS_VOTE:
+		return RPM_SMD_LEVEL_SVS;
+	case CAM_AHB_NOMINAL_VOTE:
+		return RPM_SMD_LEVEL_NOM;
+	case CAM_AHB_TURBO_VOTE:
+		return RPM_SMD_LEVEL_TURBO;
+	case CAM_AHB_SUSPEND_VOTE:
+	default:
+		return 0;
+	}
+}
+
+static unsigned long cam_cx_level_to_ahb_rate(unsigned int cx_level)
+{
+	if (cx_level >= RPM_SMD_LEVEL_NOM)
+		return 80800000UL;
+	if (cx_level >= RPM_SMD_LEVEL_SVS)
+		return 40000000UL;
+	return 19200000UL;
+}
+
+static void cam_apply_power_icc_votes_locked(u32 ahb_vote)
+{
+	unsigned int cx_level;
+	unsigned int mx_level;
+	unsigned long ahb_rate;
+	u32 ahb_bw;
+	bool vfe_on;
+	bool cpp_on;
+
+	cx_level = max(cam_ahb_vote_to_level(ahb_vote), data.peak_clk_level);
+	mx_level = cx_level ?
+		max_t(unsigned int, cx_level, RPM_SMD_LEVEL_SVS) : 0;
+	ahb_rate = cam_cx_level_to_ahb_rate(cx_level);
+
+	if (cx_level > 0) {
+		if (data.ahb_clk && data.ahb_clk_enabled &&
+		    ahb_rate < data.cur_ahb_rate) {
+			if (clk_set_rate(data.ahb_clk, ahb_rate) == 0)
+				data.cur_ahb_rate = ahb_rate;
+			else
+				pr_err_ratelimited("failed to lower ahb_clk_src to %lu\n",
+						   ahb_rate);
+		}
+		if (!data.pd_active) {
+			if (data.mx_dev)
+				pm_runtime_resume_and_get(data.mx_dev);
+			if (data.cx_dev)
+				pm_runtime_resume_and_get(data.cx_dev);
+			data.pd_active = true;
+		}
+		if (data.mx_dev && mx_level > data.cur_mx_level)
+			dev_pm_genpd_set_performance_state(data.mx_dev,
+							   mx_level);
+		if (data.cx_dev && cx_level != data.cur_cx_level)
+			dev_pm_genpd_set_performance_state(data.cx_dev,
+							   cx_level);
+		if (data.mx_dev && mx_level < data.cur_mx_level)
+			dev_pm_genpd_set_performance_state(data.mx_dev,
+							   mx_level);
+
+		data.cur_cx_level = cx_level;
+		data.cur_mx_level = mx_level;
+
+		if (data.ahb_clk) {
+			if (!data.ahb_clk_enabled) {
+				if (clk_prepare_enable(data.ahb_clk) == 0)
+					data.ahb_clk_enabled = true;
+				else
+					pr_err_ratelimited("failed to enable ahb_clk_src\n");
+			}
+			if (data.ahb_clk_enabled &&
+			    ahb_rate > data.cur_ahb_rate) {
+				if (clk_set_rate(data.ahb_clk, ahb_rate) == 0)
+					data.cur_ahb_rate = ahb_rate;
+				else
+					pr_err_ratelimited("failed to raise ahb_clk_src to %lu\n",
+							   ahb_rate);
+			}
+		}
+
+		ahb_bw = (data.votes && ahb_vote < data.cnt) ?
+			Bps_to_icc(data.votes[ahb_vote]) :
+			Bps_to_icc(320000000);
+		if (ahb_bw == 0)
+			ahb_bw = Bps_to_icc(150000000);
+
+		icc_set_bw(data.ahb_icc, 0, ahb_bw);
+
+		vfe_on = data.clients[CAM_AHB_CLIENT_VFE0].vote >
+			 CAM_AHB_SUSPEND_VOTE ||
+			 data.clients[CAM_AHB_CLIENT_VFE1].vote >
+			 CAM_AHB_SUSPEND_VOTE ||
+			 data.peak_clk_level >= RPM_SMD_LEVEL_SVS_PLUS;
+		icc_set_bw(data.vfe_icc, vfe_on ? 600000 : 0,
+			   vfe_on ? 1200000 : 0);
+
+		cpp_on = data.clients[CAM_AHB_CLIENT_CPP].vote >
+			 CAM_AHB_SUSPEND_VOTE ||
+			 data.peak_clk_level >= RPM_SMD_LEVEL_SVS;
+		icc_set_bw(data.cpp_icc, cpp_on ? 400000 : 0,
+			   cpp_on ? 800000 : 0);
+	} else {
+		icc_set_bw(data.cpp_icc, 0, 0);
+		icc_set_bw(data.vfe_icc, 0, 0);
+		icc_set_bw(data.ahb_icc, 0, 0);
+		if (data.ahb_clk && data.ahb_clk_enabled) {
+			clk_set_rate(data.ahb_clk, 19200000UL);
+			clk_disable_unprepare(data.ahb_clk);
+			data.ahb_clk_enabled = false;
+			data.cur_ahb_rate = 19200000UL;
+		}
+		if (data.pd_active) {
+			if (data.cx_dev) {
+				dev_pm_genpd_set_performance_state(data.cx_dev,
+								   0);
+				pm_runtime_put_sync(data.cx_dev);
+			}
+			if (data.mx_dev) {
+				dev_pm_genpd_set_performance_state(data.mx_dev,
+								   0);
+				pm_runtime_put_sync(data.mx_dev);
+			}
+			data.pd_active = false;
+		}
+		data.cur_cx_level = 0;
+		data.cur_mx_level = 0;
+	}
+}
 
 static int get_vector_index(char *name)
 {
@@ -199,9 +365,10 @@ int cam_ahb_clk_init(struct platform_device *pdev)
 		msm_bus_scale_client_update_request(data.ahb_client,
 			index);
 	}
+	mutex_lock(&cam_ahb_lock);
 	data.ahb_clk_state = CAM_AHB_SUSPEND_VOTE;
 	data.probe_done = TRUE;
-	mutex_init(&data.lock);
+	mutex_unlock(&cam_ahb_lock);
 
 	CDBG("dbg, done registering ahb votes\n");
 	CDBG("dbg, clk state :%u, probe :%d\n",
@@ -229,22 +396,16 @@ static int cam_consolidate_ahb_vote(enum cam_ahb_clk_client id,
 	u32 max = 0;
 
 	CDBG("dbg: id :%u, vote : 0x%x\n", id, vote);
-	mutex_lock(&data.lock);
+	mutex_lock(&cam_ahb_lock);
 	if (!data.ahb_client && data.pbus_data) {
 		data.ahb_client = msm_bus_scale_register_client(data.pbus_data);
 		if (!data.ahb_client) {
 			pr_err("ahb vote lazy registering failed\n");
-			mutex_unlock(&data.lock);
+			mutex_unlock(&cam_ahb_lock);
 			return -EPROBE_DEFER;
 		}
 	}
 	data.clients[id].vote = vote;
-
-	if (vote == data.ahb_clk_state) {
-		CDBG("dbg: already at desired vote\n");
-		mutex_unlock(&data.lock);
-		return 0;
-	}
 
 	for (i = 0; i < CAM_AHB_CLIENT_MAX; i++) {
 		if (data.clients[i].vote > max)
@@ -259,7 +420,10 @@ static int cam_consolidate_ahb_vote(enum cam_ahb_clk_client id,
 		CDBG("dbg: state : %u, vector : %d\n",
 			data.ahb_clk_state, max);
 	}
-	mutex_unlock(&data.lock);
+	if (max == CAM_AHB_SUSPEND_VOTE)
+		data.peak_clk_level = 0;
+	cam_apply_power_icc_votes_locked(max);
+	mutex_unlock(&cam_ahb_lock);
 	return 0;
 }
 
@@ -347,3 +511,120 @@ end:
 	return rc;
 }
 EXPORT_SYMBOL(cam_config_ahb_clk);
+
+void cam_ahb_update_clk_vote(unsigned long rate)
+{
+	unsigned int level;
+
+	if (data.probe_done != TRUE)
+		return;
+
+	level = cam_clk_rate_to_level(rate);
+	if (!level)
+		return;
+
+	mutex_lock(&cam_ahb_lock);
+	if (level > data.peak_clk_level) {
+		data.peak_clk_level = level;
+		cam_apply_power_icc_votes_locked(data.ahb_clk_state);
+	}
+	mutex_unlock(&cam_ahb_lock);
+}
+EXPORT_SYMBOL(cam_ahb_update_clk_vote);
+
+void cam_ahb_release_idle_clk_vote(void)
+{
+	if (data.probe_done != TRUE)
+		return;
+
+	mutex_lock(&cam_ahb_lock);
+	if (data.ahb_clk_state == CAM_AHB_SUSPEND_VOTE &&
+	    data.peak_clk_level > 0) {
+		data.peak_clk_level = 0;
+		cam_apply_power_icc_votes_locked(CAM_AHB_SUSPEND_VOTE);
+	}
+	mutex_unlock(&cam_ahb_lock);
+}
+EXPORT_SYMBOL(cam_ahb_release_idle_clk_vote);
+
+static int cam_power_probe(struct platform_device *pdev)
+{
+	struct device *cx;
+	struct device *mx;
+	struct icc_path *ahb;
+	struct icc_path *vfe;
+	struct icc_path *cpp;
+	struct clk *ahb_clk;
+	int ret;
+
+	cx = dev_pm_domain_attach_by_name(&pdev->dev, "cx");
+	if (IS_ERR(cx))
+		return PTR_ERR(cx);
+
+	mx = dev_pm_domain_attach_by_name(&pdev->dev, "mx");
+	if (IS_ERR(mx)) {
+		ret = PTR_ERR(mx);
+		goto err_detach_cx;
+	}
+
+	ahb = devm_of_icc_get(&pdev->dev, "cam-ahb");
+	if (IS_ERR(ahb)) {
+		ret = PTR_ERR(ahb);
+		goto err_detach_mx;
+	}
+
+	vfe = devm_of_icc_get(&pdev->dev, "vfe-mem");
+	if (IS_ERR(vfe)) {
+		ret = PTR_ERR(vfe);
+		goto err_detach_mx;
+	}
+
+	cpp = devm_of_icc_get(&pdev->dev, "cpp-mem");
+	if (IS_ERR(cpp)) {
+		ret = PTR_ERR(cpp);
+		goto err_detach_mx;
+	}
+
+	ahb_clk = devm_clk_get(&pdev->dev, "ahb_clk_src");
+	if (IS_ERR(ahb_clk)) {
+		ret = PTR_ERR(ahb_clk);
+		goto err_detach_mx;
+	}
+
+	mutex_lock(&cam_ahb_lock);
+	data.cx_dev = cx;
+	data.mx_dev = mx;
+	data.ahb_icc = ahb;
+	data.vfe_icc = vfe;
+	data.cpp_icc = cpp;
+	data.ahb_clk = ahb_clk;
+	data.cur_ahb_rate = clk_get_rate(ahb_clk);
+	if (data.ahb_clk_state > CAM_AHB_SUSPEND_VOTE ||
+	    data.peak_clk_level > 0)
+		cam_apply_power_icc_votes_locked(data.ahb_clk_state);
+	mutex_unlock(&cam_ahb_lock);
+
+	return 0;
+
+err_detach_mx:
+	if (mx)
+		dev_pm_domain_detach(mx, true);
+err_detach_cx:
+	if (cx)
+		dev_pm_domain_detach(cx, true);
+	return ret;
+}
+
+static const struct of_device_id cam_power_dt_match[] = {
+	{ .compatible = "qcom,msm-cam-power" },
+	{ }
+};
+
+static struct platform_driver cam_power_driver = {
+	.probe = cam_power_probe,
+	.driver = {
+		.name = "msm-cam-power",
+		.of_match_table = cam_power_dt_match,
+	},
+};
+module_platform_driver(cam_power_driver);
