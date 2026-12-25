@@ -932,6 +932,29 @@ static struct iommu_domain *arm_smmu_domain_alloc_paging(struct device *dev)
 	spin_lock_init(&smmu_domain->cb_lock);
 	smmu_domain->domain.pgsize_bitmap = smmu->pgsize_bitmap;
 
+	/*
+	 * Finalise context banks up front for devices with reserved memory
+	 * regions (e.g. bootloader cont-splash) so IOMMU core can populate
+	 * direct mappings before attach enables S2CR translation.
+	 */
+	if (dev && dev->of_node &&
+	    of_property_present(dev->of_node, "memory-region")) {
+		int ret;
+
+		ret = arm_smmu_rpm_get(smmu);
+		if (ret < 0) {
+			kfree(smmu_domain);
+			return NULL;
+		}
+
+		ret = arm_smmu_init_domain_context(smmu_domain, smmu, dev);
+		arm_smmu_rpm_put(smmu);
+		if (ret < 0) {
+			kfree(smmu_domain);
+			return NULL;
+		}
+	}
+
 	return &smmu_domain->domain;
 }
 
