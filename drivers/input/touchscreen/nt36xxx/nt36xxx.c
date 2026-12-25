@@ -819,6 +819,7 @@ void nvt_ts_wakeup_gesture_report(uint8_t gesture_id, uint8_t *data)
 	}
 
 	if (keycode > 0) {
+		pm_wakeup_event(&ts->client->dev, 500);
 		input_report_key(ts->input_dev, keycode, 1);
 		input_sync(ts->input_dev);
 		input_report_key(ts->input_dev, keycode, 0);
@@ -1484,7 +1485,7 @@ static int32_t nvt_ts_late_probe(struct i2c_client *client,
 	}
 
 #if WAKEUP_GESTURE
-	device_init_wakeup(&ts->input_dev->dev, 1);
+	device_init_wakeup(&client->dev, 1);
 #endif
 
 #if BOOT_UPDATE_FIRMWARE
