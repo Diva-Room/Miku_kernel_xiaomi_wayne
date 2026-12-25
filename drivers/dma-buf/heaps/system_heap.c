@@ -617,6 +617,8 @@ static int __init system_heap_create(void)
 	struct dma_heap_export_info exp_info;
 	struct dma_heap *sys_uncached_heap;
 	struct dma_heap *sys_heap;
+	struct dma_heap *qcom_sys_uncached_heap;
+	struct dma_heap *qcom_sys_heap;
 
 	exp_info.name = "system-uncached";
 	exp_info.ops = &system_uncached_heap_ops;
@@ -627,6 +629,16 @@ static int __init system_heap_create(void)
 		return PTR_ERR(sys_uncached_heap);
 
 	dma_coerce_mask_and_coherent(dma_heap_get_dev(sys_uncached_heap), DMA_BIT_MASK(64));
+
+	exp_info.name = "qcom,system-uncached";
+	exp_info.ops = &system_uncached_heap_ops;
+	exp_info.priv = &system_uncached_heap_priv;
+
+	qcom_sys_uncached_heap = dma_heap_add(&exp_info);
+	if (IS_ERR(qcom_sys_uncached_heap))
+		return PTR_ERR(qcom_sys_uncached_heap);
+
+	dma_coerce_mask_and_coherent(dma_heap_get_dev(qcom_sys_uncached_heap), DMA_BIT_MASK(64));
 	mb(); /* make sure we only set allocate after dma_mask is set */
 	system_uncached_heap_ops.allocate = system_heap_allocate;
 
@@ -637,6 +649,14 @@ static int __init system_heap_create(void)
 	sys_heap = dma_heap_add(&exp_info);
 	if (IS_ERR(sys_heap))
 		return PTR_ERR(sys_heap);
+
+	exp_info.name = "qcom,system";
+	exp_info.ops = &system_heap_ops;
+	exp_info.priv = &system_heap_priv;
+
+	qcom_sys_heap = dma_heap_add(&exp_info);
+	if (IS_ERR(qcom_sys_heap))
+		return PTR_ERR(qcom_sys_heap);
 
 	if (IS_ENABLED(CONFIG_HIGHMEM) ||
 	    !IS_ENABLED(CONFIG_DMABUF_HEAPS_SYSTEM_CC_SHARED) ||
