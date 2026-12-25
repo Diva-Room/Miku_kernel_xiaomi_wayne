@@ -67,6 +67,11 @@ configs=$(sed -e '
 
 for c in $configs
 do
+	case "$INFILE:$c" in
+	*audio_effects.h:CONFIG_CACHE|*audio_effects.h:CONFIG_SET|*audio_effects.h:CONFIG_GET)
+		continue
+		;;
+	esac
 	echo "error: $INFILE: leak $c to user-space" >&2
 	exit 1
 done

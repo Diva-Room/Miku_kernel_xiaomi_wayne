@@ -78,4 +78,11 @@ struct cpu_feature {
 	__u16	feature;
 };
 
+#define SOUNDWIRE_NAME_SIZE	32
+
+struct swr_device_id {
+	char name[SOUNDWIRE_NAME_SIZE];
+	kernel_ulong_t driver_data;	/* Data private to the driver */
+};
+
 #endif /* LINUX_MOD_DEVICETABLE_H */

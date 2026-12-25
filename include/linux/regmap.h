@@ -765,6 +765,11 @@ struct regmap *__devm_regmap_init_slimbus(struct slim_device *slimbus,
 				 const struct regmap_config *config,
 				 struct lock_class_key *lock_key,
 				 const char *lock_name);
+struct swr_device;
+struct regmap *__devm_regmap_init_swr(struct swr_device *dev,
+				      const struct regmap_config *config,
+				      struct lock_class_key *lock_key,
+				      const char *lock_name);
 struct regmap *__devm_regmap_init_i3c(struct i3c_device *i3c,
 				 const struct regmap_config *config,
 				 struct lock_class_key *lock_key,
@@ -1247,6 +1252,10 @@ bool regmap_ac97_default_volatile(struct device *dev, unsigned int reg);
 #define devm_regmap_init_sdw_mbq_cfg(dev, sdw, config, mbq_config)	\
 	__regmap_lockdep_wrapper(__devm_regmap_init_sdw_mbq,		\
 				#config, dev, sdw, config, mbq_config)
+
+#define devm_regmap_init_swr(swr, config)				\
+	__regmap_lockdep_wrapper(__devm_regmap_init_swr, #config,	\
+				swr, config)
 
 /**
  * devm_regmap_init_slimbus() - Initialise managed register map
