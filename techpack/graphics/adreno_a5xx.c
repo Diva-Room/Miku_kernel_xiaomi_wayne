@@ -1659,10 +1659,9 @@ static int a5xx_microcode_load(struct adreno_device *adreno_dev)
 				upper_32_bits(gpuaddr));
 
 	/*
-	 * Do not invoke to load zap shader if MMU does
-	 * not support secure mode.
+	 * Load zap shader on targets that enable a zap-shader child node.
 	 */
-	if (!device->mmu.secured)
+	if (!adreno_dev->zap_enabled)
 		return 0;
 
 	if (adreno_dev->zap_loaded && !(ADRENO_FEATURE(adreno_dev,
@@ -2292,17 +2291,17 @@ static irqreturn_t a5xx_irq_handler(struct adreno_device *adreno_dev)
 	 * so don't touch it yet to avoid a storm
 	 */
 	kgsl_regwrite(device, A5XX_RBBM_INT_CLEAR_CMD,
-		status & ~A5XX_INT_RBBM_AHB_ERROR);
+		status & ~BIT(A5XX_INT_RBBM_AHB_ERROR));
 
 	/* Call the helper function for callbacks */
 	ret = adreno_irq_callbacks(adreno_dev, a5xx_irq_funcs, status);
 
 	trace_kgsl_a5xx_irq_status(adreno_dev, status);
 
-	/* Now chear AHB_ERROR if it was set */
-	if (status & A5XX_INT_RBBM_AHB_ERROR)
+	/* Now clear AHB_ERROR if it was set */
+	if (status & BIT(A5XX_INT_RBBM_AHB_ERROR))
 		kgsl_regwrite(device, A5XX_RBBM_INT_CLEAR_CMD,
-			A5XX_INT_RBBM_AHB_ERROR);
+			BIT(A5XX_INT_RBBM_AHB_ERROR));
 
 	return ret;
 }

@@ -931,7 +931,7 @@ struct adreno_device {
 	/** @ubwc_cfg: Pointer to hold struct qcom_ubwc_cfg_data fetched from
 	 * qcom_ubwc_config_get_data() API
 	 */
-	void *ubwc_cfg_data;
+	const void *ubwc_cfg_data;
 	/** @adreno_ubwc_props: Container of all UBWC props required to program NC_MODE_CNTL
 	 * registers
 	 */
@@ -2346,6 +2346,7 @@ u32 adreno_get_ahb_timeout_val(struct adreno_device *adreno_dev, u32 noc_timeout
  */
 static inline void adreno_llcc_slice_deactivate(struct adreno_device *adreno_dev)
 {
+#if IS_REACHABLE(CONFIG_QCOM_LLCC)
 	if (adreno_dev->gpu_llc_slice_enable && !IS_ERR_OR_NULL(adreno_dev->gpu_llc_slice))
 		llcc_slice_deactivate(adreno_dev->gpu_llc_slice);
 
@@ -2354,6 +2355,7 @@ static inline void adreno_llcc_slice_deactivate(struct adreno_device *adreno_dev
 
 	if (adreno_dev->gpumv_llc_slice_enable && !IS_ERR_OR_NULL(adreno_dev->gpumv_llc_slice))
 		llcc_slice_deactivate(adreno_dev->gpumv_llc_slice);
+#endif
 }
 
 /**

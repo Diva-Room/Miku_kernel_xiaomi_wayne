@@ -824,7 +824,7 @@ static struct kgsl_process_private *setup_fault_process(struct kgsl_device *devi
 	hw_ptbase = kgsl_mmu_get_current_ttbr0(&device->mmu, context);
 
 	/* if we have an input process, make sure the ptbases match */
-	if (process) {
+	if (process && kgsl_mmu_is_perprocess(&device->mmu)) {
 		int asid = kgsl_mmu_pagetable_get_asid(process->pagetable, context);
 
 		proc_ptbase = kgsl_mmu_pagetable_get_ttbr0(process->pagetable);

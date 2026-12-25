@@ -473,7 +473,8 @@ static int kgsl_va_minidump_callback(struct notifier_block *nb,
 	if (kgsl_add_driver_data_to_va_minidump(kgsl_driver.devp[0]))
 		return NOTIFY_BAD;
 
-	if (gpudev->add_to_va_minidump(adreno_dev))
+	if (gpudev->add_to_va_minidump &&
+	    gpudev->add_to_va_minidump(adreno_dev))
 		return NOTIFY_BAD;
 
 	return NOTIFY_OK;

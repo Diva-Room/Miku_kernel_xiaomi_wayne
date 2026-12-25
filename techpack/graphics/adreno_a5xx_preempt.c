@@ -309,6 +309,11 @@ void a5xx_preemption_schedule(struct adreno_device *adreno_dev)
 
 	kgsl_mutex_lock(&device->mutex);
 
+	if (!kgsl_state_is_awake(device)) {
+		kgsl_mutex_unlock(&device->mutex);
+		return;
+	}
+
 	if (adreno_in_preempt_state(adreno_dev, ADRENO_PREEMPT_COMPLETE))
 		_a5xx_preemption_done(adreno_dev);
 
