@@ -11,7 +11,11 @@
 #include "msm_adreno_devfreq.h"
 
 /* devfreq governor call window in usec */
-#define KGSL_GOVERNOR_CALL_INTERVAL 10000
+#define KGSL_GOVERNOR_CALL_INTERVAL 16000
+/* hold time in usec before governor-driven downscale after a ramp-up */
+#define KGSL_DOWNSCALE_HOLD_US 32000
+/* extended top-OPP hold in usec when a high min-freq QoS floor is active */
+#define KGSL_TOP_OPP_DOWNSCALE_HOLD_US 96000
 
 struct kgsl_power_stats {
 	u64 busy_time;
@@ -66,6 +70,8 @@ struct kgsl_pwrscale {
 	struct devfreq *bus_devfreq;
 	/** @devfreq_enabled: Whether or not devfreq is enabled */
 	bool devfreq_enabled;
+	/** @last_freq_up: Timestamp of last wake or frequency ramp-up */
+	ktime_t last_freq_up;
 };
 
 /**

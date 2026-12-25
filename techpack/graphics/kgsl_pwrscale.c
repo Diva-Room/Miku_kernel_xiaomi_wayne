@@ -6,6 +6,7 @@
 
 #include <linux/devfreq.h>
 #include <linux/devfreq_cooling.h>
+#include <linux/pm_qos.h>
 #include <linux/slab.h>
 
 #include "kgsl_bus.h"
@@ -91,6 +92,7 @@ void kgsl_pwrscale_wake(struct kgsl_device *device)
 
 	psc->next_governor_call = ktime_add_us(psc->time,
 			KGSL_GOVERNOR_CALL_INTERVAL);
+	psc->last_freq_up = psc->time;
 
 	/* to call devfreq_resume_device() from a kernel thread */
 	queue_work(psc->devfreq_wq, &psc->devfreq_resume_ws);
@@ -255,18 +257,75 @@ static int kgsl_devfreq_target(struct device *dev, unsigned long *freq, u32 flag
 	rec_freq = *freq;
 
 	kgsl_mutex_lock(&device->mutex);
+	if (device->state == KGSL_STATE_SLUMBER ||
+	    device->state == KGSL_STATE_SUSPEND) {
+		*freq = kgsl_pwrctrl_active_freq(pwr);
+		kgsl_mutex_unlock(&device->mutex);
+		return 0;
+	}
 	cur_freq = kgsl_pwrctrl_active_freq(pwr);
 	level = pwr->active_pwrlevel;
 
 	/* If the governor recommends a new frequency, update it here */
 	if (rec_freq != cur_freq) {
-		for (i = 0; i < pwr->num_pwrlevels; i++)
-			if (rec_freq == pwr->pwrlevels[i].gpu_freq) {
-				level = i;
-				break;
+		if (flags & DEVFREQ_FLAG_LEAST_UPPER_BOUND) {
+			level = pwr->num_pwrlevels - 1;
+			for (i = 0; i < pwr->num_pwrlevels; i++) {
+				if (pwr->pwrlevels[i].gpu_freq <= rec_freq) {
+					level = i;
+					break;
+				}
 			}
-		if (level != pwr->active_pwrlevel)
+		} else {
+			level = 0;
+			for (i = 0; i < pwr->num_pwrlevels; i++) {
+				if (pwr->pwrlevels[i].gpu_freq >= rec_freq)
+					level = i;
+				else
+					break;
+			}
+		}
+		if (level > pwr->active_pwrlevel) {
+			u32 cap_level = max_t(u32, pwr->max_pwrlevel,
+					max_t(u32, READ_ONCE(pwr->thermal_pwrlevel),
+					      READ_ONCE(pwr->pmqos_max_pwrlevel)));
+			s32 qos_max_khz = dev_pm_qos_read_value(&device->pdev->dev,
+					DEV_PM_QOS_MAX_FREQUENCY);
+			bool cap_exceeded = (pwr->active_pwrlevel < cap_level) ||
+				(qos_max_khz != PM_QOS_MAX_FREQUENCY_DEFAULT_VALUE &&
+				 qos_max_khz > 0 &&
+				 (u64)qos_max_khz * 1000ULL < cur_freq);
+
+			if (!cap_exceeded) {
+				u64 hold_us = KGSL_DOWNSCALE_HOLD_US;
+
+				if (pwr->active_pwrlevel == 0 && pwr->num_pwrlevels > 1) {
+					s32 qos_min_khz = dev_pm_qos_read_value(
+							&device->pdev->dev,
+							DEV_PM_QOS_MIN_FREQUENCY);
+
+					if (qos_min_khz > 0 &&
+					    (u64)qos_min_khz * 1000ULL >=
+					    pwr->pwrlevels[1].gpu_freq)
+						hold_us = KGSL_TOP_OPP_DOWNSCALE_HOLD_US;
+				}
+
+				if (ktime_before(ktime_get(),
+						 ktime_add_us(pwrscale->last_freq_up,
+							      hold_us)))
+					level = pwr->active_pwrlevel;
+				else if (level > pwr->active_pwrlevel + 1)
+					level = pwr->active_pwrlevel + 1;
+			}
+		}
+
+		if (level != pwr->active_pwrlevel) {
+			u32 prev_level = pwr->active_pwrlevel;
+
 			kgsl_pwrctrl_pwrlevel_change(device, level);
+			if (pwr->active_pwrlevel < prev_level)
+				pwrscale->last_freq_up = ktime_get();
+		}
 	}
 
 	*freq = kgsl_pwrctrl_active_freq(pwr);
@@ -326,6 +385,8 @@ static int kgsl_devfreq_get_dev_status(struct device *dev,
 	tmp2 = ktime_get();
 	stat->total_time = ktime_us_delta(tmp2, pwrscale->time);
 	pwrscale->time = tmp1;
+	pwrscale->next_governor_call = ktime_add_us(tmp2,
+			KGSL_GOVERNOR_CALL_INTERVAL);
 
 	stat->busy_time = pwrscale->accum_stats.busy_time;
 
@@ -726,8 +787,8 @@ static inline void kgsl_gpu_governor_cleanup(void)
 }
 
 struct devfreq_simple_ondemand_data ondemand_data = {
-	.upthreshold = 50,
-	.downdifferential = 10,
+	.upthreshold = 35,
+	.downdifferential = 20,
 };
 
 /**
@@ -822,7 +883,7 @@ static int kgsl_pwrscale_governor_init(struct kgsl_device *device, struct platfo
 		pwrscale->freq_table[i] = pwr->pwrlevels[i].gpu_freq;
 
 	if (!strcmp(governor, "simple_ondemand")) {
-		gpu_profile->profile.polling_ms = 50;
+		gpu_profile->profile.polling_ms = 16;
 		data = &ondemand_data;
 	} else if (!strcmp(governor, "msm-adreno-tz")) {
 		gpu_profile->profile.polling_ms = 10;
