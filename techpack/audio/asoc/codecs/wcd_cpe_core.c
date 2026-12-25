@@ -12,6 +12,7 @@
 #include <linux/delay.h>
 #include <linux/pm_qos.h>
 #include <linux/dma-mapping.h>
+#include <linux/of_device.h>
 #include <linux/dma-map-ops.h>
 #include <sound/soc.h>
 #include <sound/info.h>
@@ -2031,7 +2032,7 @@ struct wcd_cpe_core *wcd_cpe_init(const char *img_fname,
 	core->dev->coherent_dma_mask = DMA_BIT_MASK(32);
 	core->dev->dma_mask = &wcd_cpe_dma_mask;
 
-	arch_setup_dma_ops(core->dev, 0);
+	of_dma_configure(core->dev, core->dev->of_node, true);
 	core->cpe_dump_v_addr = dma_alloc_coherent(core->dev,
 						   core->hw_info.dram_size,
 						   &core->cpe_dump_addr,

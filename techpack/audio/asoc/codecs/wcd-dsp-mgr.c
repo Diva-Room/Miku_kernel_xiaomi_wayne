@@ -10,6 +10,7 @@
 #include <linux/debugfs.h>
 #include <linux/component.h>
 #include <linux/dma-mapping.h>
+#include <linux/of_device.h>
 #include <linux/dma-map-ops.h>
 #include <soc/qcom/ramdump.h>
 #include <sound/wcd-dsp-mgr.h>
@@ -1258,7 +1259,7 @@ static int wdsp_mgr_probe(struct platform_device *pdev)
 	wdsp->ready_status = WDSP_SSR_STATUS_READY;
 	INIT_WORK(&wdsp->ssr_work, wdsp_ssr_work_fn);
 	init_completion(&wdsp->ready_compl);
-	arch_setup_dma_ops(wdsp->mdev, 0);
+	of_dma_configure(wdsp->mdev, wdsp->mdev->of_node, true);
 	dev_set_drvdata(mdev, wdsp);
 
 	ret = component_master_add_with_match(mdev, &wdsp_master_ops,

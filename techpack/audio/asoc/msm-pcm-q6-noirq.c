@@ -16,6 +16,8 @@
 #include <linux/dma-mapping.h>
 #include <linux/dma-buf.h>
 
+MODULE_IMPORT_NS("DMA_BUF");
+
 #include <sound/core.h>
 #include <sound/soc.h>
 #include <sound/soc-dapm.h>

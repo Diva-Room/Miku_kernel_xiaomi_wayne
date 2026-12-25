@@ -9,6 +9,7 @@
 #include <linux/debugfs.h>
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
+#include <linux/of_device.h>
 #include <linux/dma-map-ops.h>
 #include <linux/bitops.h>
 #include <linux/spi/spi.h>
@@ -1575,7 +1576,7 @@ static int wcd_spi_probe(struct spi_device *spi)
 	arch_setup_spi_archdata(spi);
 #endif
 
-	arch_setup_dma_ops(&spi->dev, true);
+	of_dma_configure(&spi->dev, spi->dev.of_node, true);
 	wcd_spi->spi = spi;
 	spi_set_drvdata(spi, wcd_spi);
 
