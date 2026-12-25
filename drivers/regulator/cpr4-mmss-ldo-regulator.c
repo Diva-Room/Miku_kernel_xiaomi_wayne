@@ -621,7 +621,7 @@ static int cpr4_mmss_init_controller(struct cpr3_controller *ctrl)
 
 	/* iface_clk is optional for sdm660 */
 	ctrl->iface_clk = NULL;
-	ctrl->bus_clk = devm_clk_get(ctrl->dev, "bus_clk");
+	ctrl->bus_clk = devm_clk_get_optional(ctrl->dev, "bus_clk");
 	if (IS_ERR(ctrl->bus_clk)) {
 		rc = PTR_ERR(ctrl->bus_clk);
 		if (rc != -EPROBE_DEFER)
