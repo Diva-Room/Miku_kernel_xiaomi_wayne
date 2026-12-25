@@ -14,9 +14,14 @@
 #include <linux/slab.h>
 #include <linux/uaccess.h>
 #include <linux/io.h>
+#include <linux/mm.h>
 #include <linux/firmware/qcom/qcom_scm.h>
+#if IS_REACHABLE(CONFIG_UIO)
+#include <linux/uio_driver.h>
+#endif
 
 #define QCOM_RMTFS_MEM_DEV_MAX	(MINORMASK + 1)
+#define QCOM_RMTFS_CLIENT_ID_MPSS	1
 #define NUM_MAX_VMIDS		2
 
 static dev_t qcom_rmtfs_mem_major;
@@ -24,6 +29,9 @@ static dev_t qcom_rmtfs_mem_major;
 struct qcom_rmtfs_mem {
 	struct device dev;
 	struct cdev cdev;
+#if IS_REACHABLE(CONFIG_UIO)
+	struct uio_info *uio;
+#endif
 
 	void *base;
 	phys_addr_t addr;
@@ -168,6 +176,28 @@ static void qcom_rmtfs_mem_release_device(struct device *dev)
 	kfree(rmtfs_mem);
 }
 
+#if IS_REACHABLE(CONFIG_UIO)
+static int qcom_rmtfs_mem_uio_mmap_prepare(struct uio_info *info,
+					   struct vm_area_desc *desc)
+{
+	struct uio_mem *mem;
+
+	if (desc->pgoff >= MAX_UIO_MAPS)
+		return -EINVAL;
+
+	mem = &info->mem[desc->pgoff];
+	if (!mem->size || (mem->addr & ~PAGE_MASK))
+		return -EINVAL;
+
+	if (vma_desc_size(desc) > mem->size)
+		return -EINVAL;
+
+	desc->page_prot = pgprot_writecombine(desc->page_prot);
+	mmap_action_remap_full(desc, mem->addr >> PAGE_SHIFT);
+	return 0;
+}
+#endif
+
 static int qcom_rmtfs_mem_probe(struct platform_device *pdev)
 {
 	struct device_node *node = pdev->dev.of_node;
@@ -278,10 +308,49 @@ static int qcom_rmtfs_mem_probe(struct platform_device *pdev)
 		}
 	}
 
+#if IS_REACHABLE(CONFIG_UIO)
+	if (client_id == QCOM_RMTFS_CLIENT_ID_MPSS) {
+		struct uio_info *uio;
+
+		uio = devm_kzalloc(&pdev->dev, sizeof(*uio), GFP_KERNEL);
+		if (!uio) {
+			ret = -ENOMEM;
+			goto revoke_perms;
+		}
+
+		uio->name = "rmtfs";
+		uio->version = "1.0";
+		uio->mem[0].addr = rmtfs_mem->addr;
+		uio->mem[0].size = rmtfs_mem->size;
+		uio->mem[0].memtype = UIO_MEM_PHYS;
+		uio->mmap_prepare = qcom_rmtfs_mem_uio_mmap_prepare;
+
+		ret = uio_register_device(&pdev->dev, uio);
+		if (ret) {
+			dev_err(&pdev->dev, "failed to register UIO device: %d\n", ret);
+			goto revoke_perms;
+		}
+
+		rmtfs_mem->uio = uio;
+	}
+#endif
+
 	dev_set_drvdata(&pdev->dev, rmtfs_mem);
 
 	return 0;
 
+#if IS_REACHABLE(CONFIG_UIO)
+revoke_perms:
+	if (rmtfs_mem->perms) {
+		struct qcom_scm_vmperm perm = {
+			.vmid = QCOM_SCM_VMID_HLOS,
+			.perm = QCOM_SCM_PERM_RW,
+		};
+
+		qcom_scm_assign_mem(rmtfs_mem->addr, rmtfs_mem->size,
+				    &rmtfs_mem->perms, &perm, 1);
+	}
+#endif
 remove_cdev:
 	cdev_device_del(&rmtfs_mem->cdev, &rmtfs_mem->dev);
 put_device:
@@ -294,6 +363,11 @@ static void qcom_rmtfs_mem_remove(struct platform_device *pdev)
 {
 	struct qcom_rmtfs_mem *rmtfs_mem = dev_get_drvdata(&pdev->dev);
 	struct qcom_scm_vmperm perm;
+
+#if IS_REACHABLE(CONFIG_UIO)
+	if (rmtfs_mem->uio)
+		uio_unregister_device(rmtfs_mem->uio);
+#endif
 
 	if (rmtfs_mem->perms) {
 		perm.vmid = QCOM_SCM_VMID_HLOS;
