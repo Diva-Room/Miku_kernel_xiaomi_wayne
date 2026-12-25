@@ -11,6 +11,7 @@
 #include <linux/device.h>
 #include <linux/fault-inject.h>
 #include <linux/debugfs.h>
+#include <linux/pm_runtime.h>
 
 #include <linux/mmc/core.h>
 #include <linux/mmc/card.h>
@@ -515,6 +516,7 @@ struct mmc_host {
 	struct timer_list	retune_timer;	/* for periodic re-tuning */
 
 	bool			trigger_card_event; /* card_event necessary */
+	bool			dead;		/* host registers inaccessible */
 
 	struct mmc_card		*card;		/* device attached to this host */
 
@@ -616,6 +618,11 @@ mmc_from_crypto_profile(struct blk_crypto_profile *profile)
 #define mmc_dev(x)	((x)->parent)
 #define mmc_classdev(x)	(&(x)->class_dev)
 #define mmc_hostname(x)	(dev_name(&(x)->class_dev))
+
+static inline bool mmc_host_inaccessible(struct mmc_host *host)
+{
+	return READ_ONCE(host->dead) || !pm_runtime_active(mmc_dev(host));
+}
 
 void mmc_detect_change(struct mmc_host *, unsigned long delay);
 void mmc_request_done(struct mmc_host *, struct mmc_request *);

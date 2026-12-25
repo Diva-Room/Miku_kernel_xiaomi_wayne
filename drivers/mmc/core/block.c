@@ -2355,6 +2355,11 @@ enum mmc_issued mmc_blk_mq_issue_rq(struct mmc_queue *mq, struct request *req)
 	struct mmc_host *host = card->host;
 	int ret;
 
+	if (mmc_host_inaccessible(host) ||
+	    !pm_runtime_active(&card->dev) ||
+	    mmc_card_suspended(card))
+		return MMC_REQ_FAILED_TO_START;
+
 	ret = mmc_blk_part_switch(card, md->part_type);
 	if (ret)
 		return MMC_REQ_FAILED_TO_START;
@@ -3266,7 +3271,10 @@ static void mmc_blk_remove(struct mmc_card *card)
 	pm_runtime_get_sync(&card->dev);
 	if (md->part_curr != md->part_type) {
 		mmc_claim_host(card->host);
-		mmc_blk_part_switch(card, md->part_type);
+		if (!mmc_host_inaccessible(card->host) &&
+		    pm_runtime_active(&card->dev) &&
+		    !mmc_card_suspended(card))
+			mmc_blk_part_switch(card, md->part_type);
 		mmc_release_host(card->host);
 	}
 	if (!mmc_card_sd_combo(card))

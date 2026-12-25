@@ -2265,7 +2265,8 @@ void mmc_rescan(struct work_struct *work)
 
 	if (host->trigger_card_event && host->ops->card_event) {
 		mmc_claim_host(host);
-		host->ops->card_event(host);
+		if (!mmc_host_inaccessible(host))
+			host->ops->card_event(host);
 		mmc_release_host(host);
 		host->trigger_card_event = false;
 	}
@@ -2281,6 +2282,12 @@ void mmc_rescan(struct work_struct *work)
 		goto out;
 
 	mmc_claim_host(host);
+	if (mmc_host_inaccessible(host)) {
+		mmc_release_host(host);
+		if (!READ_ONCE(host->dead))
+			mmc_detect_change(host, msecs_to_jiffies(200));
+		goto out;
+	}
 	if (mmc_card_is_removable(host) && host->ops->get_cd &&
 			host->ops->get_cd(host) == 0) {
 		mmc_power_off(host);

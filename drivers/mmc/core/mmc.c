@@ -2087,6 +2087,13 @@ static void mmc_detect(struct mmc_host *host)
 
 	mmc_get_card(host->card, NULL);
 
+	if (mmc_host_inaccessible(host) ||
+	    !pm_runtime_active(&host->card->dev) ||
+	    mmc_card_suspended(host->card)) {
+		mmc_put_card(host->card, NULL);
+		return;
+	}
+
 	/*
 	 * Just check if our card has been removed.
 	 */
@@ -2146,6 +2153,11 @@ static int _mmc_suspend(struct mmc_host *host, enum mmc_poweroff_type pm_type)
 
 	if (mmc_card_suspended(host->card))
 		goto out;
+
+	if (mmc_host_inaccessible(host)) {
+		err = -EIO;
+		goto out;
+	}
 
 	/*
 	 * For the undervoltage case, we care more about device integrity.
@@ -2217,9 +2229,17 @@ static int _mmc_resume(struct mmc_host *host)
 	if (!mmc_card_suspended(host->card))
 		goto out;
 
+	if (mmc_host_inaccessible(host)) {
+		err = -EIO;
+		goto out;
+	}
+
 	mmc_power_up(host, host->card->ocr);
 	err = mmc_init_card(host, host->card->ocr, host->card);
-	mmc_card_clr_suspended(host->card);
+	if (err)
+		mmc_power_off(host);
+	else
+		mmc_card_clr_suspended(host->card);
 
 out:
 	mmc_release_host(host);
@@ -2294,7 +2314,7 @@ static int mmc_runtime_resume(struct mmc_host *host)
 		pr_err("%s: error %d doing runtime resume\n",
 			mmc_hostname(host), err);
 
-	return 0;
+	return err;
 }
 
 static bool mmc_card_can_reset(struct mmc_card *card)

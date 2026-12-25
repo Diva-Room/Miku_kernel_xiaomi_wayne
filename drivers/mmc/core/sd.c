@@ -1619,6 +1619,13 @@ static void mmc_sd_detect(struct mmc_host *host)
 
 	mmc_get_card(host->card, NULL);
 
+	if (mmc_host_inaccessible(host) ||
+	    !pm_runtime_active(&host->card->dev) ||
+	    mmc_card_suspended(host->card)) {
+		mmc_put_card(host->card, NULL);
+		return;
+	}
+
 	/*
 	 * Just check if our card has been removed.
 	 */
@@ -1713,6 +1720,11 @@ static int _mmc_sd_suspend(struct mmc_host *host)
 	if (mmc_card_suspended(card))
 		goto out;
 
+	if (mmc_host_inaccessible(host)) {
+		err = -EIO;
+		goto out;
+	}
+
 	if (sd_can_poweroff_notify(card))
 		err = sd_poweroff_notify(card);
 	else if (!mmc_host_is_spi(host))
@@ -1770,9 +1782,17 @@ static int _mmc_sd_resume(struct mmc_host *host)
 	if (!mmc_card_suspended(host->card))
 		goto out;
 
+	if (mmc_host_inaccessible(host)) {
+		err = -EIO;
+		goto out;
+	}
+
 	mmc_power_up(host, host->card->ocr);
 	err = mmc_sd_init_card(host, host->card->ocr, host->card);
-	mmc_card_clr_suspended(host->card);
+	if (err)
+		mmc_power_off(host);
+	else
+		mmc_card_clr_suspended(host->card);
 
 out:
 	mmc_release_host(host);
@@ -1818,7 +1838,7 @@ static int mmc_sd_runtime_resume(struct mmc_host *host)
 		pr_err("%s: error %d doing runtime resume\n",
 			mmc_hostname(host), err);
 
-	return 0;
+	return err;
 }
 
 static int mmc_sd_hw_reset(struct mmc_host *host)
