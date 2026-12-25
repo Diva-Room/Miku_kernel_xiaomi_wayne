@@ -951,13 +951,20 @@ static irqreturn_t msm_cpp_irq(int irq_num, void *data)
 	if (irq_status & 0x8) {
 		tx_level = msm_camera_io_r(cpp_dev->base +
 			MSM_CPP_MICRO_FIFO_TX_STAT) >> 2;
-		if (tx_level < MSM_CPP_TX_FIFO_LEVEL) {
+		if (tx_level <= MSM_CPP_TX_FIFO_LEVEL) {
 			for (i = 0; i < tx_level; i++) {
 				tx_fifo[i] = msm_camera_io_r(cpp_dev->base +
 					MSM_CPP_MICRO_FIFO_TX_DATA);
 			}
 		} else {
-			pr_err("Fatal invalid tx level %d\n", tx_level);
+			uint32_t drain = min_t(uint32_t, tx_level,
+				MSM_CPP_TX_FIFO_LEVEL);
+
+			pr_err_ratelimited("Fatal invalid tx level %d\n",
+				tx_level);
+			for (i = 0; i < drain; i++)
+				msm_camera_io_r(cpp_dev->base +
+					MSM_CPP_MICRO_FIFO_TX_DATA);
 			goto err;
 		}
 		spin_lock_irqsave(&cpp_dev->tasklet_lock, flags);
@@ -982,7 +989,8 @@ static irqreturn_t msm_cpp_irq(int irq_num, void *data)
 		spin_unlock_irqrestore(&cpp_dev->tasklet_lock, flags);
 
 		tasklet_schedule(&cpp_dev->cpp_tasklet);
-	} else if (irq_status & 0x7C0) {
+	}
+	if (irq_status & 0x7C0) {
 		pr_debug("irq_status: 0x%x\n", irq_status);
 		pr_debug("DEBUG_SP: 0x%x\n",
 			msm_camera_io_r(cpp_dev->base + 0x40));
@@ -1050,7 +1058,8 @@ static void msm_cpp_do_tasklet(unsigned long data)
 		spin_unlock_irqrestore(&cpp_dev->tasklet_lock, flags);
 
 		for (i = 0; i < tx_level; i++) {
-			if (tx_fifo[i] == MSM_CPP_MSG_ID_CMD) {
+			if (tx_fifo[i] == MSM_CPP_MSG_ID_CMD &&
+			    i + 2 < tx_level) {
 				cmd_len = tx_fifo[i+1];
 				msg_id = tx_fifo[i+2];
 				if (msg_id == MSM_CPP_MSG_ID_FRAME_ACK) {
@@ -1065,6 +1074,11 @@ static void msm_cpp_do_tasklet(unsigned long data)
 					CPP_DBG("delete timer.\n");
 					msm_cpp_timer_queue_update(cpp_dev);
 					msm_cpp_notify_frame_done(cpp_dev, 0);
+				} else if (msg_id ==
+					MSM_CPP_MSG_ID_INVALID_CMD) {
+					pr_warn_ratelimited("CPP invalid cmd 0x%x\n",
+						(i + 3 < tx_level) ?
+						tx_fifo[i + 3] : 0);
 				}
 				i += cmd_len + 2;
 			}
@@ -4710,7 +4724,12 @@ static int cpp_probe(struct platform_device *pdev)
 	cpp_dev->msm_sd.sd.entity.group_id = MSM_CAMERA_SUBDEV_CPP;
 	cpp_dev->msm_sd.sd.entity.name = pdev->name;
 	cpp_dev->msm_sd.close_seq = MSM_SD_CLOSE_3RD_CATEGORY;
-	msm_sd_register(&cpp_dev->msm_sd);
+	rc = msm_sd_register(&cpp_dev->msm_sd);
+	if (rc < 0) {
+		pr_err("%s: msm_sd_register error = %d\n", __func__, rc);
+		cpp_release_hardware(cpp_dev);
+		goto bus_de_init;
+	}
 	msm_cam_copy_v4l2_subdev_fops(&msm_cpp_v4l2_subdev_fops);
 	msm_cpp_v4l2_subdev_fops.unlocked_ioctl = msm_cpp_subdev_fops_ioctl;
 #ifdef CONFIG_COMPAT
@@ -4718,8 +4737,11 @@ static int cpp_probe(struct platform_device *pdev)
 		msm_cpp_subdev_fops_compat_ioctl;
 #endif
 
-	cpp_dev->msm_sd.sd.devnode->fops = &msm_cpp_v4l2_subdev_fops;
-	cpp_dev->msm_sd.sd.entity.revision = cpp_dev->msm_sd.sd.devnode->num;
+	if (cpp_dev->msm_sd.sd.devnode) {
+		cpp_dev->msm_sd.sd.devnode->fops = &msm_cpp_v4l2_subdev_fops;
+		cpp_dev->msm_sd.sd.entity.revision =
+			cpp_dev->msm_sd.sd.devnode->num;
+	}
 
 	msm_camera_io_w(0x0, cpp_dev->base +
 					   MSM_CPP_MICRO_IRQGEN_MASK);
@@ -4774,7 +4796,6 @@ cpp_probe_init_error:
 	media_entity_cleanup(&cpp_dev->msm_sd.sd.entity);
 	msm_sd_unregister(&cpp_dev->msm_sd);
 get_reset_err:
-	reset_control_put(cpp_dev->micro_iface_reset);
 get_reg_err:
 	msm_camera_put_clk_info(pdev, &cpp_dev->clk_info, &cpp_dev->cpp_clk,
 		cpp_dev->num_clks);
@@ -4834,8 +4855,6 @@ static void cpp_device_remove(struct platform_device *dev)
 	msm_camera_unregister_bus_client(CAM_BUS_CLIENT_CPP);
 	mutex_destroy(&cpp_dev->mutex);
 	kfree(cpp_dev->work);
-
-	reset_control_put(cpp_dev->micro_iface_reset);
 
 	destroy_workqueue(cpp_dev->timer_wq);
 	kfree(cpp_dev->cpp_clk);
