@@ -361,6 +361,12 @@ static inline int __msm_sd_register_subdev(struct v4l2_subdev *sd)
 	if (!msm_v4l2_dev || !sd || !sd->name[0])
 		return -EINVAL;
 
+#if defined(CONFIG_MEDIA_CONTROLLER)
+	if (sd->entity.function == MEDIA_ENT_F_UNKNOWN ||
+	    sd->entity.function == MEDIA_ENT_F_V4L2_SUBDEV_UNKNOWN)
+		sd->entity.function = MEDIA_ENT_F_PROC_VIDEO_ISP;
+#endif
+
 	rc = v4l2_device_register_subdev(msm_v4l2_dev, sd);
 	if (rc < 0) {
 		pr_err("v4l2_device_register_subdev: failed for %s\n",
