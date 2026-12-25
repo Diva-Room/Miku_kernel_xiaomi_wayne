@@ -10,6 +10,7 @@
 #define pr_fmt(fmt)	"%s: " fmt, __func__
 
 #include <linux/clk.h>
+#include <linux/clk-provider.h>
 #include <linux/debugfs.h>
 #include <linux/delay.h>
 #include <linux/hrtimer.h>
@@ -1802,8 +1803,17 @@ static int mdss_mdp_irq_clk_setup(struct mdss_data_type *mdata)
 	mdss_mdp_irq_clk_register(mdata, "throttle_bus_clk",
 				  MDSS_CLK_THROTTLE_AXI);
 
-	/* Setting the default clock rate to the max supported.*/
-	mdss_mdp_set_clk_rate(mdata->max_mdp_clk_rate, false);
+	{
+		struct clk *core_clk = mdss_mdp_get_clk(MDSS_CLK_MDP_CORE);
+		unsigned long boot_rate = core_clk ? clk_get_rate(core_clk) : 0;
+
+		if (core_clk && __clk_is_enabled(core_clk) && boot_rate) {
+			mdata->mdp_clk_rate = boot_rate;
+		} else {
+			/* Setting the default clock rate to the max supported. */
+			mdss_mdp_set_clk_rate(mdata->max_mdp_clk_rate, false);
+		}
+	}
 	pr_debug("mdp clk rate=%ld\n",
 		mdss_mdp_get_clk_rate(MDSS_CLK_MDP_CORE, false));
 
