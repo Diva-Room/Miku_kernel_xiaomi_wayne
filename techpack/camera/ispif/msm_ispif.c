@@ -16,6 +16,8 @@
 #include <linux/module.h>
 #include <linux/jiffies.h>
 #include <linux/of.h>
+#include <linux/pm_domain.h>
+#include <linux/pm_runtime.h>
 #include <linux/videodev2.h>
 #include <linux/platform_device.h>
 #include <linux/gpio.h>
@@ -294,30 +296,64 @@ static long msm_ispif_subdev_ioctl(struct v4l2_subdev *sd,
 	return msm_ispif_subdev_ioctl_unlocked(sd, cmd, arg);
 }
 #endif
-static void msm_ispif_put_regulator(struct ispif_device *ispif_dev)
+static void __put_vdd_array(struct msm_cam_regulator *regs, int *count)
 {
 	int i;
 
-	for (i = 0; i < ispif_dev->ispif_vdd_count; i++) {
-		regulator_put(ispif_dev->ispif_vdd[i]);
-		ispif_dev->ispif_vdd[i] = NULL;
+	for (i = *count - 1; i >= 0; i--) {
+		if (regs[i].pd_attached && regs[i].pd_dev) {
+			dev_pm_domain_detach(regs[i].pd_dev, true);
+			regs[i].pd_dev = NULL;
+			regs[i].pd_attached = false;
+		} else if (!IS_ERR_OR_NULL(regs[i].vdd)) {
+			regulator_put(regs[i].vdd);
+			regs[i].vdd = NULL;
+		}
+		regs[i].name = NULL;
 	}
-	for (i = 0; i < ispif_dev->vfe_vdd_count; i++) {
-		regulator_put(ispif_dev->vfe_vdd[i]);
-		ispif_dev->vfe_vdd[i] = NULL;
-	}
+	*count = 0;
+}
+
+static void msm_ispif_put_regulator(struct ispif_device *ispif_dev)
+{
+	__put_vdd_array(ispif_dev->vfe_vdd, &ispif_dev->vfe_vdd_count);
+	__put_vdd_array(ispif_dev->ispif_vdd, &ispif_dev->ispif_vdd_count);
 }
 
 static inline int __get_vdd(struct platform_device *pdev,
-				struct regulator **reg, const char *vdd)
+				struct msm_cam_regulator *reg, const char *vdd)
 {
 	int rc = 0;
-	*reg = regulator_get(&pdev->dev, vdd);
-	if (IS_ERR_OR_NULL(*reg)) {
-		rc = PTR_ERR(*reg);
+
+	reg->name = vdd;
+	if (of_property_match_string(pdev->dev.of_node, "power-domain-names",
+				     vdd) >= 0) {
+		if (pdev->dev.pm_domain) {
+			reg->pd_dev = &pdev->dev;
+			if (!pm_runtime_enabled(&pdev->dev))
+				pm_runtime_enable(&pdev->dev);
+		} else {
+			reg->pd_dev = dev_pm_domain_attach_by_name(&pdev->dev,
+								   vdd);
+			if (IS_ERR_OR_NULL(reg->pd_dev)) {
+				rc = IS_ERR(reg->pd_dev) ?
+					PTR_ERR(reg->pd_dev) : -EINVAL;
+				pr_err("%s: Power domain %s attach failed %d\n",
+					__func__, vdd, rc);
+				reg->pd_dev = NULL;
+				return rc;
+			}
+			reg->pd_attached = true;
+		}
+		return 0;
+	}
+
+	reg->vdd = regulator_get(&pdev->dev, vdd);
+	if (IS_ERR_OR_NULL(reg->vdd)) {
+		rc = PTR_ERR(reg->vdd);
 		rc = rc ? rc : -EINVAL;
 		pr_err("%s: Regulator %s get failed %d\n", __func__, vdd, rc);
-		*reg = NULL;
+		reg->vdd = NULL;
 	}
 	return rc;
 }
@@ -335,13 +371,13 @@ static int msm_ispif_get_regulator_info(struct ispif_device *ispif_dev,
 
 	count = of_property_count_strings(of_node,
 					"qcom,vdd-names");
-	if (count == 0) {
+	if (count <= 0) {
 		pr_err("%s: no regulators found\n", __func__);
 		return -EINVAL;
 	}
 
 	if (WARN_ON(count > (ISPIF_VDD_INFO_MAX + ISPIF_VFE_VDD_INFO_MAX)))
-		pr_err("%s: count is greater is 4\n", __func__);
+		pr_err("%s: count exceeds maximum\n", __func__);
 	ispif_dev->vfe_vdd_count = 0;
 	ispif_dev->ispif_vdd_count = 0;
 
@@ -350,15 +386,16 @@ static int msm_ispif_get_regulator_info(struct ispif_device *ispif_dev,
 				of_node, "qcom,vdd-names",
 				i, &vdd_name);
 		if (rc < 0) {
-			pr_err("%s: read property qcom,ispif-vdd-names at index %d failed\n",
+			pr_err("%s: read property qcom,vdd-names at index %d failed\n",
 				__func__, i);
 			goto err;
 		}
 		if (strnstr(vdd_name, "vfe", strlen(vdd_name))) {
 			if (WARN_ON((ispif_dev->vfe_vdd_count >=
 				ISPIF_VFE_VDD_INFO_MAX))) {
-				pr_err("%s: count is greater is 4\n", __func__);
-				return -EINVAL;
+				pr_err("%s: vfe vdd count exceeds max\n", __func__);
+				rc = -EINVAL;
+				goto err;
 			}
 			rc = __get_vdd(pdev,
 				&ispif_dev->vfe_vdd[ispif_dev->vfe_vdd_count],
@@ -366,10 +403,11 @@ static int msm_ispif_get_regulator_info(struct ispif_device *ispif_dev,
 			if (rc == 0)
 				ispif_dev->vfe_vdd_count++;
 		} else {
-			if (WARN_ON((ispif_dev->vfe_vdd_count >=
-				ISPIF_VFE_VDD_INFO_MAX))) {
-				pr_err("%s: count is greater is 4\n", __func__);
-				return -EINVAL;
+			if (WARN_ON((ispif_dev->ispif_vdd_count >=
+				ISPIF_VDD_INFO_MAX))) {
+				pr_err("%s: ispif vdd count exceeds max\n", __func__);
+				rc = -EINVAL;
+				goto err;
 			}
 			rc = __get_vdd(pdev,
 				&ispif_dev->ispif_vdd
@@ -383,42 +421,20 @@ static int msm_ispif_get_regulator_info(struct ispif_device *ispif_dev,
 	}
 	return 0;
 err:
-	for (i = 0; i < ispif_dev->vfe_vdd_count; i++) {
-		regulator_put(ispif_dev->vfe_vdd[i]);
-		ispif_dev->vfe_vdd[i] = NULL;
-	}
-	for (i = 0; i < ispif_dev->ispif_vdd_count; i++) {
-		regulator_put(ispif_dev->ispif_vdd[i]);
-		ispif_dev->ispif_vdd[i] = NULL;
-	}
-	ispif_dev->ispif_vdd_count = 0;
-	ispif_dev->vfe_vdd_count = 0;
+	msm_ispif_put_regulator(ispif_dev);
 	return rc;
 }
 
-static int msm_ispif_set_regulators(struct regulator **regs, int count,
+static int msm_ispif_set_regulators(struct msm_cam_regulator *regs, int count,
 	uint8_t enable)
 {
-	int rc = 0;
-	int i;
+	if (!count)
+		return 0;
 
-	for (i = 0; i < count; i++) {
-		if (enable) {
-			rc = regulator_enable(regs[i]);
-			if (rc)
-				goto err;
-		} else {
-			rc |= regulator_disable(regs[i]);
-		}
-	}
-	if (rc)
-		pr_err("%s: Regulator disable failed\n", __func__);
-	return rc;
-err:
-	pr_err("%s: Regulator enable failed\n", __func__);
-	for (i--; i >= 0; i--)
-		regulator_disable(regs[i]);
-	return rc;
+	if (enable)
+		return msm_camera_regulator_enable(regs, count, 1);
+
+	return msm_camera_regulator_disable(regs, count, 1);
 }
 
 static int msm_ispif_reset_hw(struct ispif_device *ispif)
@@ -2094,7 +2110,8 @@ static int ispif_probe(struct platform_device *pdev)
 #ifdef CONFIG_COMPAT
 	msm_ispif_v4l2_subdev_fops.compat_ioctl32 = msm_ispif_subdev_fops_ioctl;
 #endif
-	ispif->msm_sd.sd.devnode->fops = &msm_ispif_v4l2_subdev_fops;
+	if (ispif->msm_sd.sd.devnode)
+		ispif->msm_sd.sd.devnode->fops = &msm_ispif_v4l2_subdev_fops;
 	ispif->ispif_state = ISPIF_POWER_DOWN;
 	ispif->open_cnt = 0;
 	init_completion(&ispif->reset_complete[VFE0]);

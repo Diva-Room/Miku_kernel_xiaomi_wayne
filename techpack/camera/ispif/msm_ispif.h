@@ -18,6 +18,7 @@
 #include <linux/io.h>
 #include <media/v4l2-subdev.h>
 #include <media/msmb_ispif.h>
+#include "cam_soc_api.h"
 #include "msm_sd.h"
 
 /* Maximum number of voltage supply for ispif and vfe */
@@ -74,9 +75,9 @@ struct ispif_device {
 	uint32_t ispif_rdi0_debug;
 	uint32_t ispif_rdi1_debug;
 	uint32_t ispif_rdi2_debug;
-	struct regulator *ispif_vdd[ISPIF_VDD_INFO_MAX];
+	struct msm_cam_regulator ispif_vdd[ISPIF_VDD_INFO_MAX];
 	int ispif_vdd_count;
-	struct regulator *vfe_vdd[ISPIF_VFE_VDD_INFO_MAX];
+	struct msm_cam_regulator vfe_vdd[ISPIF_VFE_VDD_INFO_MAX];
 	int vfe_vdd_count;
 	int stereo_configured[VFE_MAX];
 };
