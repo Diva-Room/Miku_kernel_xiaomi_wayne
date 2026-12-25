@@ -388,6 +388,7 @@ int msm_dss_get_clk(struct device *dev, struct dss_clk *clk_arry, int num_clk)
 			DEV_ERR("%pS->%s: '%s' get failed. rc=%d\n",
 				__builtin_return_address(0), __func__,
 				clk_arry[i].clk_name, rc);
+			clk_arry[i].clk = NULL;
 			goto error;
 		}
 	}
@@ -395,7 +396,7 @@ int msm_dss_get_clk(struct device *dev, struct dss_clk *clk_arry, int num_clk)
 	return rc;
 
 error:
-	msm_dss_put_clk(clk_arry, num_clk);
+	msm_dss_put_clk(clk_arry, i);
 
 	return rc;
 } /* msm_dss_get_clk */
@@ -459,8 +460,7 @@ int msm_dss_enable_clk(struct dss_clk *clk_arry, int num_clk, int enable)
 			}
 
 			if (rc) {
-				msm_dss_enable_clk(&clk_arry[i],
-					i, false);
+				msm_dss_enable_clk(clk_arry, i, false);
 				break;
 			}
 		}
