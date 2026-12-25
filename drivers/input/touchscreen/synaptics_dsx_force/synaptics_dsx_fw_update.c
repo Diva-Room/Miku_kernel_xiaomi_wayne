@@ -135,11 +135,11 @@ static int fwu_recovery_check_status(void);
 static int fwu_read_f34_blocks(unsigned short block_cnt, unsigned char cmd);
 
 static ssize_t fwu_sysfs_show_image(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count);
 
 static ssize_t fwu_sysfs_store_image(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count);
 
 static ssize_t fwu_sysfs_do_recovery_store(struct device *dev,
@@ -4821,7 +4821,7 @@ static void fwu_startup_fw_update_work(struct work_struct *work)
 #endif
 
 static ssize_t fwu_sysfs_show_image(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count)
 {
 	int retval;
@@ -4847,7 +4847,7 @@ static ssize_t fwu_sysfs_show_image(struct file *data_file,
 }
 
 static ssize_t fwu_sysfs_store_image(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count)
 {
 	int retval;

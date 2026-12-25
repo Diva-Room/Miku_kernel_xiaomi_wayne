@@ -54,11 +54,11 @@
 #define REG_ADDR_LIMIT 0xFFFF
 
 static ssize_t rmidev_sysfs_data_show(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count);
 
 static ssize_t rmidev_sysfs_data_store(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count);
 
 static ssize_t rmidev_sysfs_open_store(struct device *dev,
@@ -219,7 +219,7 @@ exit:
 }
 
 static ssize_t rmidev_sysfs_data_show(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count)
 {
 	int retval;
@@ -281,7 +281,7 @@ exit:
 }
 
 static ssize_t rmidev_sysfs_data_store(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count)
 {
 	int retval;
@@ -758,7 +758,7 @@ static void rmidev_device_cleanup(struct rmidev_data *dev_data)
 	return;
 }
 
-static char *rmi_char_devnode(struct device *dev, umode_t *mode)
+static char *rmi_char_devnode(const struct device *dev, umode_t *mode)
 {
 	if (!mode)
 		return NULL;
@@ -773,7 +773,7 @@ static int rmidev_create_device_class(void)
 	if (rmidev_device_class != NULL)
 		return 0;
 
-	rmidev_device_class = class_create(THIS_MODULE, DEVICE_CLASS_NAME);
+	rmidev_device_class = class_create(DEVICE_CLASS_NAME);
 
 	if (IS_ERR(rmidev_device_class)) {
 		pr_err("%s: Failed to create /dev/%s\n",
@@ -805,8 +805,6 @@ static int rmidev_init_device(struct synaptics_rmi4_data *rmi4_data)
 	unsigned char attr_count;
 	struct rmidev_data *dev_data;
 	struct device *device_ptr;
-	const struct synaptics_dsx_board_data *bdata =
-			rmi4_data->hw_if->board_data;
 
 	if (rmidev) {
 		dev_dbg(rmi4_data->pdev->dev.parent,
@@ -896,25 +894,6 @@ static int rmidev_init_device(struct synaptics_rmi4_data *rmi4_data)
 		goto err_char_device;
 	}
 
-	retval = gpio_export(bdata->irq_gpio, false);
-	if (retval < 0) {
-		dev_err(rmi4_data->pdev->dev.parent,
-				"%s: Failed to export attention gpio\n",
-				__func__);
-	} else {
-		retval = gpio_export_link(&(rmi4_data->input_dev->dev),
-				"attn", bdata->irq_gpio);
-		if (retval < 0) {
-			dev_err(rmi4_data->pdev->dev.parent,
-					"%s Failed to create gpio symlink\n",
-					__func__);
-		} else {
-			dev_dbg(rmi4_data->pdev->dev.parent,
-					"%s: Exported attention gpio %d\n",
-					__func__, bdata->irq_gpio);
-		}
-	}
-
 	rmidev->sysfs_dir = kobject_create_and_add(SYSFS_FOLDER_NAME,
 			&rmi4_data->input_dev->dev.kobj);
 	if (!rmidev->sysfs_dir) {
@@ -983,8 +962,6 @@ static void rmidev_remove_device(struct synaptics_rmi4_data *rmi4_data)
 {
 	unsigned char attr_count;
 	struct rmidev_data *dev_data;
-	const struct synaptics_dsx_board_data *bdata =
-			rmi4_data->hw_if->board_data;
 
 	if (!rmidev)
 		goto exit;
@@ -995,8 +972,6 @@ static void rmidev_remove_device(struct synaptics_rmi4_data *rmi4_data)
 	sysfs_remove_bin_file(rmidev->sysfs_dir, &attr_data);
 
 	kobject_put(rmidev->sysfs_dir);
-
-	gpio_unexport(bdata->irq_gpio);
 
 	dev_data = rmidev->data;
 	if (dev_data) {

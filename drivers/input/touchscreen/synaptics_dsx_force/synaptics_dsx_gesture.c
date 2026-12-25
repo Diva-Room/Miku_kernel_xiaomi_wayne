@@ -101,15 +101,15 @@ static ssize_t udg_sysfs_trace_size_show(struct device *dev,
 		struct device_attribute *attr, char *buf);
 
 static ssize_t udg_sysfs_template_data_show(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count);
 
 static ssize_t udg_sysfs_template_data_store(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count);
 
 static ssize_t udg_sysfs_trace_data_show(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count);
 
 static ssize_t udg_sysfs_template_displacement_show(struct device *dev,
@@ -863,7 +863,7 @@ static ssize_t udg_sysfs_trace_size_show(struct device *dev,
 }
 
 static ssize_t udg_sysfs_trace_data_show(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count)
 {
 	int retval;
@@ -944,7 +944,7 @@ static ssize_t udg_sysfs_trace_data_show(struct file *data_file,
 }
 
 static ssize_t udg_sysfs_template_data_show(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count)
 {
 	int retval;
@@ -983,7 +983,7 @@ static ssize_t udg_sysfs_template_data_show(struct file *data_file,
 }
 
 static ssize_t udg_sysfs_template_data_store(struct file *data_file,
-		struct kobject *kobj, struct bin_attribute *attributes,
+		struct kobject *kobj, const struct bin_attribute *attributes,
 		char *buf, loff_t pos, size_t count)
 {
 	int retval;
