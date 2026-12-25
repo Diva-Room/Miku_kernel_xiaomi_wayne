@@ -2189,7 +2189,7 @@ static int qcom_scm_qseecom_feature_version(u32 feature, u32 *version)
 	ret = qcom_scm_qseecom_call(&desc, &res);
 	if (ret)
 		return ret;
-	if (res.result < 0 || res.result > U32_MAX)
+	if (res.result > U32_MAX)
 		return -EPROTO;
 
 	*version = res.result;
@@ -2427,6 +2427,10 @@ static int qcom_scm_qseecom_legacy_resume(u32 app_id, bool whitelist,
 		}
 		dma_rmb();
 		listener_error = listener->dispatch(id, sg_info);
+		if (listener_error == -ENODATA)
+			dev_err_ratelimited(__scm->dev,
+					    "qseecom: unregistered listener %#x (resp_type=%#llx, app=%u)\n",
+					    id, res->resp_type, app_id);
 		if (listener_error && !*callback_error)
 			*callback_error = listener_error;
 
@@ -2484,10 +2488,17 @@ static int qcom_scm_qseecom_legacy_transact(const struct qcom_scm_desc *desc,
 			return res->result == QSEECOM_RESULT_SUCCESS ? callback_error : -EIO;
 		}
 		*pending = true;
-		if (res->data > U32_MAX ||
-		    (res->result == QSEECOM_RESULT_INCOMPLETE &&
-		     res->resp_type != QSEECOM_SCM_RES_QSEOS_LISTENER_ID))
+		if (res->data > U32_MAX) {
+			dev_err(__scm->dev,
+				"qseecom: unexpected response res=(%#llx, %#llx, %#llx) app=%u\n",
+				res->result, res->resp_type, res->data, app_id);
 			return -EPROTO;
+		}
+		if (res->result == QSEECOM_RESULT_INCOMPLETE &&
+		    res->resp_type != QSEECOM_SCM_RES_QSEOS_LISTENER_ID)
+			dev_dbg(__scm->dev,
+				"qseecom: incomplete callback app=%u resp_type=%#llx listener=%#llx\n",
+				app_id, res->resp_type, res->data);
 		if (rounds == QSEECOM_MAX_CONTINUATIONS)
 			return -ELOOP;
 
