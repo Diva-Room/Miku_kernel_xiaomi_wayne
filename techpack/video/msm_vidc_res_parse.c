@@ -12,6 +12,7 @@
  * GNU General Public License for more details.
  */
 
+#include <linux/dma-mapping.h>
 #include <linux/iommu.h>
 #include <linux/of.h>
 #include <linux/slab.h>
@@ -1445,6 +1446,19 @@ static int msm_vidc_setup_context_bank(struct context_bank_info *cb,
 			devm_kzalloc(dev, sizeof(*dev->dma_parms), GFP_KERNEL);
 	dma_set_max_seg_size(dev, DMA_BIT_MASK(32));
 	dma_set_seg_boundary(dev, (unsigned long)DMA_BIT_MASK(64));
+
+	if (cb->addr_range.size) {
+		u64 dma_limit = (u64)cb->addr_range.start +
+				cb->addr_range.size - 1;
+		rc = dma_coerce_mask_and_coherent(dev, dma_limit);
+		if (rc) {
+			dprintk(VIDC_WARN,
+				"Failed to set dma mask %#llx for %s (%d)\n",
+				dma_limit, dev_name(dev), rc);
+			rc = 0;
+		}
+		dev->bus_dma_limit = dma_limit;
+	}
 
 	dprintk(VIDC_DBG, "Attached %s and created mapping\n", dev_name(dev));
 	dprintk(VIDC_DBG,
