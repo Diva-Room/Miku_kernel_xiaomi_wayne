@@ -121,8 +121,8 @@ typedef struct tagApproxResult {
 /* #define Wait(a) Wait_usec(a*1000UL) */
 
 ADJ_STS func_PROGRAM_DOWNLOAD(void); /* RHM_HT 2013/04/15 Change "typedef" of return value */
-uint8_t func_COEF_DOWNLOAD(OIS_UWORD u16_coef_type); /* RHM_HT 2013/11/26 Reverted */
-uint8_t download(OIS_UWORD u16_type, OIS_UWORD u16_coef_type);
+int func_COEF_DOWNLOAD(OIS_UWORD u16_coef_type); /* RHM_HT 2013/11/26 Reverted */
+int download(OIS_UWORD u16_type, OIS_UWORD u16_coef_type);
 ADJ_STS func_SET_SCENE_PARAM(OIS_UBYTE u16_scene, OIS_UBYTE u16_mode, OIS_UBYTE filter, OIS_UBYTE range, const _FACT_ADJ *param); /* RHM_HT 2013/04/15 Change "typedef" of return value */
 void SET_FADJ_PARAM(const _FACT_ADJ *param);
 void I2C_OIS_per_write(OIS_UBYTE u08_adr, OIS_UWORD u16_dat);

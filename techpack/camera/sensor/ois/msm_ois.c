@@ -35,7 +35,7 @@ DEFINE_MSM_MUTEX(msm_ois_mutex);
 #define CDBG(fmt, args...) pr_debug(fmt, ##args)
 #endif
 
-#ifdef CONFIG_MACH_CHIRON
+#ifdef CONFIG_MACH_XIAOMI_CHIRON
 bool ois_spi_work_flag = true;
 bool ois_check_flag = false;
 #endif
@@ -486,7 +486,7 @@ static int32_t msm_ois_power_down(struct msm_ois_ctrl_t *o_ctrl)
 #ifdef CONFIG_MACH_XIAOMI_MSM8998
 void msm_ois_shift_gain(int distance)
 {
-	if ((g_i2c_ctrl->ois_state != OIS_OPS_ACTIVE) || (g_i2c_ctrl == NULL))
+	if ((g_i2c_ctrl == NULL) || (g_i2c_ctrl->ois_state != OIS_OPS_ACTIVE))
 		return;
 
 	mutex_lock(g_i2c_ctrl->ois_mutex);

@@ -731,7 +731,7 @@ _FACT_ADJ FADJ_MEM = {
    0xfffc,
 };
 
-#ifdef CONFIG_MACH_CHIRON
+#ifdef CONFIG_MACH_XIAOMI_CHIRON
 int OIS_ACC_Gain_Table[201] = {
 	0x3489,
 	0x3489,

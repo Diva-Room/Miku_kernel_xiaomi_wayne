@@ -10,7 +10,7 @@
 
 #include "OIS_head.h"
 #include "OIS_defi.h"
-#ifdef CONFIG_MACH_CHIRON
+#ifdef CONFIG_MACH_XIAOMI_CHIRON
 #include "OIS_prog_chiron.h"
 #include "OIS_coef_chiron.h"
 #else
@@ -76,7 +76,7 @@ OIS_UWORD u16_ofs_tbl[] = { /* RHM_HT 2013.03.13 [Improvement of Loop Gain Adjus
 ADJ_STS func_PROGRAM_DOWNLOAD(void)
 { /* RHM_HT 2013/04/15 Change "typedef" of return value */
 	OIS_UWORD sts; /* RHM_HT 2013/04/15 Change "typedef". */
-	OIS_UBYTE ret = 0;
+	int ret = 0;
 
 	ret = download(0, 0); /* Program Download */
 	if (ret < 0) {
@@ -99,9 +99,9 @@ ADJ_STS func_PROGRAM_DOWNLOAD(void)
 /*****************************************************
 **** COEF Download function
 *****************************************************/
-uint8_t func_COEF_DOWNLOAD(OIS_UWORD u16_coef_type)
+int func_COEF_DOWNLOAD(OIS_UWORD u16_coef_type)
 {
-	uint8_t ret = 0;
+	int ret = 0;
 	/* OIS_UWORD u16_i, u16_dat; */
 	ret = download(1, u16_coef_type); /* COEF Download */
 	if (ret < 0) {
@@ -115,7 +115,7 @@ uint8_t func_COEF_DOWNLOAD(OIS_UWORD u16_coef_type)
 /*****************************************************
 **** Download the data
 *****************************************************/
-uint8_t download(OIS_UWORD u16_type, OIS_UWORD u16_coef_type)
+int download(OIS_UWORD u16_type, OIS_UWORD u16_coef_type)
 {
 	/* Data Transfer Size per one I2C access */
 #define DWNLD_TRNS_SIZE     (32)
@@ -125,7 +125,7 @@ uint8_t download(OIS_UWORD u16_type, OIS_UWORD u16_coef_type)
 	OIS_UWORD lp;
 	OIS_UWORD n;
 	OIS_UWORD u16_i;
-	OIS_UBYTE ret = 0;
+	int ret = 0;
 
 	if (u16_type == 0) {
 		n = DOWNLOAD_BIN_LEN;
@@ -362,7 +362,7 @@ ADJ_STS	func_SET_SCENE_PARAM_for_NewGYRO_Fil(OIS_UBYTE u16_scene, OIS_UBYTE u16_
 { /* RHM_HT 2013/04/15 Change "typedef" of return value */
 	OIS_UWORD u16_i;
 	OIS_UWORD u16_dat;
-#ifdef CONFIG_MACH_CHIRON
+#ifdef CONFIG_MACH_XIAOMI_CHIRON
 	OIS_ULONG temp_x, temp_y;
 	OIS_UWORD u16_dat_x = 0;
 	OIS_UWORD u16_dat_y = 0;
@@ -457,7 +457,7 @@ ADJ_STS	func_SET_SCENE_PARAM_for_NewGYRO_Fil(OIS_UBYTE u16_scene, OIS_UBYTE u16_
 	/* u16_dat = temp / ANGLE_LIMIT; */
 	u16_dat = temp / angle_limit;
 
-#ifdef CONFIG_MACH_CHIRON
+#ifdef CONFIG_MACH_XIAOMI_CHIRON
 	temp_x = u16_dat*1064/1000;
 	temp_y = u16_dat*1088/1000;
 	u16_dat_x = temp_x;
@@ -479,7 +479,7 @@ ADJ_STS	func_SET_SCENE_PARAM_for_NewGYRO_Fil(OIS_UBYTE u16_scene, OIS_UBYTE u16_
 	I2C_OIS_mem_write(0x40, 0x7FF0);
 	I2C_OIS_mem_write(0xC0, 0x7FF0);
 
-#ifdef CONFIG_MACH_CHIRON
+#ifdef CONFIG_MACH_XIAOMI_CHIRON
 	I2C_OIS_per_write(0xBB, 0x7F30);
 #endif
 	/* szx_2014/12/24 <=== */
