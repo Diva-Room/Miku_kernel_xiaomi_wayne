@@ -63,7 +63,16 @@ fail_read:
 }
 static bool is_compatible(char *compat)
 {
-	return !!of_find_compatible_node(NULL, NULL, compat);
+	struct device_node *np = NULL;
+
+	while ((np = of_find_compatible_node(np, NULL, compat))) {
+		if (of_device_is_available(np)) {
+			of_node_put(np);
+			return true;
+		}
+	}
+
+	return false;
 }
 static inline enum imem_type read_imem_type(struct platform_device *pdev)
 {
