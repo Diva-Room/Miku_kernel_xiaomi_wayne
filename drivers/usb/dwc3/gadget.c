@@ -43,6 +43,16 @@ static void dwc3_gadget_set_connected(struct dwc3 *dwc, bool connected)
 		pm_relax(dwc->dev);
 }
 
+void dwc3_gadget_vbus_disconnect(struct dwc3 *dwc)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&dwc->lock, flags);
+	dwc3_gadget_set_connected(dwc, false);
+	spin_unlock_irqrestore(&dwc->lock, flags);
+}
+EXPORT_SYMBOL_GPL(dwc3_gadget_vbus_disconnect);
+
 /**
  * dwc3_gadget_set_test_mode - enables usb2 test modes
  * @dwc: pointer to our context structure
