@@ -3381,7 +3381,12 @@ EXPORT_SYMBOL(gsi_query_channel_db_addr);
 
 int gsi_pending_irq_type(void)
 {
-	int ee = gsi_ctx->per.ee;
+	int ee;
+
+	if (!gsi_ctx || !gsi_ctx->per_registered)
+		return 0;
+
+	ee = gsi_ctx->per.ee;
 
 	return gsihal_read_reg_n(GSI_EE_n_CNTXT_TYPE_IRQ, ee);
 }
