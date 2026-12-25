@@ -89,6 +89,7 @@ struct buffer_usage_set {
 
 struct regulator_info {
 	struct regulator *regulator;
+	struct device *pd_dev;
 	bool has_hw_power_collapse;
 	char *name;
 };

@@ -12,7 +12,6 @@
  * GNU General Public License for more details.
  */
 
-#include <asm/dma-iommu.h>
 #include <linux/iommu.h>
 #include <linux/of.h>
 #include <linux/slab.h>
@@ -923,12 +922,17 @@ static int msm_vidc_load_regulator_table(
 	struct regulator_set *regulators = &res->regulator_set;
 	struct device_node *domains_parent_node = NULL;
 	struct property *domains_property = NULL;
-	int reg_count = 0;
+	int reg_count = 0, pd_count = 0, i;
 
 	regulators->count = 0;
 	regulators->regulator_tbl = NULL;
 
 	domains_parent_node = pdev->dev.of_node;
+	pd_count = of_property_count_strings(domains_parent_node,
+			"power-domain-names");
+	if (pd_count < 0)
+		pd_count = 0;
+
 	for_each_property_of_node(domains_parent_node, domains_property) {
 		const char *search_string = "-supply";
 		char *supply;
@@ -944,15 +948,40 @@ static int msm_vidc_load_regulator_table(
 		reg_count++;
 	}
 
+	if (!(pd_count + reg_count)) {
+		dprintk(VIDC_DBG, "No regulators or power domains found\n");
+		return 0;
+	}
+
 	regulators->regulator_tbl = devm_kzalloc(&pdev->dev,
 			sizeof(*regulators->regulator_tbl) *
-			reg_count, GFP_KERNEL);
+			(pd_count + reg_count), GFP_KERNEL);
 
 	if (!regulators->regulator_tbl) {
 		rc = -ENOMEM;
 		dprintk(VIDC_ERR,
 			"Failed to alloc memory for regulator table\n");
 		goto err_reg_tbl_alloc;
+	}
+
+	for (i = 0; i < pd_count; i++) {
+		const char *pd_name = NULL;
+		struct regulator_info *rinfo;
+
+		rc = of_property_read_string_index(domains_parent_node,
+				"power-domain-names", i, &pd_name);
+		if (rc || !pd_name)
+			continue;
+
+		regulators->count++;
+		rinfo = &regulators->regulator_tbl[regulators->count - 1];
+		rinfo->name = devm_kstrdup(&pdev->dev, pd_name, GFP_KERNEL);
+		if (!rinfo->name) {
+			rc = -ENOMEM;
+			goto err_reg_name_alloc;
+		}
+		rinfo->has_hw_power_collapse = false;
+		dprintk(VIDC_DBG, "Found power-domain %s\n", rinfo->name);
 	}
 
 	for_each_property_of_node(domains_parent_node, domains_property) {
@@ -989,7 +1018,7 @@ static int msm_vidc_load_regulator_table(
 					"Failed to alloc memory for regulator name\n");
 			goto err_reg_name_alloc;
 		}
-		strlcpy(rinfo->name, domains_property->name,
+		strscpy(rinfo->name, domains_property->name,
 			(supply - domains_property->name) + 1);
 
 		rinfo->has_hw_power_collapse = of_property_read_bool(
@@ -1189,6 +1218,7 @@ int read_platform_resources_from_dt(
 {
 	struct platform_device *pdev = res->pdev;
 	struct resource *kres = NULL;
+	int irq;
 	int rc = 0;
 	uint32_t firmware_base = 0;
 
@@ -1205,8 +1235,8 @@ int read_platform_resources_from_dt(
 	res->register_base = kres ? kres->start : -1;
 	res->register_size = kres ? (kres->end + 1 - kres->start) : -1;
 
-	kres = platform_get_resource(pdev, IORESOURCE_IRQ, 0);
-	res->irq = kres ? kres->start : -1;
+	irq = platform_get_irq(pdev, 0);
+	res->irq = (irq >= 0) ? irq : -1;
 
 	of_property_read_u32(pdev->dev.of_node,
 			"qcom,imem-size", &res->imem_size);
@@ -1379,7 +1409,7 @@ static int msm_vidc_setup_context_bank(struct context_bank_info *cb,
 		struct device *dev)
 {
 	int rc = 0;
-	struct bus_type *bus;
+	const struct bus_type *bus;
 
 	if (!dev || !cb) {
 		dprintk(VIDC_ERR,
@@ -1396,6 +1426,14 @@ static int msm_vidc_setup_context_bank(struct context_bank_info *cb,
 	}
 
 	cb->domain = iommu_get_domain_for_dev(cb->dev);
+	if (IS_ERR_OR_NULL(cb->domain)) {
+		rc = cb->domain ? PTR_ERR(cb->domain) : -EPROBE_DEFER;
+		if (rc != -EPROBE_DEFER)
+			dprintk(VIDC_ERR,
+				"%s - failed to get iommu domain for %s (%d)\n",
+				__func__, dev_name(cb->dev), rc);
+		goto remove_cb;
+	}
 
 	/*
 	 * configure device segment size and segment boundary to ensure

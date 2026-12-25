@@ -14,7 +14,6 @@
 
 #define VIDC_DBG_LABEL "venus_boot"
 
-#include <asm/dma-iommu.h>
 #include <asm/page.h>
 #include <linux/clk.h>
 #include <linux/delay.h>
@@ -279,7 +278,7 @@ static int pil_venus_auth_and_reset(void)
 		/* Map virtual addr space 0 - fw_sz to fw phys addr space */
 		rc = iommu_map(venus_data->domain,
 			venus_data->fw_iova, pa, venus_data->fw_sz,
-			IOMMU_READ|IOMMU_WRITE|IOMMU_PRIV);
+			IOMMU_READ|IOMMU_WRITE|IOMMU_PRIV, GFP_KERNEL);
 		if (!rc) {
 			dprintk(VIDC_DBG,
 				"%s - Successfully mapped and performed test translation!\n",
@@ -437,7 +436,7 @@ int venus_boot_init(struct msm_vidc_platform_resources *res,
 		dprintk(VIDC_ERR, "Invalid venus context bank device\n");
 		return -ENODEV;
 	}
-	venus_data->reg_base = ioremap_nocache(res->register_base,
+	venus_data->reg_base = ioremap(res->register_base,
 			(unsigned long)res->register_size);
 	if (!venus_data->reg_base) {
 		dprintk(VIDC_ERR,
