@@ -927,7 +927,7 @@ static int msm_gfx_ldo_adjust_init_voltage(struct msm_gfx_ldo *ldo_vreg)
 	for (i = 0; i < ldo_vreg->num_corners; i++) {
 		if (volt_adjust[i]) {
 			ldo_vreg->open_loop_volt[i] += volt_adjust[i];
-			pr_info("adjusted the open-loop voltage[%d] %d -> %d\n",
+			pr_debug("adjusted the open-loop voltage[%d] %d -> %d\n",
 				i + MIN_CORNER_OFFSET,
 				ldo_vreg->open_loop_volt[i] - volt_adjust[i],
 				ldo_vreg->open_loop_volt[i]);
