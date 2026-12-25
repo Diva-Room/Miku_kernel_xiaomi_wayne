@@ -104,6 +104,10 @@ int btfm_slim_hw_deinit(struct btfmslim *btfmslim);
  */
 int btfm_slim_write(struct btfmslim *btfmslim,
 	uint16_t reg, int bytes, void *src, uint8_t pgd);
+int btfm_slim_write_pgd(struct btfmslim *btfmslim,
+	uint16_t reg, int bytes, void *src);
+int btfm_slim_write_inf(struct btfmslim *btfmslim,
+	uint16_t reg, int bytes, void *src);
 
 
 
@@ -121,6 +125,10 @@ int btfm_slim_write(struct btfmslim *btfmslim,
  */
 int btfm_slim_read(struct btfmslim *btfmslim,
 	uint16_t reg, int bytes, void *dest, uint8_t pgd);
+int btfm_slim_read_pgd(struct btfmslim *btfmslim,
+	uint16_t reg, int bytes, void *dest);
+int btfm_slim_read_inf(struct btfmslim *btfmslim,
+	uint16_t reg, int bytes, void *dest);
 
 
 /**

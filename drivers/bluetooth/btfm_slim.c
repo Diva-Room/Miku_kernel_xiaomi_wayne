@@ -6,7 +6,7 @@
 #include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
-#include <linux/of_gpio.h>
+#include <linux/of.h>
 #include <linux/delay.h>
 #include <linux/gpio.h>
 #include <linux/debugfs.h>
@@ -19,7 +19,19 @@
 #include <sound/tlv.h>
 #include "btfm_slim.h"
 #include "btfm_slim_slave.h"
+#if IS_ENABLED(CONFIG_MSM_BT_POWER)
 #include <linux/bluetooth-power.h>
+#else
+static inline int bt_register_slimdev(struct device *dev)
+{
+	return 0;
+}
+
+static inline int get_chipset_version(void)
+{
+	return 0;
+}
+#endif
 
 #define DELAY_FOR_PORT_OPEN_MS (200)
 
@@ -114,7 +126,7 @@ int btfm_slim_read_inf(struct btfmslim *btfmslim,
 	return btfm_slim_read(btfmslim, reg, bytes, dest, IFD);
 }
 
-bool btfm_slim_is_sb_reset_needed(int chip_ver)
+static bool btfm_slim_is_sb_reset_needed(int chip_ver)
 {
 	switch (chip_ver) {
 	case QCA_APACHE_SOC_ID_0100:

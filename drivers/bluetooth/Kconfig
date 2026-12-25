@@ -472,4 +472,18 @@ config BT_INTEL_PCIE
 
 	  Say Y here to compiler support for Intel Bluetooth PCIe device into
 	  the kernel or say M to compile it as module (btintel_pcie)
+
+config BTFM_SLIM
+	bool "MSM Bluetooth/FM SLIMbus Driver"
+	depends on SLIMBUS_LEGACY && SND_SOC
+	help
+	  This enables the QCA BT/FM SLIMbus codec driver for Bluetooth SCO
+	  and FM audio routing with legacy MSM SLIMbus and LPASS ASoC.
+
+config BTFM_SLIM_WCN3990
+	bool "MSM Bluetooth/FM WCN3990 Device"
+	depends on BTFM_SLIM
+	help
+	  This enables SLIMbus port configuration support for WCN3990 BT/FM
+	  combo devices.
 endmenu
