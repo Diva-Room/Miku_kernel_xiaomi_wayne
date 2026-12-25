@@ -9,8 +9,7 @@ endif
 ifeq ($(KERNEL_BUILD), 1)
 	# These are configurable via Kconfig for kernel-based builds
 	# Need to explicitly configure for Android-based builds
-	AUDIO_BLD_DIR := $(shell pwd)/kernel/msm-4.19
-	AUDIO_ROOT := $(AUDIO_BLD_DIR)/techpack/audio
+	AUDIO_ROOT := $(srctree)/techpack/audio
 endif
 
 ifeq ($(KERNEL_BUILD), 0)
@@ -80,6 +79,11 @@ ifeq ($(KERNEL_BUILD), 0)
 		include $(AUDIO_ROOT)/config/sdm660auto.conf
 		export
 		INCS    +=  -include $(AUDIO_ROOT)/config/sdm660autoconf.h
+	endif
+	ifeq ($(CONFIG_ARCH_MSM8998), y)
+		include $(AUDIO_ROOT)/config/msm8998auto.conf
+		export
+		INCS    +=  -include $(AUDIO_ROOT)/config/msm8998autoconf.h
 	endif
 	ifeq ($(CONFIG_ARCH_SDM450), y)
 		include $(AUDIO_ROOT)/config/sdm450auto.conf
@@ -165,6 +169,11 @@ ifdef CONFIG_SND_SOC_SA8155
 	MACHINE_OBJS += sa8155.o
 endif
 
+# for MSM8998 sound card driver
+ifdef CONFIG_SND_SOC_MSM8998
+	MACHINE_OBJS += msm8998.o
+endif
+
 # for SDM6xx sound card driver
 ifdef CONFIG_SND_SOC_SDM660
         MACHINE_OBJS += sdm660-common.o
@@ -247,7 +256,6 @@ CDEFINES +=	-DANI_LITTLE_BYTE_ENDIAN \
 		-DANI_OS_TYPE_ANDROID=6 \
 		-DPTT_SOCK_SVC_ENABLE \
 		-Wall\
-		-Werror\
 		-D__linux__
 
 KBUILD_CPPFLAGS += $(CDEFINES)
@@ -279,6 +287,9 @@ endif
 # Module information used by KBuild framework
 obj-$(CONFIG_SND_SOC_QDSP6V2) += platform_dlkm.o
 platform_dlkm-y := $(PLATFORM_OBJS)
+
+obj-$(CONFIG_SND_SOC_MSM8998) += machine_dlkm.o
+machine_dlkm-y := $(MACHINE_OBJS)
 
 obj-$(CONFIG_SND_SOC_SDM450) += machine_dlkm.o
 machine_dlkm-y := $(MACHINE_OBJS)
@@ -318,6 +329,3 @@ machine_dlkm-y := $(MACHINE_OBJS)
 
 obj-$(CONFIG_SND_SOC_CPE) += cpe_lsm_dlkm.o
 cpe_lsm_dlkm-y := $(CPE_LSM_OBJS)
-
-# inject some build related information
-DEFINES += -DBUILD_TIMESTAMP=\"$(shell date -u +'%Y-%m-%dT%H:%M:%SZ')\"

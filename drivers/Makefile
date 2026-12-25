@@ -158,7 +158,9 @@ obj-$(CONFIG_MAILBOX)		+= mailbox/
 obj-$(CONFIG_HWSPINLOCK)	+= hwspinlock/
 obj-$(CONFIG_REMOTEPROC)	+= remoteproc/
 obj-$(CONFIG_RPMSG)		+= rpmsg/
+ifeq ($(CONFIG_SOUNDWIRE_WCD_CTRL)$(CONFIG_SOUNDWIRE_MSTR_CTRL),)
 obj-$(CONFIG_SOUNDWIRE)		+= soundwire/
+endif
 
 # Virtualization drivers
 obj-y				+= virt/

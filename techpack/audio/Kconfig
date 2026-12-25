@@ -34,6 +34,7 @@ config MSM_QDSP6_NOTIFIER
 	tristate "MSM_QDSP6_NOTIFIER"
 config MSM_QDSP6_PDR
 	tristate "MSM_QDSP6_PDR"
+	select QCOM_PDR_HELPERS
 config MSM_QDSP6_SSR
 	tristate "MSM_QDSP6_SSR"
 config MSM_QDSP6V2_CODECS
@@ -56,6 +57,7 @@ config SND_EVENT
 	tristate "SND_EVENT"
 config SND_HWDEP_ROUTING
 	tristate "SND_HWDEP_ROUTING"
+	select SND_HWDEP
 config SND_SOC_ANALOG_CDC
 	tristate "SND_SOC_ANALOG_CDC"
 config SND_SOC_BOLERO
@@ -78,6 +80,7 @@ config SND_SOC_MACHINE_SDXPOORWILLS
 	tristate "SND_SOC_MACHINE_SDXPOORWILLS"
 config SND_SOC_MSM_HDMI_CODEC_RX
 	tristate "SND_SOC_MSM_HDMI_CODEC_RX"
+	select MSM_EXT_DISPLAY if DRM || FB_MSM_MDSS
 config SND_SOC_MSM_HOSTLESS_PCM
 	tristate "SND_SOC_MSM_HOSTLESS_PCM"
 config SND_SOC_MSM_QDSP6V2_INTF
@@ -94,6 +97,8 @@ config SND_SOC_QDSP6V2
 	tristate "SND_SOC_QDSP6V2"
 config SND_SOC_SDM660_CDC
 	tristate "SND_SOC_SDM660_CDC"
+config SND_SOC_MSM8998
+	tristate "SND_SOC_MSM8998"
 config SND_SOC_SDM660
 	tristate "SND_SOC_SDM660"
 config SND_SOC_SDM670
@@ -120,12 +125,14 @@ config SND_SOC_WCD937X_SLAVE
 	tristate "SND_SOC_WCD937X_SLAVE"
 config SND_SOC_WCD9XXX_V2
 	tristate "SND_SOC_WCD9XXX_V2"
+	select MFD_CORE
 config SND_SOC_WCD_CPE
 	tristate "SND_SOC_WCD_CPE"
 config SND_SOC_WCD_DSP_MGR
 	tristate "SND_SOC_WCD_DSP_MGR"
 config SND_SOC_WCD_IRQ
 	tristate "SND_SOC_WCD_IRQ"
+	select REGMAP_IRQ
 config SND_SOC_WCD_MBHC
 	tristate "SND_SOC_WCD_MBHC"
 config SND_SOC_WCD_MBHC_ADC
@@ -152,6 +159,7 @@ config VA_MACRO
 	tristate "VA_MACRO"
 config WCD9XXX_CODEC_CORE
 	tristate "WCD9XXX_CODEC_CORE"
+	select MFD_CORE
 config WCD_DSP_GLINK
 	tristate "WCD_DSP_GLINK"
 config WSA_MACRO
@@ -170,6 +178,12 @@ config SND_I2S_PRIMARY
 	bool "Primary I2S Driver support"
 config SND_SOC_MAX98937
 	tristate "maxim Instruments 98937 SmartAmp(R)"
+config SND_SOC_TFA98XX
+	tristate "NXP TFA98XX SmartAmp(R)"
+config SND_SOC_TAS2559
+	tristate "Texas Instruments TAS2559 SmartAmp(R)"
+config SND_SOC_USB_HEADSET
+	tristate "USB Headset Audio Switch support"
 config ELLIPTICLABS
 	tristate "Elliptic Labs fake proximity sensor support"
 

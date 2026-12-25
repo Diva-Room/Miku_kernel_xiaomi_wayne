@@ -17,6 +17,8 @@
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
+#include <linux/of_platform.h>
+#include <linux/pinctrl/consumer.h>
 #include <linux/platform_device.h>
 #include <linux/gpio.h>
 #include <linux/of_gpio.h>
@@ -172,7 +174,7 @@ err_pctrl_get:
 	return ret;
 }
 
-static int spk_id_remove(struct platform_device *pdev)
+static void spk_id_remove(struct platform_device *pdev)
 {
 	struct spk_id_info *info;
 
@@ -186,7 +188,6 @@ static int spk_id_remove(struct platform_device *pdev)
 	}
 
 	devm_kfree(&pdev->dev, info);
-	return 0;
 }
 
 static const struct of_device_id spk_id_match[] = {

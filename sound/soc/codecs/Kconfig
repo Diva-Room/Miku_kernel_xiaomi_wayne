@@ -2765,7 +2765,7 @@ config SND_SOC_WM9713
 config SND_SOC_WSA881X
 	tristate "WSA881X Codec"
 	depends on SOUNDWIRE
-	select REGMAP_SOUNDWIRE
+	select REGMAP_SOUNDWIRE if !SOUNDWIRE_WCD_CTRL && !SOUNDWIRE_MSTR_CTRL
 	help
 	  This enables support for Qualcomm WSA8810/WSA8815 Class-D
 	  Smart Speaker Amplifier.
