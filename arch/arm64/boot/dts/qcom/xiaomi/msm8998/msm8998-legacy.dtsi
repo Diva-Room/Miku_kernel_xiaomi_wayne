@@ -1392,3 +1392,1384 @@
 	};
 };
 
+&tlmm {
+	cci0_active: cci0-active-state {
+		pins = "gpio17", "gpio18";
+		function = "cci_i2c";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+
+	cci0_suspend: cci0-suspend-state {
+		pins = "gpio17", "gpio18";
+		function = "cci_i2c";
+		bias-pull-down;
+		drive-strength = <2>;
+	};
+
+	cci1_active: cci1-active-state {
+		pins = "gpio19", "gpio20";
+		function = "cci_i2c";
+		bias-pull-up;
+		drive-strength = <2>;
+	};
+
+	cci1_suspend: cci1-suspend-state {
+		pins = "gpio19", "gpio20";
+		function = "cci_i2c";
+		bias-pull-down;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_mclk0_active: cam-sensor-mclk0-active-state {
+		pins = "gpio13";
+		function = "cam_mclk";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_mclk0_suspend: cam-sensor-mclk0-suspend-state {
+		pins = "gpio13";
+		function = "cam_mclk";
+		bias-pull-down;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_mclk1_active: cam-sensor-mclk1-active-state {
+		pins = "gpio14";
+		function = "cam_mclk";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_mclk1_suspend: cam-sensor-mclk1-suspend-state {
+		pins = "gpio14";
+		function = "cam_mclk";
+		bias-pull-down;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_mclk2_active: cam-sensor-mclk2-active-state {
+		pins = "gpio15";
+		function = "cam_mclk";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_mclk2_suspend: cam-sensor-mclk2-suspend-state {
+		pins = "gpio15";
+		function = "cam_mclk";
+		bias-pull-down;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_rear_active: cam-sensor-rear-active-state {
+		pins = "gpio30", "gpio29";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_rear_suspend: cam-sensor-rear-suspend-state {
+		pins = "gpio30", "gpio29";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_rear2_active: cam-sensor-rear2-active-state {
+		pins = "gpio9", "gpio8";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_rear2_suspend: cam-sensor-rear2-suspend-state {
+		pins = "gpio9", "gpio8";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_front_active: cam-sensor-front-active-state {
+		pins = "gpio28", "gpio29";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_front_suspend: cam-sensor-front-suspend-state {
+		pins = "gpio28";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+};
+
+&soc {
+	msm_vidc: qcom,vidc@cc00000 {
+		power-domains = <&mmcc BIMC_SMMU_GDSC>,
+			<&mmcc VIDEO_TOP_GDSC>,
+			<&mmcc VIDEO_SUBCORE0_GDSC>,
+			<&mmcc VIDEO_SUBCORE1_GDSC>;
+		power-domain-names = "smmu-vdd", "venus", "venus-core0", "venus-core1";
+		memory-region = <&venus_mem>;
+		compatible = "qcom,msm-vidc";
+		status = "ok";
+		reg = <0xcc00000 0x100000>;
+		interrupts = <GIC_SPI 287 IRQ_TYPE_LEVEL_HIGH>;
+		qcom,hfi = "venus";
+		qcom,hfi-version = "3xx";
+		qcom,firmware-name = "venus";
+		qcom,sw-power-collapse;
+		qcom,max-secure-instances = <5>;
+		qcom,reg-presets =
+			<0x80124 0x00000003>,
+			<0x80550 0x01111111>,
+			<0x80560 0x01111111>,
+			<0x80568 0x01111111>,
+			<0x80570 0x01111111>,
+			<0x80580 0x01111111>,
+			<0x80588 0x01111111>,
+			<0xe2010 0x00000000>;
+
+		qcom,imem-size = <524288>; /* 512 kB */
+		qcom,max-hw-load = <2563200>; /* Full 4k @ 60 + 1080p @ 60 */
+		qcom,power-conf = <8294400>; /* WxH - 3840*2160 */
+		qcom,load-freq-tbl =
+			/* Encoders */
+			<972000 465000000 0x55555555>, /* 4k UHD @ 30 */
+			<489600 360000000 0x55555555>, /* 1080p @ 60 */
+			<244800 186000000 0x55555555>, /* 1080p @ 30 */
+			<108000 100000000 0x55555555>, /* 720p @ 30 */
+
+			/* Decoders */
+			<1944000 465000000 0xffffffff>, /* 4k UHD @ 60 */
+			< 972000 360000000 0xffffffff>, /* 4k UHD @ 30 */
+			< 489600 186000000 0xffffffff>, /* 1080p @ 60 */
+			< 244800 100000000 0xffffffff>; /* 1080p @ 30 */
+
+		qcom,dcvs-tbl =
+			<972000 972000 19944000 0x3f00000c>, /* UHD 30 */
+			<489600 489600   972000 0x3f00000c>, /* 1080p 60 */
+			<244800 244800   489600 0x3f00000c>, /* 1080p 30 */
+			<829440 489600   972000 0x04000004>; /* DCI 24 */
+
+		qcom,dcvs-limit =
+			<32400 30>, /* Encoder UHD */
+			<14400 30>; /* Decoder WQHD */
+
+		/* Table lists <video_core_freq imem_ab> pairs.
+		* imem_ab value determines the imem clock frequency for the
+		* corresponding video core frequency.
+		*/
+		qcom,imem-ab-tbl =
+			<200000000 1560000>, /* imem @ svs2 freq 75 Mhz */
+			<269333333 3570000>, /* imem @ svs freq 171 Mhz */
+			<355200000 6750000>, /* imem @ svs+ freq 323 Mhz */
+			<444000000 6750000>, /* imem @ nom freq 323 Mhz */
+			<533000000 8490000>; /* imem @ turbo freq 406 Mhz */
+
+		/* Regulators */
+
+		/* Clocks */
+		clock-names = "sys_noc_axi_clk",
+			"mnoc_ahb_clk",
+			"smmu_ahb_clk",
+			"smmu_axi_clk",
+			"mnoc_maxi_clk",
+			"core_clk",
+			"iface_clk",
+			"bus_clk",
+			"maxi_clk",
+			"core0_clk",
+			"core1_clk";
+		clocks = <&gcc GCC_MMSS_SYS_NOC_AXI_CLK>,
+			<&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc MNOC_MAXI_CLK>,
+			<&mmcc VIDEO_CORE_CLK>,
+			<&mmcc VIDEO_AHB_CLK>,
+			<&mmcc VIDEO_AXI_CLK>,
+			<&mmcc VIDEO_MAXI_CLK>,
+			<&mmcc VIDEO_SUBCORE0_CLK>,
+			<&mmcc VIDEO_SUBCORE1_CLK>;
+		qcom,clock-configs = <0x0 0x0 0x0 0x0 0x0 0x3 0x0 0x2 0x2 0x3 0x3>;
+
+		qcom,allowed-clock-rates =
+			/* TURBO      NOM
+			 *  SVS+      SVS       SVS-
+			 */
+			<533000000 444000000
+			 355200000 269333333 200000000>;
+
+		qcom,clock-freq-tbl {
+			qcom,profile-enc {
+				qcom,codec-mask = <0x55555555>;
+				qcom,cycles-per-mb = <906>;
+				qcom,low-power-mode-factor = <33286>;
+			};
+			qcom,profile-dec {
+				qcom,codec-mask = <0xf3ffffff>;
+				qcom,cycles-per-mb = <346>;
+			};
+			qcom,profile-hevcdec {
+				qcom,codec-mask = <0x0c000000>;
+				qcom,cycles-per-mb = <390>;
+			};
+		};
+
+		/* Buses */
+		bus_cnoc {
+			compatible = "qcom,msm-vidc,bus";
+			label = "cnoc";
+			qcom,bus-master = <MSM_BUS_MASTER_AMPSS_M0>;
+			qcom,bus-slave = <MSM_BUS_SLAVE_VENUS_CFG>;
+			qcom,mode = "performance";
+			qcom,bus-range-kbps = <1 1>;
+		};
+
+		venus_bus_ddr {
+			compatible = "qcom,msm-vidc,bus";
+			label = "venus-ddr";
+			qcom,bus-master = <MSM_BUS_MASTER_VIDEO_P0>;
+			qcom,bus-slave = <MSM_BUS_SLAVE_EBI_CH0>;
+			qcom,mode = "msm-vidc-ddr";
+			qcom,bus-range-kbps = <1000 4946000>;
+		};
+
+		venus_bus_vmem {
+			compatible = "qcom,msm-vidc,bus";
+			label = "venus-vmem";
+			qcom,bus-master = <MSM_BUS_MASTER_VIDEO_P0_OCMEM>;
+			qcom,bus-slave = <MSM_BUS_SLAVE_VMEM>;
+			qcom,mode = "msm-vidc-vmem+";
+			qcom,bus-range-kbps = <1000 8490000>;
+		};
+
+		arm9_bus_ddr {
+			compatible = "qcom,msm-vidc,bus";
+			label = "venus-arm9-ddr";
+			qcom,bus-master = <MSM_BUS_MASTER_VIDEO_P0>;
+			qcom,bus-slave = <MSM_BUS_SLAVE_EBI_CH0>;
+			qcom,mode = "performance";
+			qcom,bus-range-kbps = <1 1>;
+		};
+
+		venus-ddr-gov {
+			compatible = "qcom,msm-vidc,governor,table";
+			name = "venus-ddr-gov";
+			status = "ok";
+			qcom,bus-freq-table {
+				qcom,profile-enc {
+					qcom,codec-mask = <0x55555555>;
+					qcom,load-busfreq-tbl =
+						<979200 1044000>,  /* UHD30E     */
+						<864000 887000>,   /* 720p240LPE */
+						<489600 666000>,   /* 1080p60E   */
+						<432000 578000>,   /* 720p120E   */
+						<244800 346000>,   /* 1080p30E   */
+						<216000 293000>,   /* 720p60E    */
+						<108000 151000>,   /* 720p30E    */
+						<0 0>;
+				};
+				qcom,profile-dec {
+					qcom,codec-mask = <0xffffffff>;
+					qcom,load-busfreq-tbl =
+						<1944000 2446336>, /* UHD60D     */
+						<979200  2365000>, /* UHD30D     */
+						<864000  1978000>, /* 720p240D   */
+						<489600  1133000>, /* 1080p60D   */
+						<432000  994000>,  /* 720p120D   */
+						<244800  580000>,  /* 1080p30D   */
+						<216000  501000>,  /* 720p60E    */
+						<108000  255000>,  /* 720p30D    */
+						<0 0>;
+				};
+				qcom,profile-dec-ubwc {
+					qcom,codec-mask = <0xffffffff>;
+					qcom,ubwc-mode;
+					qcom,load-busfreq-tbl =
+						<1944000 1958000>, /* UHD60D     */
+						<979200  1892000>, /* UHD30D     */
+						<864000  1554000>, /* 720p240D   */
+						<489600  895000>,  /* 1080p60D   */
+						<432000  781000>,  /* 720p120D   */
+						<244800  460000>,  /* 1080p30D   */
+						<216000  301000>,  /* 720p60E    */
+						<108000  202000>,  /* 720p30D    */
+						<0 0>;
+				};
+				qcom,profile-dec-ubwc-10bit {
+					qcom,codec-mask = <0xffffffff>;
+					qcom,ubwc-10bit;
+					qcom,load-busfreq-tbl =
+						<979200 2446336>,  /* UHD30D     */
+						<864000 2108416>,  /* 720p240D   */
+						<489600 1207296>,  /* 1080p60D   */
+						<432000 1058816>,  /* 720p120D   */
+						<244800 616448>,   /* 1080p30D   */
+						<216000 534528>,   /* 720p60D    */
+						<108000 271360>,   /* 720p30D    */
+						<0 0>;
+				};
+			};
+		};
+
+		/* MMUs */
+		non_secure_cb {
+			compatible = "qcom,msm-vidc,context-bank";
+			label = "venus_ns";
+			iommus =
+				<&mmss_smmu 0x400>,
+				<&mmss_smmu 0x401>,
+				<&mmss_smmu 0x40a>,
+				<&mmss_smmu 0x407>,
+				<&mmss_smmu 0x40e>,
+				<&mmss_smmu 0x40f>,
+				<&mmss_smmu 0x408>,
+				<&mmss_smmu 0x409>,
+				<&mmss_smmu 0x40b>,
+				<&mmss_smmu 0x40c>,
+				<&mmss_smmu 0x40d>,
+				<&mmss_smmu 0x410>,
+				<&mmss_smmu 0x421>,
+				<&mmss_smmu 0x428>,
+				<&mmss_smmu 0x429>,
+				<&mmss_smmu 0x42b>,
+				<&mmss_smmu 0x42c>,
+				<&mmss_smmu 0x42d>,
+				<&mmss_smmu 0x411>,
+				<&mmss_smmu 0x431>;
+			qcom,iommu-dma-addr-pool = <0x70800000 0x6f800000>;
+			buffer-types = <0xfff>;
+			virtual-addr-pool = <0x70800000 0x6f800000>;
+		};
+
+		secure_bitstream_cb {
+			compatible = "qcom,msm-vidc,context-bank";
+			label = "venus_sec_bitstream";
+			/* Secure SIDs (0x500..0x540, VMID_CP_*) belong to TZ; keep metadata only. */
+			qcom,iommu-dma-addr-pool = <0x4b000000 0x25800000>;
+			qcom,iommu-faults = "non-fatal";
+			qcom,iommu-vmid = <0x9>; /*VMID_CP_BITSTREAM*/
+			buffer-types = <0x241>;
+			virtual-addr-pool = <0x4b000000 0x25800000>;
+			qcom,secure-context-bank;
+		};
+
+		venus_secure_pixel_cb: secure_pixel_cb {
+			compatible = "qcom,msm-vidc,context-bank";
+			label = "venus_sec_pixel";
+			qcom,iommu-dma-addr-pool = <0x25800000 0x25800000>;
+			qcom,iommu-faults = "non-fatal";
+			qcom,iommu-vmid = <0xA>; /*VMID_CP_PIXEL*/
+			buffer-types = <0x106>;
+			virtual-addr-pool = <0x25800000 0x25800000>;
+			qcom,secure-context-bank;
+		};
+
+		venus_secure_non_pixel_cb: secure_non_pixel_cb {
+			compatible = "qcom,msm-vidc,context-bank";
+			label = "venus_sec_non_pixel";
+			qcom,iommu-dma-addr-pool = <0x1000000 0x24800000>;
+			qcom,iommu-faults = "non-fatal";
+			qcom,iommu-vmid = <0xB>; /*VMID_CP_NON_PIXEL*/
+			buffer-types = <0x480>;
+			virtual-addr-pool = <0x1000000 0x24800000>;
+			qcom,secure-context-bank;
+		};
+	};
+
+	qcom,vmem@c880000 {
+		compatible = "qcom,msm-vmem";
+		status = "disabled";
+		interrupts = <GIC_SPI 429 IRQ_TYPE_LEVEL_HIGH>;
+
+		reg = <0xc880000 0x6b>,
+		    <0x14800000 0x80000>;
+		reg-names = "reg-base", "mem-base";
+
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc MNOC_MAXI_CLK>,
+			<&mmcc VMEM_AHB_CLK>,
+			<&mmcc VMEM_MAXI_CLK>;
+		clock-names = "mnoc_ahb","mnoc_maxi",
+			"ahb", "maxi";
+		clock-config = <0x0 0x0 0x0 0x1>;
+
+		qcom,msm-bus,name = "vmem";
+		qcom,msm-bus,num-cases = <2>;
+		qcom,msm-bus,num-paths = <2>;
+		qcom,msm-bus,vectors-KBps =
+		<MSM_BUS_MASTER_VIDEO_P0_OCMEM MSM_BUS_SLAVE_VMEM    0    0>,
+		<MSM_BUS_MASTER_AMPSS_M0 MSM_BUS_SLAVE_VMEM_CFG   0   0>,
+		<MSM_BUS_MASTER_VIDEO_P0_OCMEM MSM_BUS_SLAVE_VMEM 1000 1000>,
+		<MSM_BUS_MASTER_AMPSS_M0 MSM_BUS_SLAVE_VMEM_CFG 500 800>;
+
+		qcom,bank-size = <131072>; /* 128 kB */
+	};
+	qcom,msm-cam@8c0000 {
+		compatible = "qcom,msm-cam";
+		reg = <0x8c0000 0x40000>;
+		reg-names = "msm-cam";
+		status = "ok";
+		bus-vectors = "suspend", "svs", "nominal", "turbo";
+		qcom,bus-votes = <0 300000000 640000000 640000000>;
+	};
+
+	qcom,msm-cam-power {
+		compatible = "qcom,msm-cam-power";
+		clocks = <&mmcc AHB_CLK_SRC>;
+		clock-names = "ahb_clk_src";
+		power-domains = <&rpmpd RPMPD_VDDCX>, <&rpmpd RPMPD_VDDMX>;
+		power-domain-names = "cx", "mx";
+		status = "ok";
+	};
+
+	qcom,csiphy@ca34000 {
+		power-domains = <&mmcc CAMSS_TOP_GDSC>,
+			<&mmcc BIMC_SMMU_GDSC>;
+		power-domain-names = "gdscr", "bimc_smmu";
+		cell-index = <0>;
+		compatible = "qcom,csiphy-v5.01", "qcom,csiphy";
+		reg = <0xca34000 0x1000>;
+		reg-names = "csiphy";
+		interrupts = <GIC_SPI 78 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "csiphy";
+		qcom,cam-vreg-name = "gdscr", "bimc_smmu";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc CSI0_CLK_SRC>,
+			<&mmcc CAMSS_CSI0_CLK>,
+			<&mmcc CAMSS_CPHY_CSID0_CLK>,
+			<&mmcc CSI0PHYTIMER_CLK_SRC>,
+			<&mmcc CAMSS_CSI0PHYTIMER_CLK>,
+			<&mmcc CAMSS_ISPIF_AHB_CLK>,
+			<&mmcc CSIPHY_CLK_SRC>,
+			<&mmcc CAMSS_CSIPHY0_CLK>;
+		clock-names = "mnoc_ahb",
+			"bmic_smmu_ahb",
+			"bmic_smmu_axi",
+			"camss_ahb_clk",
+			"camss_top_ahb_clk",
+			"csi_src_clk",
+			"csi_clk",
+			"cphy_csid_clk",
+			"csiphy_timer_src_clk",
+			"csiphy_timer_clk",
+			"camss_ispif_ahb_clk",
+			"csiphy_clk_src",
+			"csiphy_clk";
+		qcom,clock-rates = <0 0 0 0 0 274290000 0 0 200000000 0 0 274290000 0>;
+		status = "ok";
+	};
+
+	qcom,csiphy@ca35000 {
+		power-domains = <&mmcc CAMSS_TOP_GDSC>,
+			<&mmcc BIMC_SMMU_GDSC>;
+		power-domain-names = "gdscr", "bimc_smmu";
+		cell-index = <1>;
+		compatible = "qcom,csiphy-v5.01", "qcom,csiphy";
+		reg = <0xca35000 0x1000>;
+		reg-names = "csiphy";
+		interrupts = <GIC_SPI 79 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "csiphy";
+		qcom,cam-vreg-name = "gdscr", "bimc_smmu";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc CSI1_CLK_SRC>,
+			<&mmcc CAMSS_CSI1_CLK>,
+			<&mmcc CAMSS_CPHY_CSID1_CLK>,
+			<&mmcc CSI1PHYTIMER_CLK_SRC>,
+			<&mmcc CAMSS_CSI1PHYTIMER_CLK>,
+			<&mmcc CAMSS_ISPIF_AHB_CLK>,
+			<&mmcc CSIPHY_CLK_SRC>,
+			<&mmcc CAMSS_CSIPHY1_CLK>;
+		clock-names = "mnoc_ahb",
+			"bmic_smmu_ahb",
+			"bmic_smmu_axi",
+			"camss_ahb_clk",
+			"camss_top_ahb_clk",
+			"csi_src_clk",
+			"csi_clk",
+			"cphy_csid_clk",
+			"csiphy_timer_src_clk",
+			"csiphy_timer_clk",
+			"camss_ispif_ahb_clk",
+			"csiphy_clk_src",
+			"csiphy_clk";
+		qcom,clock-rates = <0 0 0 0 0 274290000 0 0 200000000 0 0 274290000 0>;
+		status = "ok";
+	};
+
+	qcom,csiphy@ca36000 {
+		power-domains = <&mmcc CAMSS_TOP_GDSC>,
+			<&mmcc BIMC_SMMU_GDSC>;
+		power-domain-names = "gdscr", "bimc_smmu";
+		cell-index = <2>;
+		compatible = "qcom,csiphy-v5.01", "qcom,csiphy";
+		reg = <0xca36000 0x1000>;
+		reg-names = "csiphy";
+		interrupts = <GIC_SPI 80 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "csiphy";
+		qcom,cam-vreg-name = "gdscr", "bimc_smmu";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc CSI2_CLK_SRC>,
+			<&mmcc CAMSS_CSI2_CLK>,
+			<&mmcc CAMSS_CPHY_CSID2_CLK>,
+			<&mmcc CSI2PHYTIMER_CLK_SRC>,
+			<&mmcc CAMSS_CSI2PHYTIMER_CLK>,
+			<&mmcc CAMSS_ISPIF_AHB_CLK>,
+			<&mmcc CSIPHY_CLK_SRC>,
+			<&mmcc CAMSS_CSIPHY2_CLK>;
+		clock-names = "mnoc_ahb",
+			"bmic_smmu_ahb",
+			"bmic_smmu_axi",
+			"camss_ahb_clk",
+			"camss_top_ahb_clk",
+			"csi_src_clk",
+			"csi_clk",
+			"cphy_csid_clk",
+			"csiphy_timer_src_clk",
+			"csiphy_timer_clk",
+			"camss_ispif_ahb_clk",
+			"csiphy_clk_src",
+			"csiphy_clk";
+		qcom,clock-rates = <0 0 0 0 0 274290000 0 0 200000000 0 0 274290000 0>;
+		status = "ok";
+	};
+
+	csid0: qcom,csid@ca30000 {
+		power-domains = <&mmcc CAMSS_TOP_GDSC>,
+			<&mmcc BIMC_SMMU_GDSC>;
+		power-domain-names = "gdscr", "bimc_smmu";
+		cell-index = <0>;
+		compatible = "qcom,csid-v5.0", "qcom,csid";
+		reg = <0xca30000 0x400>;
+		reg-names = "csid";
+		interrupts = <GIC_SPI 296 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "csid";
+		qcom,csi-vdd-voltage = <1200000>;
+		qcom,cam-vreg-name = "vdd_sec", "gdscr", "bimc_smmu";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc CAMSS_ISPIF_AHB_CLK>,
+			<&mmcc CSI0_CLK_SRC>,
+			<&mmcc CSIPHY_CLK_SRC>,
+			<&mmcc CAMSS_CSI0_CLK>,
+			<&mmcc CAMSS_CSI0_AHB_CLK>,
+			<&mmcc CAMSS_CSI0RDI_CLK>,
+			<&mmcc CAMSS_CSI0PIX_CLK>,
+			<&mmcc CAMSS_CPHY_CSID0_CLK>;
+		clock-names = "mnoc_ahb",
+			"bmic_smmu_ahb",
+			"bmic_smmu_axi",
+			"camss_ahb_clk",
+			"camss_top_ahb_clk",
+			"ispif_ahb_clk",
+			"csi_src_clk",
+			"csiphy_clk_src",
+			"csi_clk",
+			"csi_ahb_clk",
+			"csi_rdi_clk",
+			"csi_pix_clk",
+			"cphy_csid_clk";
+		qcom,clock-rates = <0 0 0 0 0 0 274290000 274290000 0 0 0 0 0>;
+		status = "ok";
+	};
+
+	csid1: qcom,csid@ca30400 {
+		power-domains = <&mmcc CAMSS_TOP_GDSC>,
+			<&mmcc BIMC_SMMU_GDSC>;
+		power-domain-names = "gdscr", "bimc_smmu";
+		cell-index = <1>;
+		compatible = "qcom,csid-v5.0", "qcom,csid";
+		reg = <0xca30400 0x400>;
+		reg-names = "csid";
+		interrupts = <GIC_SPI 297 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "csid";
+		qcom,csi-vdd-voltage = <1200000>;
+		qcom,cam-vreg-name = "vdd_sec", "gdscr", "bimc_smmu";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc CAMSS_ISPIF_AHB_CLK>,
+			<&mmcc CSI1_CLK_SRC>,
+			<&mmcc CSIPHY_CLK_SRC>,
+			<&mmcc CAMSS_CSI1_CLK>,
+			<&mmcc CAMSS_CSI1_AHB_CLK>,
+			<&mmcc CAMSS_CSI1RDI_CLK>,
+			<&mmcc CAMSS_CSI1PIX_CLK>,
+			<&mmcc CAMSS_CPHY_CSID1_CLK>;
+		clock-names = "mnoc_ahb",
+			"bmic_smmu_ahb",
+			"bmic_smmu_axi",
+			"camss_ahb_clk",
+			"camss_top_ahb_clk",
+			"ispif_ahb_clk",
+			"csi_src_clk",
+			"csiphy_clk_src",
+			"csi_clk",
+			"csi_ahb_clk",
+			"csi_rdi_clk",
+			"csi_pix_clk",
+			"cphy_csid_clk";
+		qcom,clock-rates = <0 0 0 0 0 0 274290000 274290000 0 0 0 0 0>;
+		status = "ok";
+	};
+
+	csid2: qcom,csid@ca30800 {
+		power-domains = <&mmcc CAMSS_TOP_GDSC>,
+			<&mmcc BIMC_SMMU_GDSC>;
+		power-domain-names = "gdscr", "bimc_smmu";
+		cell-index = <2>;
+		compatible = "qcom,csid-v5.0", "qcom,csid";
+		reg = <0xca30800 0x400>;
+		reg-names = "csid";
+		interrupts = <GIC_SPI 298 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "csid";
+		qcom,csi-vdd-voltage = <1200000>;
+		qcom,cam-vreg-name = "vdd_sec", "gdscr", "bimc_smmu";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc CAMSS_ISPIF_AHB_CLK>,
+			<&mmcc CSI2_CLK_SRC>,
+			<&mmcc CSIPHY_CLK_SRC>,
+			<&mmcc CAMSS_CSI2_CLK>,
+			<&mmcc CAMSS_CSI2_AHB_CLK>,
+			<&mmcc CAMSS_CSI2RDI_CLK>,
+			<&mmcc CAMSS_CSI2PIX_CLK>,
+			<&mmcc CAMSS_CPHY_CSID2_CLK>;
+		clock-names = "mnoc_ahb",
+			"bmic_smmu_ahb",
+			"bmic_smmu_axi",
+			"camss_ahb_clk",
+			"camss_top_ahb_clk",
+			"ispif_ahb_clk",
+			"csi_src_clk",
+			"csiphy_clk_src",
+			"csi_clk",
+			"csi_ahb_clk",
+			"csi_rdi_clk",
+			"csi_pix_clk",
+			"cphy_csid_clk";
+		qcom,clock-rates = <0 0 0 0 0 0 274290000 274290000 0 0 0 0 0>;
+		status = "ok";
+	};
+
+	csid3: qcom,csid@ca30c00 {
+		power-domains = <&mmcc CAMSS_TOP_GDSC>,
+			<&mmcc BIMC_SMMU_GDSC>;
+		power-domain-names = "gdscr", "bimc_smmu";
+		cell-index = <3>;
+		compatible = "qcom,csid-v5.0", "qcom,csid";
+		reg = <0xca30c00 0x400>;
+		reg-names = "csid";
+		interrupts = <GIC_SPI 299 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "csid";
+		qcom,csi-vdd-voltage = <1200000>;
+		qcom,cam-vreg-name = "vdd_sec", "gdscr", "bimc_smmu";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc CAMSS_ISPIF_AHB_CLK>,
+			<&mmcc CSI3_CLK_SRC>,
+			<&mmcc CSIPHY_CLK_SRC>,
+			<&mmcc CAMSS_CSI3_CLK>,
+			<&mmcc CAMSS_CSI3_AHB_CLK>,
+			<&mmcc CAMSS_CSI3RDI_CLK>,
+			<&mmcc CAMSS_CSI3PIX_CLK>,
+			<&mmcc CAMSS_CPHY_CSID3_CLK>;
+		clock-names = "mnoc_ahb",
+			"bmic_smmu_ahb",
+			"bmic_smmu_axi",
+			"camss_ahb_clk",
+			"camss_top_ahb_clk",
+			"ispif_ahb_clk",
+			"csi_src_clk",
+			"csiphy_clk_src",
+			"csi_clk",
+			"csi_ahb_clk",
+			"csi_rdi_clk",
+			"csi_pix_clk",
+			"cphy_csid_clk";
+		qcom,clock-rates = <0 0 0 0 0 0 274290000 274290000 0 0 0 0 0>;
+		status = "ok";
+	};
+
+	qcom,cam_smmu {
+		compatible = "qcom,msm-cam-smmu";
+		qcom,iommu-dma-addr-pool = <0x00020000 0x78000000>;
+		status = "ok";
+
+		msm_cam_smmu_cb1 {
+			compatible = "qcom,msm-cam-smmu-cb";
+			iommus = <&mmss_smmu 0xc00>,
+					<&mmss_smmu 0xc01>,
+					<&mmss_smmu 0xc02>,
+					<&mmss_smmu 0xc03>;
+			iommu-cells = <1>;
+			label = "vfe";
+			qcom,scratch-buf-support;
+		};
+
+		msm_cam_smmu_cb2 {
+			compatible = "qcom,msm-cam-smmu-cb";
+			iommus = <&mmss_smmu 0xa00>;
+			iommu-cells = <1>;
+			label = "cpp";
+		};
+
+		msm_cam_smmu_cb3 {
+			compatible = "qcom,msm-cam-smmu-cb";
+			iommus = <&mmss_smmu 0xa01>;
+			iommu-cells = <1>;
+			label = "camera_fd";
+		};
+
+		msm_cam_smmu_cb4 {
+			compatible = "qcom,msm-cam-smmu-cb";
+			iommus = <&mmss_smmu 0x800>;
+			iommu-cells = <1>;
+			label = "jpeg_enc0";
+		};
+
+		msm_cam_smmu_cb5 {
+			compatible = "qcom,msm-cam-smmu-cb";
+			iommus = <&mmss_smmu 0x801>;
+			iommu-cells = <1>;
+			label = "jpeg_dma";
+		};
+	};
+
+	qcom,fd@caa4000 {
+		power-domains = <&mmcc BIMC_SMMU_GDSC>,
+			<&mmcc CAMSS_TOP_GDSC>,
+			<&mmcc CAMSS_CPP_GDSC>;
+		power-domain-names = "smmu-vdd", "camss-vdd", "vdd";
+		cell-index = <0>;
+		compatible = "qcom,face-detection";
+		reg = <0xcaa4000 0x800>,
+			<0xcaa5000 0x400>,
+			<0xca80000 0x3000>;
+		reg-names = "fd_core", "fd_misc", "fd_vbif";
+		interrupts = <GIC_SPI 293 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "fd";
+		qcom,vdd-names = "smmu-vdd", "camss-vdd", "vdd";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc FD_CORE_CLK>,
+			<&mmcc FD_CORE_UAR_CLK>,
+			<&mmcc FD_AHB_CLK>,
+			<&mmcc CAMSS_CPP_AXI_CLK>,
+			<&mmcc CAMSS_CPP_VBIF_AHB_CLK>;
+		clock-names = "mmss_mnoc_ahb_clk",
+			"mmss_bimc_smmu_ahb_clk",
+			"mmss_bimc_smmu_axi_clk",
+			"mmss_camss_ahb_clk",
+			"mmss_camss_top_ahb_clk",
+			"mmss_fd_core_clk",
+			"mmss_fd_core_uar_clk",
+			"mmss_fd_ahb_clk",
+			"mmss_camss_cpp_axi_clk",
+			"mmss_camss_cpp_vbif_ahb_clk";
+		qcom,clock-rates = <0 0 0 0 0 404000000 0 0 0 0>,
+			<0 0 0 0 0 100000000 0 0 0 0>,
+			<0 0 0 0 0 404000000 0 0 0 0>,
+			<0 0 0 0 0 404000000 0 0 0 0>;
+		qcom,msm-bus,name = "msm_camera_fd";
+		qcom,msm-bus,num-cases = <4>;
+		qcom,msm-bus,num-paths = <1>;
+		qcom,msm-bus,vectors-KBps = <106 512 0 0>,
+			<106 512 1625 0>,
+			<106 512 2995 0>,
+			<106 512 7200 0>;
+		qcom,fd-vbif-reg-settings = <0x20 0x10000000 0x30000000>,
+			<0x24 0x10000000 0x30000000>,
+			<0x28 0x10000000 0x30000000>,
+			<0x2c 0x10000000 0x30000000>;
+		qcom,fd-misc-reg-settings = <0x20 0x2 0x3>,
+			<0x24 0x2 0x3>;
+		status = "ok";
+	};
+
+	qcom,cpp@ca04000 {
+		power-domains = <&mmcc BIMC_SMMU_GDSC>,
+			<&mmcc CAMSS_TOP_GDSC>,
+			<&mmcc CAMSS_CPP_GDSC>;
+		power-domain-names = "smmu-vdd", "camss-vdd", "vdd";
+		cell-index = <0>;
+		compatible = "qcom,cpp";
+		reg = <0xca04000 0x100>,
+			<0xca80000 0x3000>,
+			<0xca18000 0x3000>,
+			<0xc8c36D4 0x4>;
+		reg-names = "cpp", "cpp_vbif", "cpp_hw", "camss_cpp";
+		interrupts = <GIC_SPI 294 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "cpp";
+		qcom,vdd-names = "smmu-vdd", "camss-vdd", "vdd";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc CPP_CLK_SRC>,
+			<&mmcc CAMSS_CPP_CLK>,
+			<&mmcc CAMSS_CPP_AHB_CLK>,
+			<&mmcc CAMSS_CPP_AXI_CLK>,
+			<&mmcc CAMSS_MICRO_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_CPP_VBIF_AHB_CLK>;
+		clock-names = "mnoc_ahb_clk",
+			"camss_ahb_clk",
+			"camss_top_ahb_clk",
+			"cpp_src_clk",
+			"cpp_core_clk",
+			"camss_cpp_ahb_clk",
+			"camss_cpp_axi_clk",
+			"micro_iface_clk",
+			"mmss_smmu_axi_clk",
+			"cpp_vbif_ahb_clk";
+		qcom,clock-rates = <0 0 0 200000000 200000000 0 0 0 0 0>;
+		qcom,min-clock-rate = <200000000>;
+		qcom,bus-master = <1>;
+		qcom,vbif-qos-setting = <0x20 0x10000000>,
+			<0x24 0x10000000>,
+			<0x28 0x10000000>,
+			<0x2C 0x10000000>;
+		status = "ok";
+		qcom,msm-bus,name = "msm_camera_cpp";
+		qcom,msm-bus,num-cases = <2>;
+		qcom,msm-bus,num-paths = <1>;
+		qcom,msm-bus,vectors-KBps =
+			<106 512 0 0>,
+			<106 512 0 0>;
+		qcom,msm-bus-vector-dyn-vote;
+		resets = <&mmcc CAMSS_MICRO_BCR>;
+		reset-names = "micro_iface_reset";
+		qcom,src-clock-rates = <100000000 200000000 384000000 404000000
+			480000000 576000000 600000000>;
+		qcom,micro-reset;
+		qcom,cpp-fw-payload-info {
+			qcom,stripe-base = <790>;
+			qcom,plane-base = <715>;
+			qcom,stripe-size = <63>;
+			qcom,plane-size = <25>;
+			qcom,fe-ptr-off = <11>;
+			qcom,we-ptr-off = <23>;
+			qcom,ref-fe-ptr-off = <17>;
+			qcom,ref-we-ptr-off = <36>;
+			qcom,we-meta-ptr-off = <42>;
+			qcom,fe-mmu-pf-ptr-off = <7>;
+			qcom,ref-fe-mmu-pf-ptr-off = <10>;
+			qcom,we-mmu-pf-ptr-off = <13>;
+			qcom,dup-we-mmu-pf-ptr-off = <18>;
+			qcom,ref-we-mmu-pf-ptr-off = <23>;
+			qcom,set-group-buffer-len = <135>;
+			qcom,dup-frame-indicator-off = <70>;
+		};
+	};
+
+	qcom,ispif@ca31000 {
+		power-domains = <&mmcc CAMSS_TOP_GDSC>,
+			<&mmcc CAMSS_VFE0_GDSC>,
+			<&mmcc CAMSS_VFE1_GDSC>;
+		power-domain-names = "camss-vdd", "vfe0-vdd", "vfe1-vdd";
+		cell-index = <0>;
+		compatible = "qcom,ispif-v3.0", "qcom,ispif";
+		reg = <0xca31000 0xc00>,
+			<0xca00020 0x4>;
+		reg-names = "ispif", "csi_clk_mux";
+		interrupts = <GIC_SPI 309 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "ispif";
+		qcom,num-isps = <0x2>;
+		qcom,vdd-names = "camss-vdd", "vfe0-vdd",
+				"vfe1-vdd";
+		qcom,clock-cntl-support;
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc CAMSS_ISPIF_AHB_CLK>,
+			<&mmcc CSI0_CLK_SRC>,
+			<&mmcc CSI1_CLK_SRC>,
+			<&mmcc CSI2_CLK_SRC>,
+			<&mmcc CSI3_CLK_SRC>,
+			<&mmcc CAMSS_CSI0RDI_CLK>,
+			<&mmcc CAMSS_CSI1RDI_CLK>,
+			<&mmcc CAMSS_CSI2RDI_CLK>,
+			<&mmcc CAMSS_CSI3RDI_CLK>,
+			<&mmcc CAMSS_CSI0PIX_CLK>,
+			<&mmcc CAMSS_CSI1PIX_CLK>,
+			<&mmcc CAMSS_CSI2PIX_CLK>,
+			<&mmcc CAMSS_CSI3PIX_CLK>,
+			<&mmcc CAMSS_CSI0_CLK>,
+			<&mmcc CAMSS_CSI1_CLK>,
+			<&mmcc CAMSS_CSI2_CLK>,
+			<&mmcc CAMSS_CSI3_CLK>,
+			<&mmcc VFE0_CLK_SRC>,
+			<&mmcc CAMSS_VFE0_CLK>,
+			<&mmcc CAMSS_CSI_VFE0_CLK>,
+			<&mmcc VFE1_CLK_SRC>,
+			<&mmcc CAMSS_VFE1_CLK>,
+			<&mmcc CAMSS_CSI_VFE1_CLK>;
+		clock-names = "mnoc_ahb_clk",
+			"camss_ahb_clk",
+			"camss_top_ahb_clk",
+			"ispif_ahb_clk",
+			"csi0_src_clk",
+			"csi1_src_clk",
+			"csi2_src_clk",
+			"csi3_src_clk",
+			"csi0_rdi_clk",
+			"csi1_rdi_clk",
+			"csi2_rdi_clk",
+			"csi3_rdi_clk",
+			"csi0_pix_clk",
+			"csi1_pix_clk",
+			"csi2_pix_clk",
+			"csi3_pix_clk",
+			"camss_csi0_clk",
+			"camss_csi1_clk",
+			"camss_csi2_clk",
+			"camss_csi3_clk",
+			"vfe0_clk_src",
+			"camss_vfe_vfe0_clk",
+			"camss_csi_vfe0_clk",
+			"vfe1_clk_src",
+			"camss_vfe_vfe1_clk",
+			"camss_csi_vfe1_clk";
+		qcom,clock-rates = <0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0>;
+		qcom,clock-control = "NO_SET_RATE",
+			"NO_SET_RATE", "NO_SET_RATE",
+			"NO_SET_RATE",
+			"INIT_RATE", "INIT_RATE",
+			"INIT_RATE", "INIT_RATE",
+			"NO_SET_RATE", "NO_SET_RATE",
+			"NO_SET_RATE", "NO_SET_RATE",
+			"NO_SET_RATE", "NO_SET_RATE",
+			"NO_SET_RATE", "NO_SET_RATE",
+			"NO_SET_RATE", "NO_SET_RATE",
+			"NO_SET_RATE", "NO_SET_RATE",
+			"INIT_RATE",
+			"INIT_RATE", "NO_SET_RATE",
+			"INIT_RATE",
+			"INIT_RATE", "NO_SET_RATE";
+		status = "ok";
+	};
+
+	vfe0: qcom,vfe0@ca10000 {
+		power-domains = <&mmcc CAMSS_VFE0_GDSC>,
+			<&mmcc CAMSS_TOP_GDSC>,
+			<&mmcc BIMC_SMMU_GDSC>;
+		power-domain-names = "vdd", "camss-vdd", "smmu-vdd";
+		cell-index = <0>;
+		compatible = "qcom,vfe48";
+		reg = <0xca10000 0x4000>,
+			<0xca40000 0x3000>,
+			<0x007801a4 0x8>;
+		reg-names = "vfe", "vfe_vbif", "vfe_fuse";
+		interrupts = <GIC_SPI 314 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "vfe";
+		qcom,vdd-names = "vdd", "camss-vdd", "smmu-vdd";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc VFE0_CLK_SRC>,
+			<&mmcc CAMSS_VFE0_CLK>,
+			<&mmcc CAMSS_VFE0_STREAM_CLK>,
+			<&mmcc CAMSS_VFE0_AHB_CLK>,
+			<&mmcc CAMSS_VFE_VBIF_AHB_CLK>,
+			<&mmcc CAMSS_VFE_VBIF_AXI_CLK>,
+			<&mmcc CAMSS_CSI_VFE0_CLK>;
+		clock-names = "mnoc_ahb_clk",
+			"bimc_smmu_ahb_clk",
+			"bimc_smmu_axi_clk",
+			"camss_ahb_clk",
+			"camss_top_ahb_clk",
+			"vfe_clk_src",
+			"camss_vfe_clk",
+			"camss_vfe_stream_clk",
+			"camss_vfe_ahb_clk",
+			"camss_vfe_vbif_ahb_clk",
+			"camss_vfe_vbif_axi_clk",
+			"camss_csi_vfe_clk";
+		qcom,clock-rates = <0 0 0 0 0 384000000 0 0 0 0 0 0
+				0 0 0 0 0 576000000 0 0 0 0 0 0
+				0 0 0 0 0 600000000 0 0 0 0 0 0>;
+		status = "ok";
+		qos-entries = <8>;
+		qos-regs = <0x404 0x408 0x40c 0x410 0x414 0x418
+			0x41c 0x420>;
+		qos-settings = <0xaaa9aaa9
+			0xaaa9aaa9
+			0xaaa9aaa9
+			0xaaa9aaa9
+			0xaaa9aaa9
+			0xaaa9aaa9
+			0xaaa9aaa9
+			0xaaa9aaa9>;
+		vbif-entries = <1>;
+		vbif-regs = <0x124>;
+		vbif-settings = <0x3>;
+		ds-entries = <17>;
+		ds-regs = <0x424 0x428 0x42c 0x430 0x434
+			0x438 0x43c 0x440 0x444 0x448 0x44c
+			0x450 0x454 0x458 0x45c 0x460 0x464>;
+		ds-settings = <0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0x40000103>;
+		qcom,msm-bus,name = "msm_camera_vfe";
+		qcom,msm-bus,num-cases = <2>;
+		qcom,msm-bus,num-paths = <1>;
+		qcom,msm-bus,vectors-KBps =
+			<29 512 0 0>,
+			<29 512 100000000 100000000>;
+		qcom,msm-bus-vector-dyn-vote;
+	};
+
+	vfe1: qcom,vfe1@ca14000 {
+		power-domains = <&mmcc CAMSS_VFE1_GDSC>,
+			<&mmcc CAMSS_TOP_GDSC>,
+			<&mmcc BIMC_SMMU_GDSC>;
+		power-domain-names = "vdd", "camss-vdd", "smmu-vdd";
+		cell-index = <1>;
+		compatible = "qcom,vfe48";
+		reg = <0xca14000 0x4000>,
+			<0xca40000 0x3000>,
+			<0x007801a4 0x8>;
+		reg-names = "vfe", "vfe_vbif", "vfe_fuse";
+		interrupts = <GIC_SPI 315 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "vfe";
+		qcom,vdd-names = "vdd", "camss-vdd", "smmu-vdd";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc VFE1_CLK_SRC>,
+			<&mmcc CAMSS_VFE1_CLK>,
+			<&mmcc CAMSS_VFE1_STREAM_CLK>,
+			<&mmcc CAMSS_VFE1_AHB_CLK>,
+			<&mmcc CAMSS_VFE_VBIF_AHB_CLK>,
+			<&mmcc CAMSS_VFE_VBIF_AXI_CLK>,
+			<&mmcc CAMSS_CSI_VFE1_CLK>;
+		clock-names = "mnoc_ahb_clk",
+			"bimc_smmu_ahb_clk",
+			"bimc_smmu_axi_clk",
+			"camss_ahb_clk",
+			"camss_top_ahb_clk",
+			"vfe_clk_src",
+			"camss_vfe_clk",
+			"camss_vfe_stream_clk",
+			"camss_vfe_ahb_clk",
+			"camss_vfe_vbif_ahb_clk",
+			"camss_vfe_vbif_axi_clk",
+			"camss_csi_vfe_clk";
+		qcom,clock-rates = <0 0 0 0 0 384000000 0 0 0 0 0 0
+				0 0 0 0 0 576000000 0 0 0 0 0 0
+				0 0 0 0 0 600000000 0 0 0 0 0 0>;
+		status = "ok";
+		qos-entries = <8>;
+		qos-regs = <0x404 0x408 0x40c 0x410 0x414 0x418
+			0x41c 0x420>;
+		qos-settings = <0xaaa9aaa9
+			0xaaa9aaa9
+			0xaaa9aaa9
+			0xaaa9aaa9
+			0xaaa9aaa9
+			0xaaa9aaa9
+			0xaaa9aaa9
+			0xaaa9aaa9>;
+		vbif-entries = <1>;
+		vbif-regs = <0x124>;
+		vbif-settings = <0x3>;
+		ds-entries = <17>;
+		ds-regs = <0x424 0x428 0x42c 0x430 0x434
+			0x438 0x43c 0x440 0x444 0x448 0x44c
+			0x450 0x454 0x458 0x45c 0x460 0x464>;
+		ds-settings = <0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0xcccc0011
+			0x40000103>;
+		qcom,msm-bus,name = "msm_camera_vfe";
+		qcom,msm-bus,num-cases = <2>;
+		qcom,msm-bus,num-paths = <1>;
+		qcom,msm-bus,vectors-KBps =
+			<29 512 0 0>,
+			<29 512 100000000 100000000>;
+		qcom,msm-bus-vector-dyn-vote;
+	};
+
+	qcom,vfe {
+		compatible = "qcom,vfe";
+		num_child = <2>;
+	};
+
+	cci: qcom,cci@ca0c000 {
+		power-domains = <&mmcc BIMC_SMMU_GDSC>,
+			<&mmcc CAMSS_TOP_GDSC>;
+		power-domain-names = "mmagic", "gdscr";
+		cell-index = <0>;
+		compatible = "qcom,cci";
+		reg = <0xca0c000 0x4000>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		reg-names = "cci";
+		interrupts = <GIC_SPI 295 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "cci";
+		status = "ok";
+		qcom,cam-vreg-name = "mmagic", "gdscr";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc CCI_CLK_SRC>,
+			<&mmcc CAMSS_CCI_AHB_CLK>,
+			<&mmcc CAMSS_CCI_CLK>;
+		clock-names = "mnoc_ahb",
+			"smmu_ahb",
+			"smmu_axi",
+			"camss_ahb_clk",
+			"camss_top_ahb_clk",
+			"cci_src_clk",
+			"cci_ahb_clk",
+			"camss_cci_clk";
+		qcom,clock-rates = <0 0 0 0 0 19200000 0 0>,
+			<0 0 0 0 0 37500000 0 0>;
+		pinctrl-names = "cci_default", "cci_suspend";
+			pinctrl-0 = <&cci0_active &cci1_active>;
+			pinctrl-1 = <&cci0_suspend &cci1_suspend>;
+		gpios = <&tlmm 17 0>,
+			<&tlmm 18 0>,
+			<&tlmm 19 0>,
+			<&tlmm 20 0>;
+		qcom,gpio-tbl-num = <0 1 2 3>;
+		qcom,gpio-tbl-flags = <1 1 1 1>;
+		qcom,gpio-tbl-label = "CCI_I2C_DATA0",
+				      "CCI_I2C_CLK0",
+				      "CCI_I2C_DATA1",
+				      "CCI_I2C_CLK1";
+		i2c_freq_100Khz: qcom,i2c_standard_mode {
+			status = "disabled";
+		};
+		i2c_freq_400Khz: qcom,i2c_fast_mode {
+			status = "disabled";
+		};
+		i2c_freq_custom: qcom,i2c_custom_mode {
+			status = "disabled";
+		};
+		i2c_freq_1Mhz: qcom,i2c_fast_plus_mode {
+			status = "disabled";
+		};
+	};
+
+	qcom,jpeg@ca1c000 {
+		power-domains = <&mmcc BIMC_SMMU_GDSC>,
+			<&mmcc CAMSS_TOP_GDSC>;
+		power-domain-names = "smmu-vdd", "camss-vdd";
+		cell-index = <0>;
+		compatible = "qcom,jpeg";
+		reg = <0xca1c000 0x4000>,
+			<0xca60000 0x3000>;
+		reg-names = "jpeg_hw", "jpeg_vbif";
+		interrupts = <GIC_SPI 316 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "jpeg";
+		qcom,vdd-names = "smmu-vdd", "camss-vdd";
+		clock-names = "mmss_mnoc_ahb_clk",
+			"mmss_bimc_smmu_ahb_clk",
+			"mmss_bimc_smmu_axi_clk",
+			"mmss_camss_ahb_clk",
+			"mmss_camss_top_ahb_clk",
+			"core_clk",
+			"mmss_camss_jpeg_ahb_clk",
+			"mmss_camss_jpeg_axi_clk";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc  CAMSS_JPEG0_CLK>,
+			<&mmcc CAMSS_JPEG_AHB_CLK>,
+			<&mmcc CAMSS_JPEG_AXI_CLK>;
+		qcom,clock-rates = <0 0 0 0 0 480000000 0 0>;
+		qcom,vbif-reg-settings = <0x4 0x1>;
+		qcom,prefetch-reg-settings = <0x30c 0x1111>,
+			<0x318 0x31>,
+			<0x324 0x31>,
+			<0x330 0x31>,
+			<0x33c 0x0>;
+		qcom,msm-bus,name = "msm_camera_jpeg0";
+		qcom,msm-bus,num-cases = <2>;
+		qcom,msm-bus,num-paths = <1>;
+		qcom,msm-bus,vectors-KBps = <62 512 0 0>,
+			<62 512 1920000 2880000>;
+		status = "ok";
+	};
+
+	qcom,jpeg@caa0000 {
+		power-domains = <&mmcc BIMC_SMMU_GDSC>,
+			<&mmcc CAMSS_TOP_GDSC>;
+		power-domain-names = "smmu-vdd", "camss-vdd";
+		cell-index = <3>;
+		compatible = "qcom,jpegdma";
+		reg = <0xcaa0000 0x4000>,
+			<0xca60000 0x3000>;
+		reg-names = "jpeg_hw", "jpeg_vbif";
+		interrupts = <GIC_SPI 304 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "jpeg";
+		qcom,vdd-names = "smmu-vdd", "camss-vdd";
+		clock-names = "mmss_mnoc_ahb_clk",
+			"mmss_bimc_smmu_ahb_clk",
+			"mmss_bimc_smmu_axi_clk",
+			"mmss_camss_ahb_clk",
+			"mmss_camss_top_ahb_clk",
+			"core_clk",
+			"mmss_camss_jpeg_ahb_clk",
+			"mmss_camss_jpeg_axi_clk";
+		clocks = <&mmcc MNOC_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AHB_CLK>,
+			<&mmcc BIMC_SMMU_AXI_CLK>,
+			<&mmcc CAMSS_AHB_CLK>,
+			<&mmcc CAMSS_TOP_AHB_CLK>,
+			<&mmcc CAMSS_JPEG0_CLK>,
+			<&mmcc CAMSS_JPEG_AHB_CLK>,
+			<&mmcc CAMSS_JPEG_AXI_CLK>;
+		qcom,clock-rates = <0 0 0 0 0 480000000 0 0>;
+		qcom,vbif-reg-settings = <0x4 0x1>;
+		qcom,prefetch-reg-settings = <0x18c 0x11>,
+			<0x1a0 0x31>,
+			<0x1b0 0x31>;
+		qcom,msm-bus,name = "msm_camera_jpeg_dma";
+		qcom,msm-bus,num-cases = <2>;
+		qcom,msm-bus,num-paths = <1>;
+		qcom,msm-bus,vectors-KBps = <62 512 0 0>,
+			<62 512 1920000 2880000>;
+		qcom,max-ds-factor = <128>;
+		status = "ok";
+	};
+};
+
+&i2c_freq_100Khz {
+	qcom,hw-thigh = <201>;
+	qcom,hw-tlow = <174>;
+	qcom,hw-tsu-sto = <204>;
+	qcom,hw-tsu-sta = <231>;
+	qcom,hw-thd-dat = <22>;
+	qcom,hw-thd-sta = <162>;
+	qcom,hw-tbuf = <227>;
+	qcom,hw-scl-stretch-en = <0>;
+	qcom,hw-trdhld = <6>;
+	qcom,hw-tsp = <3>;
+	qcom,cci-clk-src = <37500000>;
+	status = "ok";
+};
+
+&i2c_freq_400Khz {
+	qcom,hw-thigh = <38>;
+	qcom,hw-tlow = <56>;
+	qcom,hw-tsu-sto = <40>;
+	qcom,hw-tsu-sta = <40>;
+	qcom,hw-thd-dat = <22>;
+	qcom,hw-thd-sta = <35>;
+	qcom,hw-tbuf = <62>;
+	qcom,hw-scl-stretch-en = <0>;
+	qcom,hw-trdhld = <6>;
+	qcom,hw-tsp = <3>;
+	qcom,cci-clk-src = <37500000>;
+	status = "ok";
+};
+
+&i2c_freq_custom {
+	qcom,hw-thigh = <38>;
+	qcom,hw-tlow = <56>;
+	qcom,hw-tsu-sto = <40>;
+	qcom,hw-tsu-sta = <40>;
+	qcom,hw-thd-dat = <22>;
+	qcom,hw-thd-sta = <35>;
+	qcom,hw-tbuf = <62>;
+	qcom,hw-scl-stretch-en = <1>;
+	qcom,hw-trdhld = <6>;
+	qcom,hw-tsp = <3>;
+	qcom,cci-clk-src = <37500000>;
+	status = "ok";
+};
+
+&i2c_freq_1Mhz {
+	qcom,hw-thigh = <16>;
+	qcom,hw-tlow = <22>;
+	qcom,hw-tsu-sto = <17>;
+	qcom,hw-tsu-sta = <18>;
+	qcom,hw-thd-dat = <16>;
+	qcom,hw-thd-sta = <15>;
+	qcom,hw-tbuf = <24>;
+	qcom,hw-scl-stretch-en = <0>;
+	qcom,hw-trdhld = <3>;
+	qcom,hw-tsp = <3>;
+	qcom,cci-clk-src = <37500000>;
+	status = "ok";
+};
+
+/* Copyright (c) 2016, The Linux Foundation. All rights reserved.
+ *
+ * This program is free software; you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 2 and
+ * only version 2 as published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ */
