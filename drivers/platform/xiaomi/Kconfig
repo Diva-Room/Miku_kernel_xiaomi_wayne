@@ -56,4 +56,8 @@ config MACH_XIAOMI_CLOVER
 	bool "Xiaomi Mi Pad 4 / Plus (clover)"
 	select MACH_XIAOMI_SDM660
 
+config MACH_XIAOMI_SAGIT
+	bool "Xiaomi Mi 6 (sagit)"
+	select MACH_XIAOMI_MSM8998
+
 endmenu
