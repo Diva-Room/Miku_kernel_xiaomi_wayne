@@ -1666,7 +1666,7 @@ static int q6afe_set_params_v2(u16 port_id, int index,
 	if (mem_hdr != NULL) {
 		set_param->mem_hdr = *mem_hdr;
 	} else if (packed_param_data != NULL) {
-		memcpy(&set_param->param_data, packed_param_data,
+		memcpy((u8 *)set_param + sizeof(*set_param), packed_param_data,
 		       packed_data_size);
 	} else {
 		pr_err("%s: Both memory header and param data are NULL\n",
@@ -1709,7 +1709,7 @@ static int q6afe_set_params_v3(u16 port_id, int index,
 	if (mem_hdr != NULL) {
 		set_param->mem_hdr = *mem_hdr;
 	} else if (packed_param_data != NULL) {
-		memcpy(&set_param->param_data, packed_param_data,
+		memcpy((u8 *)set_param + sizeof(*set_param), packed_param_data,
 		       packed_data_size);
 	} else {
 		pr_err("%s: Both memory header and param data are NULL\n",
@@ -1964,8 +1964,7 @@ static int q6afe_svc_set_params_v1(int index, struct mem_mapping_hdr *mem_hdr,
 		/* Out of band case. */
 		svc_set_param->mem_hdr = *mem_hdr;
 	} else if (packed_param_data != NULL) {
-		/* In band case. */
-		memcpy(&svc_set_param->param_data, packed_param_data,
+		memcpy(svc_set_param->param_data, packed_param_data,
 		       packed_data_size);
 	} else {
 		pr_err("%s: Both memory header and param data are NULL\n",
@@ -2011,8 +2010,7 @@ static int q6afe_svc_set_params_v2(int index, struct mem_mapping_hdr *mem_hdr,
 		/* Out of band case. */
 		svc_set_param->mem_hdr = *mem_hdr;
 	} else if (packed_param_data != NULL) {
-		/* In band case. */
-		memcpy(&svc_set_param->param_data, packed_param_data,
+		memcpy(svc_set_param->param_data, packed_param_data,
 		       packed_data_size);
 	} else {
 		pr_err("%s: Both memory header and param data are NULL\n",
@@ -2058,8 +2056,7 @@ static int q6afe_clk_set_params_v1(int index, struct mem_mapping_hdr *mem_hdr,
 		/* Out of band case. */
 		svc_set_param->mem_hdr = *mem_hdr;
 	} else if (packed_param_data != NULL) {
-		/* In band case. */
-		memcpy(&svc_set_param->param_data, packed_param_data,
+		memcpy(svc_set_param->param_data, packed_param_data,
 		       packed_data_size);
 	} else {
 		pr_err("%s: Both memory header and param data are NULL\n",
@@ -2105,8 +2102,7 @@ static int q6afe_clk_set_params_v2(int index, struct mem_mapping_hdr *mem_hdr,
 		/* Out of band case. */
 		svc_set_param->mem_hdr = *mem_hdr;
 	} else if (packed_param_data != NULL) {
-		/* In band case. */
-		memcpy(&svc_set_param->param_data, packed_param_data,
+		memcpy(svc_set_param->param_data, packed_param_data,
 		       packed_data_size);
 	} else {
 		pr_err("%s: Both memory header and param data are NULL\n",

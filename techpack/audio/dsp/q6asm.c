@@ -2949,7 +2949,8 @@ int q6asm_set_pp_params(struct audio_client *ac,
 		 * q6common_pack_pp_params to pack parameter data and header
 		 * correctly.
 		 */
-		memcpy(&asm_set_param->param_data, param_data, param_size);
+		memcpy((u8 *)asm_set_param + sizeof(*asm_set_param),
+		       param_data, param_size);
 	} else {
 		pr_err("%s: Received NULL pointers for both mem header and param data\n",
 		       __func__);

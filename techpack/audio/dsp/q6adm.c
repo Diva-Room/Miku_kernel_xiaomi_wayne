@@ -997,7 +997,8 @@ int adm_set_pp_params(int port_id, int copp_idx,
 		 * q6common_pack_pp_params to pack parameter data and header
 		 * correctly.
 		 */
-		memcpy(&adm_set_params->param_data, param_data, param_size);
+		memcpy((u8 *)adm_set_params + sizeof(*adm_set_params),
+		       param_data, param_size);
 	} else {
 		pr_err("%s: Received NULL pointers for both memory header and param data\n",
 		       __func__);

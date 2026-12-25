@@ -12483,7 +12483,7 @@ struct afe_svc_cmd_set_param_v1 {
 	struct mem_mapping_hdr mem_hdr;
 
 	/* The parameter data to be filled when sent inband */
-	u32 param_data[0];
+	u32 param_data[];
 } __packed;
 
 struct afe_svc_cmd_set_param_v2 {
@@ -12497,7 +12497,7 @@ struct afe_svc_cmd_set_param_v2 {
 	u32 payload_size;
 
 	/* The parameter data to be filled when sent inband */
-	u32 param_data[0];
+	u32 param_data[];
 } __packed;
 
 struct afe_param_hw_mad_ctrl {
