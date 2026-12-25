@@ -2300,6 +2300,24 @@
 &remoteproc_slpi {
 	firmware-name = "slpi_v2.mdt";
 	status = "okay";
+
+	glink-edge {
+		fastrpc {
+			compatible = "qcom,fastrpc";
+			qcom,glink-channels = "fastrpcglink-apps-dsp";
+			label = "sdsp";
+			qcom,non-secure-domain;
+			qcom,vmids = <QCOM_SCM_VMID_HLOS QCOM_SCM_VMID_MSS_MSA
+				      QCOM_SCM_VMID_SSC_Q6 QCOM_SCM_VMID_ADSP_Q6>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			compute-cb@0 {
+				compatible = "qcom,fastrpc-compute-cb";
+				reg = <0>;
+			};
+		};
+	};
 };
 
 
