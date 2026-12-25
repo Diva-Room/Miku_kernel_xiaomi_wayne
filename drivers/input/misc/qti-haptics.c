@@ -1201,7 +1201,8 @@ static int qti_haptics_parse_dt_per_effect(struct qti_hap_chip *chip)
 	struct device_node *child_node;
 	struct qti_hap_config *config = &chip->config;
 	struct qti_hap_effect *effect;
-	int rc, i = 0, j, m, tmp;
+	int rc, i = 0, j, m, cnt;
+	u32 tmp;
 
 	for_each_available_child_of_node(node, child_node) {
 		effect = &chip->predefined[i++];
@@ -1966,7 +1967,7 @@ static int qti_haptics_probe(struct platform_device *pdev)
 
 	rc = qti_haptics_hw_init(chip);
 	if (rc < 0) {
-		dev_err(chip->dev, "parse device-tree failed, rc=%d\n", rc);
+		dev_err(chip->dev, "hw init failed, rc=%d\n", rc);
 		return rc;
 	}
 
@@ -1989,11 +1990,10 @@ static int qti_haptics_probe(struct platform_device *pdev)
 		return rc;
 	}
 
-	hrtimer_init(&chip->stop_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
-	chip->stop_timer.function = qti_hap_stop_timer;
-	hrtimer_init(&chip->hap_disable_timer, CLOCK_MONOTONIC,
-						HRTIMER_MODE_REL);
-	chip->hap_disable_timer.function = qti_hap_disable_timer;
+	hrtimer_setup(&chip->stop_timer, qti_hap_stop_timer,
+		      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+	hrtimer_setup(&chip->hap_disable_timer, qti_hap_disable_timer,
+		      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	input_dev->name = "qti-haptics";
 	input_set_drvdata(input_dev, chip);
 	chip->input_dev = input_dev;
@@ -2042,17 +2042,18 @@ destroy_ff:
 	return rc;
 }
 
-static int qti_haptics_remove(struct platform_device *pdev)
+static void qti_haptics_remove(struct platform_device *pdev)
 {
 	struct qti_hap_chip *chip = dev_get_drvdata(&pdev->dev);
 
 #ifdef CONFIG_DEBUG_FS
 	debugfs_remove_recursive(chip->hap_debugfs);
 #endif
+	hrtimer_cancel(&chip->stop_timer);
+	hrtimer_cancel(&chip->hap_disable_timer);
+	qti_haptics_module_en(chip, false);
 	input_ff_destroy(chip->input_dev);
 	dev_set_drvdata(chip->dev, NULL);
-
-	return 0;
 }
 
 static void qti_haptics_shutdown(struct platform_device *pdev)
@@ -2062,6 +2063,8 @@ static void qti_haptics_shutdown(struct platform_device *pdev)
 
 	dev_dbg(chip->dev, "Shutdown!\n");
 
+	hrtimer_cancel(&chip->stop_timer);
+	hrtimer_cancel(&chip->hap_disable_timer);
 	qti_haptics_module_en(chip, false);
 
 	if (chip->vdd_supply && chip->vdd_enabled) {
