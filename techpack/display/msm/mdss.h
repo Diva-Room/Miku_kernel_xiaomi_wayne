@@ -375,6 +375,7 @@ struct mdss_data_type {
 	u8 fs_ena;
 	u8 vsync_ena;
 	bool use_rpm_gdsc;
+	struct device *mdss_pd_dev;
 
 	struct notifier_block gdsc_cb;
 
@@ -527,6 +528,7 @@ struct mdss_data_type {
 	atomic_t active_intf_cnt;
 	bool has_rot_dwnscale;
 	bool regulator_notif_register;
+	bool genpd_notif_register;
 
 	u64 ab[MDSS_MAX_BUS_CLIENTS];
 	u64 ib[MDSS_MAX_BUS_CLIENTS];

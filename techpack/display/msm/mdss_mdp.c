@@ -23,6 +23,7 @@
 #include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/pm.h>
+#include <linux/pm_domain.h>
 #include <linux/pm_runtime.h>
 #include <linux/regulator/consumer.h>
 #include <linux/module.h>
@@ -1696,6 +1697,27 @@ static int mdss_mdp_gdsc_notifier_call(struct notifier_block *self,
 	return NOTIFY_OK;
 }
 
+static int mdss_mdp_genpd_notifier_call(struct notifier_block *self,
+		unsigned long event, void *data)
+{
+	struct mdss_data_type *mdata;
+
+	mdata = container_of(self, struct mdss_data_type, gdsc_cb);
+
+	if (event == GENPD_NOTIFY_ON) {
+		__mdss_restore_sec_cfg(mdata);
+	} else if (event == GENPD_NOTIFY_PRE_OFF) {
+		int active_cnt = atomic_read(&mdata->active_intf_cnt);
+
+		pr_debug("mdss gdsc is getting disabled, active_cnt=%d\n",
+			active_cnt);
+		if (active_cnt)
+			mdss_mdp_vbif_axi_halt(mdata);
+	}
+
+	return NOTIFY_OK;
+}
+
 static int mdss_mdp_irq_clk_setup(struct mdss_data_type *mdata)
 {
 	int ret;
@@ -1727,6 +1749,7 @@ static int mdss_mdp_irq_clk_setup(struct mdss_data_type *mdata)
 			pr_err("unable to get gdsc regulator or power-domain\n");
 			return -EINVAL;
 		}
+		mdata->mdss_pd_dev = &mdata->pdev->dev;
 		mdata->use_rpm_gdsc = true;
 	}
 
@@ -1748,6 +1771,14 @@ static int mdss_mdp_irq_clk_setup(struct mdss_data_type *mdata)
 			pr_warn("GDSC notification registration failed!\n");
 		else
 			mdata->regulator_notif_register = true;
+	} else if (mdata->mdss_pd_dev) {
+		mdata->gdsc_cb.notifier_call = mdss_mdp_genpd_notifier_call;
+		mdata->gdsc_cb.priority = 5;
+		if (dev_pm_genpd_add_notifier(mdata->mdss_pd_dev,
+					      &mdata->gdsc_cb))
+			pr_warn("MDSS genpd notification registration failed!\n");
+		else
+			mdata->genpd_notif_register = true;
 	}
 
 	mdata->vdd_cx = devm_regulator_get_optional(&mdata->pdev->dev,
@@ -4936,7 +4967,7 @@ void mdss_mdp_footswitch_ctrl(struct mdss_data_type *mdata, int on)
 				ret = regulator_enable(mdata->fs);
 				if (ret)
 					pr_warn("Footswitch failed to enable\n");
-			} else {
+			} else if (!mdata->genpd_notif_register) {
 				/* genpd already powered MDSS_GDSC on before runtime_resume */
 				__mdss_restore_sec_cfg(mdata);
 			}
@@ -5153,6 +5184,8 @@ static void mdss_mdp_remove(struct platform_device *pdev)
 	mdss_debugfs_remove(mdata);
 	if (mdata->regulator_notif_register && mdata->fs)
 		regulator_unregister_notifier(mdata->fs, &(mdata->gdsc_cb));
+	else if (mdata->genpd_notif_register && mdata->mdss_pd_dev)
+		dev_pm_genpd_remove_notifier(mdata->mdss_pd_dev);
 }
 
 static const struct of_device_id mdss_mdp_dt_match[] = {
