@@ -168,10 +168,6 @@
 };
 
 / {
-	aliases {
-		i2c2 = &blsp_i2c2;
-	};
-
 	fp_vdd_vreg: fp-vdd-regulator {
 		compatible = "regulator-fixed";
 		regulator-name = "fp_vdd_vreg";

@@ -27,6 +27,7 @@
 		/delete-property/ mmc1;
 		/delete-property/ mmc2;
 		mmc0 = &sdhc_1;
+		i2c2 = &blsp_i2c2;
 		i2c6 = &blsp_i2c6;
 		serial0 = &blsp1_uart2;
 		serial1 = &blsp2_uart1;
