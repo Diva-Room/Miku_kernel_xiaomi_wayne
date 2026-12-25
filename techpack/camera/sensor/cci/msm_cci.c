@@ -1221,6 +1221,8 @@ static int32_t msm_cci_pinctrl_init(struct cci_device *cci_dev)
 	if (IS_ERR_OR_NULL(cci_pctrl->gpio_state_active)) {
 		pr_err("%s:%d look up state  for active state failed\n",
 			__func__, __LINE__);
+		devm_pinctrl_put(cci_pctrl->pinctrl);
+		cci_pctrl->pinctrl = NULL;
 		return -EINVAL;
 	}
 	cci_pctrl->gpio_state_suspend = pinctrl_lookup_state(
@@ -1229,6 +1231,8 @@ static int32_t msm_cci_pinctrl_init(struct cci_device *cci_dev)
 	if (IS_ERR_OR_NULL(cci_pctrl->gpio_state_suspend)) {
 		pr_err("%s:%d look up state for suspend state failed\n",
 			__func__, __LINE__);
+		devm_pinctrl_put(cci_pctrl->pinctrl);
+		cci_pctrl->pinctrl = NULL;
 		return -EINVAL;
 	}
 	return 0;
@@ -1386,14 +1390,16 @@ static int32_t msm_cci_init(struct v4l2_subdev *sd,
 	} else {
 		cci_dev->cci_pinctrl_status = 1;
 	}
-	rc = msm_camera_request_gpio_table(cci_dev->cci_gpio_tbl,
-		cci_dev->cci_gpio_tbl_size, 1);
 	if (cci_dev->cci_pinctrl_status) {
 		ret = pinctrl_select_state(cci_dev->cci_pinctrl.pinctrl,
 				cci_dev->cci_pinctrl.gpio_state_active);
 		if (ret)
 			pr_err("%s:%d cannot set pin to active state\n",
 				__func__, __LINE__);
+		rc = 0;
+	} else {
+		rc = msm_camera_request_gpio_table(cci_dev->cci_gpio_tbl,
+			cci_dev->cci_gpio_tbl_size, 1);
 	}
 	if (rc < 0) {
 		CDBG("%s: request gpio failed\n", __func__);
@@ -1530,6 +1536,9 @@ clk_enable_failed:
 		if (ret)
 			pr_err("%s:%d cannot set pin to suspend state\n",
 				__func__, __LINE__);
+		devm_pinctrl_put(cci_dev->cci_pinctrl.pinctrl);
+		cci_dev->cci_pinctrl.pinctrl = NULL;
+		cci_dev->cci_pinctrl_status = 0;
 	}
 	msm_camera_request_gpio_table(cci_dev->cci_gpio_tbl,
 		cci_dev->cci_gpio_tbl_size, 0);
@@ -1583,6 +1592,8 @@ static int32_t msm_cci_release(struct v4l2_subdev *sd)
 		if (rc)
 			pr_err("%s:%d cannot set pin to active state\n",
 				__func__, __LINE__);
+		devm_pinctrl_put(cci_dev->cci_pinctrl.pinctrl);
+		cci_dev->cci_pinctrl.pinctrl = NULL;
 	}
 	cci_dev->cci_pinctrl_status = 0;
 	msm_camera_request_gpio_table(cci_dev->cci_gpio_tbl,
@@ -2156,7 +2167,6 @@ static int msm_cci_probe(struct platform_device *pdev)
 	new_cci_dev->msm_sd.sd.entity.group_id = MSM_CAMERA_SUBDEV_CCI;
 	new_cci_dev->msm_sd.sd.entity.name = new_cci_dev->msm_sd.sd.name;
 	new_cci_dev->msm_sd.close_seq = MSM_SD_CLOSE_2ND_CATEGORY | 0x6;
-	msm_sd_register(&new_cci_dev->msm_sd);
 	new_cci_dev->pdev = pdev;
 	msm_cci_init_cci_params(new_cci_dev);
 	msm_cci_init_clk_params(new_cci_dev);
@@ -2167,7 +2177,7 @@ static int msm_cci_probe(struct platform_device *pdev)
 	if (rc < 0) {
 		pr_err("%s: msm_camera_get_dt_vreg_data fail\n", __func__);
 		rc = -EFAULT;
-		goto cci_release_mem;
+		goto cci_unregister_irq;
 	}
 
 	if ((new_cci_dev->regulator_count < 0) ||
@@ -2175,6 +2185,12 @@ static int msm_cci_probe(struct platform_device *pdev)
 		pr_err("%s: invalid reg count = %d, max is %d\n", __func__,
 			new_cci_dev->regulator_count, MAX_REGULATOR);
 		rc = -EFAULT;
+		goto cci_invalid_vreg_data;
+	}
+
+	rc = msm_sd_register(&new_cci_dev->msm_sd);
+	if (rc < 0) {
+		pr_err("%s: msm_sd_register error = %d\n", __func__, rc);
 		goto cci_invalid_vreg_data;
 	}
 
@@ -2196,6 +2212,8 @@ static int msm_cci_probe(struct platform_device *pdev)
 
 cci_invalid_vreg_data:
 	kfree(new_cci_dev->cci_vreg);
+cci_unregister_irq:
+	msm_camera_unregister_irq(pdev, new_cci_dev->irq, new_cci_dev);
 cci_release_mem:
 	msm_camera_put_reg_base(pdev, new_cci_dev->base, "cci", true);
 cci_no_resource:
@@ -2209,6 +2227,7 @@ static void msm_cci_exit(struct platform_device *pdev)
 	struct cci_device *cci_dev =
 		v4l2_get_subdevdata(subdev);
 
+	msm_sd_unregister(&cci_dev->msm_sd);
 	msm_camera_put_clk_info_and_rates(pdev,
 		&cci_dev->cci_clk_info, &cci_dev->cci_clk,
 		&cci_dev->cci_clk_rates, cci_dev->num_clk_cases,

@@ -835,6 +835,8 @@ int msm_camera_request_gpio_table(struct msm_cam_gpio *gpio_tbl, uint8_t size,
 	}
 	if (gpio_en) {
 		for (i = 0; i < size; i++) {
+			if (gpio_tbl[i].requested)
+				continue;
 			err = gpio_request_one(gpio_tbl[i].gpio,
 				gpio_tbl[i].flags, gpio_tbl[i].label);
 			if (err) {
@@ -846,11 +848,17 @@ int msm_camera_request_gpio_table(struct msm_cam_gpio *gpio_tbl, uint8_t size,
 				pr_err("%s:%d gpio %d:%s request fails\n",
 					__func__, __LINE__,
 					gpio_tbl[i].gpio, gpio_tbl[i].label);
+			} else {
+				gpio_tbl[i].requested = true;
 			}
 		}
 	} else {
-		for (i = 0; i < size; i++)
+		for (i = 0; i < size; i++) {
+			if (!gpio_tbl[i].requested)
+				continue;
 			gpio_free(gpio_tbl[i].gpio);
+			gpio_tbl[i].requested = false;
+		}
 	}
 	return rc;
 }

@@ -128,6 +128,7 @@ struct msm_cam_gpio {
 	unsigned int gpio;
 	unsigned long flags;
 	const char *label;
+	bool requested;
 };
 
 struct msm_camera_gpio_conf {
