@@ -46,6 +46,9 @@
 #ifdef CONFIG_FB
 #include <linux/fb.h>
 #endif
+#ifdef CONFIG_TOUCHSCREEN_COMMON
+#include <linux/input/tp_common.h>
+#endif
 #include "synaptics_dsx_core.h"
 #ifdef KERNEL_ABOVE_2_6_38
 #include <linux/input/mt.h>
@@ -1140,6 +1143,42 @@ static ssize_t synaptics_rmi4_wake_gesture_store(struct device *dev,
 
 	return count;
 }
+
+#ifdef CONFIG_TOUCHSCREEN_COMMON
+static struct synaptics_rmi4_data *g_dsx_rmi4_data;
+
+static ssize_t synaptics_dsx_double_tap_show(struct kobject *kobj,
+		struct kobj_attribute *attr, char *buf)
+{
+	if (!g_dsx_rmi4_data)
+		return -ENODEV;
+
+	return sprintf(buf, "%u\n", g_dsx_rmi4_data->enable_wakeup_gesture);
+}
+
+static ssize_t synaptics_dsx_double_tap_store(struct kobject *kobj,
+		struct kobj_attribute *attr, const char *buf, size_t count)
+{
+	unsigned int input;
+
+	if (!g_dsx_rmi4_data)
+		return -ENODEV;
+
+	if (kstrtouint(buf, 10, &input))
+		return -EINVAL;
+
+	if (g_dsx_rmi4_data->f11_wakeup_gesture ||
+			g_dsx_rmi4_data->f12_wakeup_gesture)
+		g_dsx_rmi4_data->enable_wakeup_gesture = !!input;
+
+	return count;
+}
+
+static struct tp_common_ops synaptics_dsx_double_tap_ops = {
+	.show = synaptics_dsx_double_tap_show,
+	.store = synaptics_dsx_double_tap_store,
+};
+#endif
 
 #ifdef USE_DATA_SERVER
 static ssize_t synaptics_rmi4_synad_pid_store(struct device *dev,
@@ -4859,6 +4898,10 @@ static void synaptics_rmi4_defer_probe(struct work_struct *work)
 	queue_work(rmi4_data->reset_workqueue, &rmi4_data->reset_work);
 #endif
 	rmi4_data->initialized = true;
+#ifdef CONFIG_TOUCHSCREEN_COMMON
+	g_dsx_rmi4_data = rmi4_data;
+	tp_common_set_double_tap_ops(&synaptics_dsx_double_tap_ops);
+#endif
 
 	return;
 
