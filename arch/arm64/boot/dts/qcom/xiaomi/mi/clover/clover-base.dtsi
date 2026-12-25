@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "../../sdm660/xiaomi-sdm660-common.dtsi"
+#include "../../sdm660/xiaomi-sdm660-sdhc2.dtsi"
+#include "display/dsi-panel-boe-tv080wum-nx2-1200p-video.dtsi"
+#include "display/dsi-panel-boe-tv101wum-nx0-1200p-video.dtsi"
+
+&battery {
+	charge-full-design-microamp-hours = <6010000>;
+};
+
+&mdss_dsi_active {
+	pins = "gpio62";
+};
+
+&mdss_dsi_suspend {
+	pins = "gpio62";
+};
+
+&mdss_dsi0 {
+	qcom,dsi-pref-prim-pan = <&dsi_boe_tv080wum_nx2_1200p_video>;
+	qcom,platform-reset-gpio = <&tlmm 62 0>;
+	qcom,platform-enable-gpio = <&pm660l_gpios 5 0>;
+};
+
+&pm660l_wled {
+	qcom,enabled-strings = <0 1 2>;
+};
+
+&blsp_i2c3 {
+	status = "okay";
+
+	touchscreen@38 {
+		compatible = "edt,edt-ft5406";
+		reg = <0x38>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <67 IRQ_TYPE_EDGE_FALLING>;
+		vcc-supply = <&vreg_l11a_1p8>;
+		reset-gpios = <&tlmm 66 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&ts_active>;
+		touchscreen-size-x = <1200>;
+		touchscreen-size-y = <1920>;
+	};
+
+	touchscreen@5d {
+		compatible = "goodix,gt9110";
+		reg = <0x5d>;
+		AVDD28-supply = <&vreg_l3b_3p3>;
+		VDDIO-supply = <&vreg_l11a_1p8>;
+		interrupts-extended = <&tlmm 67 IRQ_TYPE_LEVEL_LOW>;
+		reset-gpios = <&tlmm 66 GPIO_ACTIVE_HIGH>;
+		irq-gpios = <&tlmm 67 IRQ_TYPE_LEVEL_LOW>;
+		touchscreen-size-x = <1200>;
+		touchscreen-size-y = <1920>;
+	};
+};
+
+&blsp_i2c6 {
+	status = "okay";
+
+	tas2557s@4c {
+		compatible = "ti,tas2557s";
+		reg = <0x4c>;
+		ti,reset-gpio-left = <&tlmm 80 0>;
+		ti,reset-gpio-right = <&tlmm 48 0>;
+		ti,irq-gpio-left = <&tlmm 28 0>;
+		ti,irq-gpio-right = <&tlmm 55 0>;
+		ti,left-channel = <0x4c>;
+		ti,right-channel = <0x4e>;
+		ti,echo-ref = <0>;
+		ti,i2s-bits = <16>;
+		ti,bypass-tmax = <0>;
+		status = "okay";
+	};
+};
+
+&blsp_i2c8 {
+	status = "okay";
+
+	i2c_backlight: backlight@2c {
+		compatible = "ti,lp8556";
+		reg = <0x2c>;
+		enable-supply = <&vreg_bl_vddio>;
+		bl-name = "lcd-backlight";
+		dev-ctrl = /bits/ 8 <0x87>;
+		init-brt = /bits/ 8 <0x7f>;
+		rom-16h {
+			rom-addr = /bits/ 8 <0x16>;
+			rom-val = /bits/ 8 <0x0f>;
+		};
+		rom-01h {
+			rom-addr = /bits/ 8 <0x01>;
+			rom-val = /bits/ 8 <0x86>;
+		};
+		rom-00h {
+			rom-addr = /bits/ 8 <0x00>;
+			rom-val = /bits/ 8 <0x00>;
+		};
+		rom-01h-2 {
+			rom-addr = /bits/ 8 <0x01>;
+			rom-val = /bits/ 8 <0x87>;
+		};
+		rom-9eh {
+			rom-addr = /bits/ 8 <0x9e>;
+			rom-val = /bits/ 8 <0x20>;
+		};
+		rom-a0h {
+			rom-addr = /bits/ 8 <0xa0>;
+			rom-val = /bits/ 8 <0x09>;
+		};
+		rom-a1h {
+			rom-addr = /bits/ 8 <0xa1>;
+			rom-val = /bits/ 8 <0x5f>;
+		};
+		rom-a3h {
+			rom-addr = /bits/ 8 <0xa3>;
+			rom-val = /bits/ 8 <0x0e>;
+		};
+		rom-a5h {
+			rom-addr = /bits/ 8 <0xa5>;
+			rom-val = /bits/ 8 <0x24>;
+		};
+		rom-a9h {
+			rom-addr = /bits/ 8 <0xa9>;
+			rom-val = /bits/ 8 <0xa0>;
+		};
+		rom-aeh {
+			rom-addr = /bits/ 8 <0xae>;
+			rom-val = /bits/ 8 <0x0e>;
+		};
+	};
+};
+
+&dai_mi2s0 {
+	qcom,msm-mi2s-rx-lines = <1>;
+	qcom,msm-mi2s-tx-lines = <2>;
+	pinctrl-names = "default", "sleep";
+	pinctrl-0 = <&pri_mi2s_mclk_active &pri_mi2s_sck_active
+		     &pri_mi2s_ws_active &pri_mi2s_sd0_active
+		     &pri_mi2s_sd1_active>;
+	pinctrl-1 = <&pri_mi2s_mclk_sleep &pri_mi2s_sck_sleep
+		     &pri_mi2s_ws_sleep &pri_mi2s_sd0_sleep
+		     &pri_mi2s_sd1_sleep>;
+};
+
+&cdc_pri_mi2s_gpios {
+	pinctrl-0 = <&pri_mi2s_mclk_active &pri_mi2s_sck_active
+		     &pri_mi2s_ws_active &pri_mi2s_sd0_active
+		     &pri_mi2s_sd1_active>;
+	pinctrl-1 = <&pri_mi2s_mclk_sleep &pri_mi2s_sck_sleep
+		     &pri_mi2s_ws_sleep &pri_mi2s_sd0_sleep
+		     &pri_mi2s_sd1_sleep>;
+};
+
+&int_codec {
+	qcom,msm-mi2s-ext-mclk = <1>, <0>, <0>, <0>, <0>;
+	qcom,msm-mbhc-gnd-swh = <0>;
+	qcom,msm-hs-micbias-type = "internal";
+	qcom,audio-routing = "RX_BIAS", "INT_MCLK0",
+		"SPK_RX_BIAS", "INT_MCLK0",
+		"INT_LDO_H", "INT_MCLK0",
+		"RX_I2S_CLK", "INT_MCLK0",
+		"TX_I2S_CLK", "INT_MCLK0",
+		"MIC BIAS External", "Handset Mic",
+		"MIC BIAS Internal2", "Headset Mic",
+		"MIC BIAS External", "Secondary Mic",
+		"AMIC1", "MIC BIAS External",
+		"AMIC2", "MIC BIAS Internal2",
+		"AMIC3", "MIC BIAS External",
+		"DMIC1", "MIC BIAS External",
+		"MIC BIAS External", "Digital Mic1",
+		"DMIC2", "MIC BIAS External",
+		"MIC BIAS External", "Digital Mic2",
+		"DMIC3", "MIC BIAS External",
+		"MIC BIAS External", "Digital Mic3",
+		"DMIC4", "MIC BIAS External",
+		"MIC BIAS External", "Digital Mic4",
+		"PDM_IN_RX1", "PDM_OUT_RX1",
+		"PDM_IN_RX2", "PDM_OUT_RX2",
+		"PDM_IN_RX3", "PDM_OUT_RX3",
+		"ADC1_IN", "ADC1_OUT",
+		"ADC2_IN", "ADC2_OUT",
+		"ADC3_IN", "ADC3_OUT";
+};
+
+&hall_int_active {
+	pins = "gpio75";
+};
+
+&pm660_haptics {
+	status = "disabled";
+};
+
+&tlmm {
+	lcd_bl_en_default: lcd-bl-en-default-state {
+		pins = "gpio72";
+		function = "gpio";
+		drive-strength = <10>;
+		output-low;
+		bias-disable;
+	};
+
+	fpc_avdd_active: fpc-avdd-active-state {
+		pins = "gpio98";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+
+	fpc_avdd_suspend: fpc-avdd-suspend-state {
+		pins = "gpio98";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	fpc_vddio_active: fpc-vddio-active-state {
+		pins = "gpio92";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+
+	fpc_vddio_suspend: fpc-vddio-suspend-state {
+		pins = "gpio92";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	msm_gpio_108: fp-reset-108-low-state {
+		pins = "gpio108";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	msm_gpio_108_output_high: fp-reset-108-high-state {
+		pins = "gpio108";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-high;
+	};
+
+	msm_gpio_71: fp-irq-71-state {
+		pins = "gpio71";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	pri_mi2s_mclk_sleep: pri-mi2s-mclk-sleep-state {
+		pins = "gpio61";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	pri_mi2s_mclk_active: pri-mi2s-mclk-active-state {
+		pins = "gpio61";
+		function = "pri_mi2s";
+		drive-strength = <8>;
+		bias-disable;
+		output-high;
+	};
+
+	cam_sensor_mclk2_active: cam-sensor-mclk2-active-state {
+		pins = "gpio34";
+		function = "cam_mclk";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam_sensor_mclk2_suspend: cam-sensor-mclk2-suspend-state {
+		pins = "gpio34";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-down;
+	};
+
+	cam_sensor_rear_active: cam-sensor-rear-active-state {
+		pins = "gpio46", "gpio44";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_rear_suspend: cam-sensor-rear-suspend-state {
+		pins = "gpio46", "gpio44";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_rear2_active: cam-sensor-rear2-active-state {
+		pins = "gpio46";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_rear2_suspend: cam-sensor-rear2-suspend-state {
+		pins = "gpio46";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_front_active: cam-sensor-front-active-state {
+		pins = "gpio52";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+
+	cam_sensor_front_suspend: cam-sensor-front-suspend-state {
+		pins = "gpio52";
+		function = "gpio";
+		bias-disable;
+		drive-strength = <2>;
+	};
+};
+
+#include "clover-camera-sensor.dtsi"

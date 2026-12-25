@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Device tree for Xiaomi Mi Pad 4 (clover).
+ */
+
+/dts-v1/;
+
+#include "xiaomi/mi/clover/clover-base.dtsi"
+
+/ {
+	model = "Xiaomi Mi Pad 4";
+	compatible = "xiaomi,clover", "qcom,sdm660";
+	chassis-type = "tablet";
+
+	/* Required for Xiaomi bootloader to select the appended DTB */
+	qcom,msm-id = <317 0x0>, <324 0x0>;
+	qcom,board-id = <11 0>;
+	qcom,pmic-id = <0x0001001b 0x0101011a 0x0 0x0>,
+		       <0x0001001b 0x0201011a 0x0 0x0>,
+		       <0x0001001b 0x0102001a 0x0 0x0>;
+
+	vreg_bl_vddio: lcd-backlight-regulator {
+		compatible = "regulator-fixed";
+		regulator-name = "vreg_bl_vddio";
+		regulator-min-microvolt = <3150000>;
+		regulator-max-microvolt = <3150000>;
+		gpio = <&tlmm 72 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		startup-delay-us = <70000>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&lcd_bl_en_default>;
+	};
+
+	goodix_fp {
+		status = "disabled";
+	};
+
+	fpc1020 {
+		interrupts = <71 0x0>;
+		fpc,gpio_rst = <&tlmm 108 0x0>;
+		fpc,gpio_irq = <&tlmm 71 0x0>;
+		vdd_ana-supply = <&vreg_l13a_1p8>;
+		pinctrl-names = "fpc1020_avdd_active",
+				"fpc1020_avdd_suspend",
+				"fpc1020_vddio_active",
+				"fpc1020_vddio_suspend",
+				"fpc1020_reset_reset",
+				"fpc1020_reset_active",
+				"fpc1020_irq_active";
+		pinctrl-0 = <&fpc_avdd_active>;
+		pinctrl-1 = <&fpc_avdd_suspend>;
+		pinctrl-2 = <&fpc_vddio_active>;
+		pinctrl-3 = <&fpc_vddio_suspend>;
+		pinctrl-4 = <&msm_gpio_108>;
+		pinctrl-5 = <&msm_gpio_108_output_high>;
+		pinctrl-6 = <&msm_gpio_71>;
+		status = "okay";
+	};
+
+	gpio-keys {
+		switch-lid {
+			gpios = <&tlmm 75 GPIO_ACTIVE_LOW>;
+		};
+	};
+};
