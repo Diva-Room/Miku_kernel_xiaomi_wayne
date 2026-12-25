@@ -490,7 +490,7 @@ static ssize_t udg_sysfs_engine_enable_store(struct device *dev,
 	bool enable;
 	unsigned int input;
 
-	if (kstrtouint(buf, 10, &input) != 1)
+	if (kstrtouint(buf, 10, &input) != 0)
 		return -EINVAL;
 
 	if (input == 1)
@@ -514,7 +514,7 @@ static ssize_t udg_sysfs_detection_enable_store(struct device *dev,
 	bool enable;
 	unsigned int input;
 
-	if (kstrtouint(buf, 10, &input) != 1)
+	if (kstrtouint(buf, 10, &input) != 0)
 		return -EINVAL;
 
 	if (input == 1)
@@ -554,7 +554,7 @@ static ssize_t udg_sysfs_registration_enable_store(struct device *dev,
 	struct synaptics_rmi4_f12_control_41 control_41;
 	struct synaptics_rmi4_data *rmi4_data = udg->rmi4_data;
 
-	if (kstrtouint(buf, 10, &input) != 1)
+	if (kstrtouint(buf, 10, &input) != 0)
 		return -EINVAL;
 
 	if (input == 1)
@@ -633,7 +633,7 @@ static ssize_t udg_sysfs_registration_begin_store(struct device *dev,
 	struct synaptics_rmi4_f12_control_41 control_41;
 	struct synaptics_rmi4_data *rmi4_data = udg->rmi4_data;
 
-	if (kstrtouint(buf, 10, &input) != 1)
+	if (kstrtouint(buf, 10, &input) != 0)
 		return -EINVAL;
 
 	if (input == 1)
@@ -821,7 +821,7 @@ static ssize_t udg_sysfs_template_clear_store(struct device *dev,
 	const char cmd[] = {'0', 0};
 	struct synaptics_rmi4_data *rmi4_data = udg->rmi4_data;
 
-	if (kstrtouint(buf, 10, &input) != 1)
+	if (kstrtouint(buf, 10, &input) != 0)
 		return -EINVAL;
 
 	if (input != 1)

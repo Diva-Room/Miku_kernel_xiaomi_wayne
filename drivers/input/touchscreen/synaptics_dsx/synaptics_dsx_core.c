@@ -976,7 +976,7 @@ static ssize_t synaptics_rmi4_f01_reset_store(struct device *dev,
 	unsigned int reset;
 	struct synaptics_rmi4_data *rmi4_data = dev_get_drvdata(dev);
 
-	if (kstrtouint(buf, 10, &reset) != 1)
+	if (kstrtouint(buf, 10, &reset) != 0)
 		return -EINVAL;
 
 	if (reset != 1)
@@ -1056,7 +1056,7 @@ static ssize_t synaptics_rmi4_0dbutton_store(struct device *dev,
 
 	rmi = &(rmi4_data->rmi4_mod_info);
 
-	if (kstrtouint(buf, 10, &input) != 1)
+	if (kstrtouint(buf, 10, &input) != 0)
 		return -EINVAL;
 
 	input = input > 0 ? 1 : 0;
@@ -1102,7 +1102,7 @@ static ssize_t synaptics_rmi4_suspend_store(struct device *dev,
 {
 	unsigned int input;
 
-	if (kstrtouint(buf, 10, &input) != 1)
+	if (kstrtouint(buf, 10, &input) != 0)
 		return -EINVAL;
 
 	if (input == 1)
@@ -1130,7 +1130,7 @@ static ssize_t synaptics_rmi4_wake_gesture_store(struct device *dev,
 	unsigned int input;
 	struct synaptics_rmi4_data *rmi4_data = dev_get_drvdata(dev);
 
-	if (kstrtouint(buf, 10, &input) != 1)
+	if (kstrtouint(buf, 10, &input) != 0)
 		return -EINVAL;
 
 	input = input > 0 ? 1 : 0;
@@ -1147,7 +1147,7 @@ static ssize_t synaptics_rmi4_synad_pid_store(struct device *dev,
 {
 	unsigned int input;
 
-	if (kstrtouint(buf, 10, &input) != 1)
+	if (kstrtouint(buf, 10, &input) != 0)
 		return -EINVAL;
 
 	synad_pid = input;

@@ -416,7 +416,7 @@ static ssize_t synaptics_rmi4_hover_finger_en_store(struct device *dev,
 	if (!prox)
 		return -ENODEV;
 
-	if (kstrtouint(buf, 16, &input) != 1)
+	if (kstrtouint(buf, 16, &input) != 0)
 		return -EINVAL;
 
 	if (input == 1)

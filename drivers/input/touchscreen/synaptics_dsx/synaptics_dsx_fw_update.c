@@ -5056,7 +5056,7 @@ static ssize_t fwu_sysfs_do_recovery_store(struct device *dev,
 	if (!mutex_trylock(&fwu_sysfs_mutex))
 		return -EBUSY;
 
-	if (kstrtouint(buf, 10, &input) != 1) {
+	if (kstrtouint(buf, 10, &input) != 0) {
 		retval = -EINVAL;
 		goto exit;
 	}
@@ -5104,7 +5104,7 @@ static ssize_t fwu_sysfs_do_reflash_store(struct device *dev,
 	if (!mutex_trylock(&fwu_sysfs_mutex))
 		return -EBUSY;
 
-	if (kstrtouint(buf, 10, &input) != 1) {
+	if (kstrtouint(buf, 10, &input) != 0) {
 		retval = -EINVAL;
 		goto exit;
 	}
@@ -5167,7 +5167,7 @@ static ssize_t fwu_sysfs_write_config_store(struct device *dev,
 	if (!mutex_trylock(&fwu_sysfs_mutex))
 		return -EBUSY;
 
-	if (kstrtouint(buf, 10, &input) != 1) {
+	if (kstrtouint(buf, 10, &input) != 0) {
 		retval = -EINVAL;
 		goto exit;
 	}
@@ -5217,7 +5217,7 @@ static ssize_t fwu_sysfs_read_config_store(struct device *dev,
 	unsigned int input;
 	struct synaptics_rmi4_data *rmi4_data = fwu->rmi4_data;
 
-	if (kstrtouint(buf, 10, &input) != 1)
+	if (kstrtouint(buf, 10, &input) != 0)
 		return -EINVAL;
 
 	if (input != 1)
@@ -5455,7 +5455,7 @@ static ssize_t fwu_sysfs_write_guest_code_store(struct device *dev,
 	if (!mutex_trylock(&fwu_sysfs_mutex))
 		return -EBUSY;
 
-	if (kstrtouint(buf, 10, &input) != 1) {
+	if (kstrtouint(buf, 10, &input) != 0) {
 		retval = -EINVAL;
 		goto exit;
 	}

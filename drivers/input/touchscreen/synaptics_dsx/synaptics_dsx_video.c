@@ -127,7 +127,7 @@ static ssize_t video_sysfs_dcs_write_store(struct device *dev,
 	int retval;
 	unsigned int input;
 
-	if (kstrtouint(buf, 16, &input) != 1)
+	if (kstrtouint(buf, 16, &input) != 0)
 		return -EINVAL;
 
 	retval = video_send_dcs_command((unsigned char)input);
@@ -142,7 +142,7 @@ static ssize_t video_sysfs_param_store(struct device *dev,
 {
 	unsigned int input;
 
-	if (kstrtouint(buf, 16, &input) != 1)
+	if (kstrtouint(buf, 16, &input) != 0)
 		return -EINVAL;
 
 	video->param = (unsigned char)input;
