@@ -1686,6 +1686,11 @@ static int wcd_mbhc_init_gpio(struct wcd_mbhc *mbhc,
 
 	*gpio_dn = of_parse_phandle(card->dev->of_node, gpio_dt_str, 0);
 
+	if (*gpio_dn && !of_device_is_compatible(*gpio_dn, "qcom,msm-cdc-pinctrl")) {
+		of_node_put(*gpio_dn);
+		*gpio_dn = NULL;
+	}
+
 	if (!(*gpio_dn)) {
 		*gpio = of_get_named_gpio(card->dev->of_node, gpio_dt_str, 0);
 		if (!gpio_is_valid(*gpio)) {
