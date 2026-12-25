@@ -40,13 +40,12 @@ int apr_tal_write(struct apr_svc_ch_dev *apr_ch, void *data,
 	unsigned long flags;
 	struct rpmsg_device *rpdev = NULL;
 
-	if (!apr_ch || len > APR_MAX_BUF ||
-	    apr_ch->channel_state != APR_CH_CONNECTED)
+	if (!apr_ch || len > APR_MAX_BUF)
 		return -EINVAL;
 
 	spin_lock_irqsave(&apr_ch->w_lock, flags);
 	rpdev = apr_ch->handle;
-	if (!rpdev) {
+	if (!rpdev || apr_ch->channel_state != APR_CH_CONNECTED) {
 		spin_unlock_irqrestore(&apr_ch->w_lock, flags);
 		return -EINVAL;
 	}
@@ -213,6 +212,7 @@ static int apr_tal_rpmsg_probe(struct rpmsg_device *rpdev)
 	const char *dest = NULL;
 	u32 remote_pid;
 	int dest_id = -1;
+	unsigned long flags;
 
 	if (!parent_np) {
 		pr_err("%s no parent of_node found\n", __func__);
@@ -257,8 +257,10 @@ static int apr_tal_rpmsg_probe(struct rpmsg_device *rpdev)
 
 	apr_ch = &apr_svc_ch[APR_DL_SMD][dest_id][APR_CLIENT_AUDIO];
 	dev_set_drvdata(&rpdev->dev, apr_ch);
+	spin_lock_irqsave(&apr_ch->w_lock, flags);
 	apr_ch->handle = rpdev;
 	apr_ch->channel_state = APR_CH_CONNECTED;
+	spin_unlock_irqrestore(&apr_ch->w_lock, flags);
 	wake_up(&apr_ch->wait);
 
 	return 0;
@@ -267,6 +269,7 @@ static int apr_tal_rpmsg_probe(struct rpmsg_device *rpdev)
 static void apr_tal_rpmsg_remove(struct rpmsg_device *rpdev)
 {
 	struct apr_svc_ch_dev *apr_ch = dev_get_drvdata(&rpdev->dev);
+	unsigned long flags;
 
 	if (!apr_ch) {
 		dev_err(&rpdev->dev, "%s: Invalid apr_ch\n", __func__);
@@ -275,8 +278,10 @@ static void apr_tal_rpmsg_remove(struct rpmsg_device *rpdev)
 
 	dev_info(&rpdev->dev, "%s: Channel[%s] state[Down]\n",
 		 __func__, rpdev->id.name);
+	spin_lock_irqsave(&apr_ch->w_lock, flags);
 	apr_ch->handle = NULL;
 	apr_ch->channel_state = APR_CH_DISCONNECTED;
+	spin_unlock_irqrestore(&apr_ch->w_lock, flags);
 	dev_set_drvdata(&rpdev->dev, NULL);
 }
 
