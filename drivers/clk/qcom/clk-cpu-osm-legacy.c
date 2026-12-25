@@ -923,14 +923,15 @@ static int clk_osm_get_lut(struct platform_device *pdev,
 
 	num_rows = total_elems / NUM_FIELDS;
 
-	fmax_temp = devm_kzalloc(&pdev->dev, num_rows * sizeof(unsigned long),
-					GFP_KERNEL);
+	fmax_temp = kcalloc(num_rows + 1, sizeof(*fmax_temp), GFP_KERNEL);
 	if (!fmax_temp)
 		return -ENOMEM;
 
-	array = devm_kzalloc(&pdev->dev, prop_len, GFP_KERNEL);
-	if (!array)
-		return -ENOMEM;
+	array = kzalloc(prop_len, GFP_KERNEL);
+	if (!array) {
+		rc = -ENOMEM;
+		goto exit;
+	}
 
 	rc = of_property_read_u32_array(of, prop_name, array, total_elems);
 	if (rc) {
@@ -943,7 +944,8 @@ static int clk_osm_get_lut(struct platform_device *pdev,
 	if (c->num_entries > OSM_TABLE_SIZE) {
 		pr_err("LUT entries %d exceed maximum size %d\n",
 		       c->num_entries, OSM_TABLE_SIZE);
-		return -EINVAL;
+		rc = -EINVAL;
+		goto exit;
 	}
 
 	for (i = 0, j = 0, k = 0; j < OSM_TABLE_SIZE; j++) {
@@ -973,7 +975,8 @@ static int clk_osm_get_lut(struct platform_device *pdev,
 			last_entry = true;
 		}
 	}
-	fmax_temp[k++] = abs_fmax;
+	if (!k || fmax_temp[k - 1] != abs_fmax)
+		fmax_temp[k++] = abs_fmax;
 
 	c->rate_max = devm_kzalloc(&pdev->dev,
 						 k * sizeof(unsigned long),
@@ -988,8 +991,8 @@ static int clk_osm_get_lut(struct platform_device *pdev,
 
 	c->num_rate_max = k;
 exit:
-	devm_kfree(&pdev->dev, fmax_temp);
-	devm_kfree(&pdev->dev, array);
+	kfree(fmax_temp);
+	kfree(array);
 	return rc;
 }
 
@@ -1590,14 +1593,19 @@ static int clk_osm_setup_hw_table(struct clk_osm *c)
 static int clk_osm_resolve_open_loop_voltages(struct clk_osm *c)
 {
 	struct regulator *regulator = c->vdd_reg;
-	u32 vc, mv;
-	int i;
+	u32 vc;
+	int uv, i;
 
 	for (i = 0; i < OSM_TABLE_SIZE; i++) {
 		vc = c->osm_table[i].virtual_corner + 1;
-		/* Voltage is in uv. Convert to mv */
-		mv = regulator_list_corner_voltage(regulator, vc) / 1000;
-		c->osm_table[i].open_loop_volt = mv;
+		uv = regulator_list_corner_voltage(regulator, vc);
+		if (uv < 0) {
+			pr_err("Failed to resolve voltage for virtual corner %u (%d)\n",
+			       vc, uv);
+			return uv;
+		}
+		/* Voltage is in uV. Convert to mV. */
+		c->osm_table[i].open_loop_volt = uv / 1000;
 	}
 
 	return 0;
@@ -1611,7 +1619,7 @@ static int clk_osm_resolve_crossover_corners(struct clk_osm *c,
 	int count, vc, i, apm_threshold;
 	int mem_acc_threshold = 0;
 	int rc = 0;
-	u32 corner_volt;
+	int corner_volt;
 
 	rc = of_property_read_u32(pdev->dev.of_node,
 				  "qcom,apm-threshold-voltage",
@@ -1653,6 +1661,8 @@ static int clk_osm_resolve_crossover_corners(struct clk_osm *c,
 	for (i = 0; i < OSM_TABLE_SIZE; i++) {
 		vc = c->osm_table[i].virtual_corner + 1;
 		corner_volt = regulator_list_corner_voltage(regulator, vc);
+		if (corner_volt < 0)
+			return corner_volt;
 
 		if (corner_volt >= apm_threshold) {
 			c->apm_threshold_vc = c->osm_table[i].virtual_corner;
@@ -1682,6 +1692,8 @@ static int clk_osm_resolve_crossover_corners(struct clk_osm *c,
 			vc = c->osm_table[i].virtual_corner + 1;
 			corner_volt =
 				regulator_list_corner_voltage(regulator, vc);
+			if (corner_volt < 0)
+				return corner_volt;
 
 			if (corner_volt >= mem_acc_threshold) {
 				c->mem_acc_threshold_vc
@@ -1830,7 +1842,7 @@ static int clk_osm_set_llm_freq_policy(struct platform_device *pdev)
 {
 	struct device_node *of = pdev->dev.of_node;
 	u32 *array;
-	int rc = 0, val, regval;
+	int rc = 0, val;
 
 	array = devm_kzalloc(&pdev->dev, MAX_CLUSTER_CNT * sizeof(u32),
 			     GFP_KERNEL);
@@ -1889,10 +1901,10 @@ static int clk_osm_set_llm_freq_policy(struct platform_device *pdev)
 		val = 1;
 
 	/* Enable or disable LLM FREQ DVCS */
-	regval = val | clk_osm_read_reg(&pwrcl_clk, LLM_INTF_DCVS_DISABLE);
-	clk_osm_write_reg(&pwrcl_clk, regval, LLM_INTF_DCVS_DISABLE);
-	regval = val | clk_osm_read_reg(&perfcl_clk, LLM_INTF_DCVS_DISABLE);
-	clk_osm_write_reg(&perfcl_clk, regval, LLM_INTF_DCVS_DISABLE);
+	clk_osm_masked_write_reg(&pwrcl_clk, val ? BIT(0) : 0,
+				 LLM_INTF_DCVS_DISABLE, BIT(0));
+	clk_osm_masked_write_reg(&perfcl_clk, val ? BIT(0) : 0,
+				 LLM_INTF_DCVS_DISABLE, BIT(0));
 
 	/* Wait for the write to complete */
 	clk_osm_mb(&perfcl_clk, OSM_BASE);
@@ -1905,7 +1917,7 @@ static int clk_osm_set_llm_volt_policy(struct platform_device *pdev)
 {
 	struct device_node *of = pdev->dev.of_node;
 	u32 *array;
-	int rc = 0, val, regval;
+	int rc = 0, val;
 
 	array = devm_kzalloc(&pdev->dev, MAX_CLUSTER_CNT * sizeof(u32),
 			     GFP_KERNEL);
@@ -1964,10 +1976,10 @@ static int clk_osm_set_llm_volt_policy(struct platform_device *pdev)
 		val = BIT(1);
 
 	/* Enable or disable LLM VOLT DVCS */
-	regval = val | clk_osm_read_reg(&pwrcl_clk, LLM_INTF_DCVS_DISABLE);
-	clk_osm_write_reg(&pwrcl_clk, regval, LLM_INTF_DCVS_DISABLE);
-	regval = val | clk_osm_read_reg(&perfcl_clk, LLM_INTF_DCVS_DISABLE);
-	clk_osm_write_reg(&perfcl_clk, regval, LLM_INTF_DCVS_DISABLE);
+	clk_osm_masked_write_reg(&pwrcl_clk, val, LLM_INTF_DCVS_DISABLE,
+				 BIT(1));
+	clk_osm_masked_write_reg(&perfcl_clk, val, LLM_INTF_DCVS_DISABLE,
+				 BIT(1));
 
 	/* Wait for the writes to complete */
 	clk_osm_mb(&perfcl_clk, OSM_BASE);
@@ -2006,16 +2018,17 @@ static void clk_osm_program_apm_regs(struct clk_osm *c)
 	clk_osm_write_reg(c, APM_APC_MODE_VAL, SEQ_REG(81));
 }
 
-static void clk_osm_program_mem_acc_regs(struct clk_osm *c)
+static int clk_osm_program_mem_acc_regs(struct clk_osm *c)
 {
 	struct osm_entry *table = c->osm_table;
-	int i, curr_level, j = 0;
+	int i, curr_level, j = 0, rc;
 	int mem_acc_level_map[MAX_MEM_ACC_LEVELS] = {0, 0, 0};
 	int threshold_vc[4];
 
 	curr_level = c->osm_table[0].spare_data;
 	for (i = 0; i < c->num_entries; i++) {
-		if (curr_level == MAX_MEM_ACC_LEVELS)
+		if (curr_level == MAX_MEM_ACC_LEVELS ||
+		    j >= MAX_MEM_ACC_LEVELS)
 			break;
 
 		if (c->osm_table[i].spare_data != curr_level) {
@@ -2025,10 +2038,22 @@ static void clk_osm_program_mem_acc_regs(struct clk_osm *c)
 		}
 	}
 
-	threshold_vc[0] = mem_acc_level_map[0];
-	threshold_vc[1] = mem_acc_level_map[0] + 1;
-	threshold_vc[2] = mem_acc_level_map[1];
-	threshold_vc[3] = mem_acc_level_map[1] + 1;
+	if (j == 0) {
+		threshold_vc[0] = MAX_VIRTUAL_CORNER;
+		threshold_vc[1] = MAX_VIRTUAL_CORNER;
+		threshold_vc[2] = MAX_VIRTUAL_CORNER;
+		threshold_vc[3] = MAX_VIRTUAL_CORNER;
+	} else if (j == 1) {
+		threshold_vc[0] = mem_acc_level_map[0];
+		threshold_vc[1] = mem_acc_level_map[0] + 1;
+		threshold_vc[2] = MAX_VIRTUAL_CORNER;
+		threshold_vc[3] = MAX_VIRTUAL_CORNER;
+	} else {
+		threshold_vc[0] = mem_acc_level_map[0];
+		threshold_vc[1] = mem_acc_level_map[0] + 1;
+		threshold_vc[2] = mem_acc_level_map[1];
+		threshold_vc[3] = mem_acc_level_map[1] + 1;
+	}
 
 	if (c->secure_init) {
 		clk_osm_write_reg(c, MEM_ACC_SEQ_CONST(1), SEQ_REG(51));
@@ -2051,9 +2076,12 @@ static void clk_osm_program_mem_acc_regs(struct clk_osm *c)
 			clk_osm_write_reg(c, c->apcs_mem_acc_cfg[i],
 					  MEM_ACC_SEQ_REG_CFG_START(i));
 	} else {
-		if (c->mem_acc_crossover_vc)
-			qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(88),
-					c->mem_acc_crossover_vc);
+		if (c->mem_acc_crossover_vc) {
+			rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(88),
+						c->mem_acc_crossover_vc);
+			if (rc)
+				return rc;
+		}
 
 		/*
 		 * Use dynamic MEM ACC threshold voltage based value for the
@@ -2076,14 +2104,22 @@ static void clk_osm_program_mem_acc_regs(struct clk_osm *c)
 			}
 		}
 
-		qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(55),
-						threshold_vc[0]);
-		qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(56),
-						threshold_vc[1]);
-		qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(57),
-						threshold_vc[2]);
-		qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(58),
-						threshold_vc[3]);
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(55),
+					threshold_vc[0]);
+		if (rc)
+			return rc;
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(56),
+					threshold_vc[1]);
+		if (rc)
+			return rc;
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(57),
+					threshold_vc[2]);
+		if (rc)
+			return rc;
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(58),
+					threshold_vc[3]);
+		if (rc)
+			return rc;
 		/* SEQ_REG(49) = SEQ_REG(28) init by TZ */
 	}
 
@@ -2092,9 +2128,14 @@ static void clk_osm_program_mem_acc_regs(struct clk_osm *c)
 	 * corner with MEM ACC level 3.
 	 */
 	for (i = 0; i < c->num_entries; i++)
-		if (threshold_vc[3] == table[i].virtual_corner)
-			qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(32),
-					L_VAL(table[i].freq_data));
+		if (threshold_vc[3] == table[i].virtual_corner) {
+			rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(32),
+						L_VAL(table[i].freq_data));
+			if (rc)
+				return rc;
+		}
+
+	return 0;
 }
 
 static void clk_osm_setup_sequencer(struct clk_osm *c)
@@ -2313,8 +2354,10 @@ static void clk_osm_do_additional_setup(struct clk_osm *c,
 	clk_osm_setup_sequencer(&perfcl_clk);
 }
 
-static void clk_osm_apm_vc_setup(struct clk_osm *c)
+static int clk_osm_apm_vc_setup(struct clk_osm *c)
 {
+	int rc;
+
 	/*
 	 * APM crossover virtual corner corresponds to switching
 	 * voltage during APM transition. APM threshold virtual
@@ -2340,15 +2383,25 @@ static void clk_osm_apm_vc_setup(struct clk_osm *c)
 		if (c->apm_threshold_vc)
 			clk_osm_write_reg(c, c->apm_threshold_vc,
 						  SEQ_REG1_OFFSET);
-		qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(72),
-					     c->apm_crossover_vc);
-		qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(15),
-					     c->apm_threshold_vc);
-		qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(31),
-				     c->apm_threshold_pre_vc);
-		qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(76),
-				     0x39 | c->apm_threshold_vc << 6);
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(72),
+					c->apm_crossover_vc);
+		if (rc)
+			return rc;
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(15),
+					c->apm_threshold_vc);
+		if (rc)
+			return rc;
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(31),
+					c->apm_threshold_pre_vc);
+		if (rc)
+			return rc;
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(76),
+					0x39 | c->apm_threshold_vc << 6);
+		if (rc)
+			return rc;
 	}
+
+	return 0;
 }
 
 static irqreturn_t clk_osm_debug_irq_cb(int irq, void *data)
@@ -3498,12 +3551,28 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 	clk_osm_do_additional_setup(&perfcl_clk, pdev);
 
 	/* MEM-ACC Programming */
-	clk_osm_program_mem_acc_regs(&pwrcl_clk);
-	clk_osm_program_mem_acc_regs(&perfcl_clk);
+	rc = clk_osm_program_mem_acc_regs(&pwrcl_clk);
+	if (rc) {
+		dev_err(&pdev->dev, "Failed to program pwrcl MEM-ACC (%d)\n", rc);
+		goto exit;
+	}
+	rc = clk_osm_program_mem_acc_regs(&perfcl_clk);
+	if (rc) {
+		dev_err(&pdev->dev, "Failed to program perfcl MEM-ACC (%d)\n", rc);
+		goto exit;
+	}
 
 	/* Program APM crossover corners */
-	clk_osm_apm_vc_setup(&pwrcl_clk);
-	clk_osm_apm_vc_setup(&perfcl_clk);
+	rc = clk_osm_apm_vc_setup(&pwrcl_clk);
+	if (rc) {
+		dev_err(&pdev->dev, "Failed to setup pwrcl APM VCs (%d)\n", rc);
+		goto exit;
+	}
+	rc = clk_osm_apm_vc_setup(&perfcl_clk);
+	if (rc) {
+		dev_err(&pdev->dev, "Failed to setup perfcl APM VCs (%d)\n", rc);
+		goto exit;
+	}
 
 	rc = clk_osm_setup_irq(pdev, &pwrcl_clk, "pwrcl-irq");
 	if (rc)
@@ -3553,17 +3622,29 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 	}
 
 	/*
-	 * The hmss_gpll0 clock runs at 300 MHz. Ensure it is at the correct
-	 * frequency before enabling OSM. LUT index 0 is always sourced from
+	 * The hmss_gpll0 clock runs at 300 MHz. sys_apcsaux_clk_gcc has no
+	 * CLK_SET_RATE_PARENT, so configure the parent ext_hmss_gpll0_clk_src
+	 * directly before enabling OSM. LUT index 0 is always sourced from
 	 * this clock.
 	 */
-	rc = clk_set_rate(sys_apcsaux_clk_gcc.hw.clk, init_rate);
+	rc = clk_set_rate(ext_hmss_gpll0_clk_src, init_rate);
 	if (rc) {
 		dev_err(&pdev->dev, "Unable to set init rate on hmss_gpll0, rc=%d\n",
 			rc);
 		return rc;
 	}
-	clk_prepare_enable(sys_apcsaux_clk_gcc.hw.clk);
+	if (clk_get_rate(ext_hmss_gpll0_clk_src) != init_rate) {
+		dev_err(&pdev->dev,
+			"hmss_gpll0 rate mismatch: got %lu expected %lu\n",
+			clk_get_rate(ext_hmss_gpll0_clk_src), init_rate);
+		return -EINVAL;
+	}
+	rc = clk_prepare_enable(sys_apcsaux_clk_gcc.hw.clk);
+	if (rc) {
+		dev_err(&pdev->dev, "Unable to enable hmss_gpll0 aux clk, rc=%d\n",
+			rc);
+		return rc;
+	}
 
 	rc = clk_set_rate(osm_clk_src.clkr.hw.clk, osm_clk_init_rate);
 	if (rc) {
