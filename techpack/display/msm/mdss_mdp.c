@@ -446,6 +446,15 @@ static struct icc_path *mdss_mdp_get_icc(struct device *dev, const char *name)
 	return path;
 }
 
+#define MDSS_MDP_RT_MIN_PEAK_KBPS 8000
+
+static const u32 mdss_reg_bus_peak_kbps[VOTE_INDEX_MAX] = {
+	[VOTE_INDEX_DISABLE] = 0,
+	[VOTE_INDEX_LOW]     = 76800,
+	[VOTE_INDEX_MID]     = 160000,
+	[VOTE_INDEX_HIGH]    = 320000,
+};
+
 static void mdss_mdp_icc_set(struct mdss_data_type *mdata,
 			     u64 ab_quota, u64 ib_quota)
 {
@@ -476,12 +485,24 @@ static int mdss_mdp_bus_scale_register(struct mdss_data_type *mdata)
 	if (IS_ERR(mdata->icc_rot))
 		return PTR_ERR(mdata->icc_rot);
 
+	mdata->icc_rt = mdss_mdp_get_icc(dev, "mdp-rt");
+	if (IS_ERR(mdata->icc_rt))
+		return PTR_ERR(mdata->icc_rt);
+
+	mdata->icc_reg = mdss_mdp_get_icc(dev, "reg-bus");
+	if (IS_ERR(mdata->icc_reg))
+		return PTR_ERR(mdata->icc_reg);
+
 	return mdss_bus_scale_set_quota(MDSS_MDP_RT, AB_QUOTA, IB_QUOTA);
 }
 
 static void mdss_mdp_bus_scale_unregister(struct mdss_data_type *mdata)
 {
 	mdss_mdp_icc_set(mdata, 0, 0);
+	if (mdata->icc_rt)
+		icc_set_bw(mdata->icc_rt, 0, 0);
+	if (mdata->icc_reg)
+		icc_set_bw(mdata->icc_reg, 0, 0);
 }
 
 /*
@@ -494,23 +515,94 @@ static int mdss_mdp_bus_scale_set_quota(u64 ab_quota_rt, u64 ab_quota_nrt,
 	u64 total_ib = max(ib_quota_rt, ib_quota_nrt);
 
 	if (mdss_res->bus_ref_cnt > 0 || (!total_ab && !total_ib))
-		mdss_mdp_icc_set(mdss_res, total_ab, total_ib);
+		return mdss_mdp_icc_set(mdss_res, total_ab, total_ib);
 
 	return 0;
 }
 
 struct reg_bus_client *mdss_reg_bus_vote_client_create(char *client_name)
 {
-	return NULL;
+	struct reg_bus_client *client;
+	static u32 id;
+
+	if (!mdss_res)
+		return ERR_PTR(-ENODEV);
+
+	if (!client_name) {
+		pr_err("client name is null\n");
+		return ERR_PTR(-EINVAL);
+	}
+
+	client = kzalloc(sizeof(*client), GFP_KERNEL);
+	if (!client)
+		return ERR_PTR(-ENOMEM);
+
+	mutex_lock(&mdss_res->reg_bus_lock);
+	strscpy(client->name, client_name, MAX_CLIENT_NAME_LEN);
+	client->usecase_ndx = VOTE_INDEX_DISABLE;
+	client->id = id++;
+	list_add(&client->list, &mdss_res->reg_bus_clist);
+	mutex_unlock(&mdss_res->reg_bus_lock);
+
+	return client;
 }
 
 void mdss_reg_bus_vote_client_destroy(struct reg_bus_client *client)
 {
+	if (!client) {
+		pr_err("reg bus vote: invalid client handle\n");
+		return;
+	}
+
+	if (mdss_res) {
+		mutex_lock(&mdss_res->reg_bus_lock);
+		list_del_init(&client->list);
+		mutex_unlock(&mdss_res->reg_bus_lock);
+	}
+	kfree(client);
 }
 
 int mdss_update_reg_bus_vote(struct reg_bus_client *bus_client, u32 usecase_ndx)
 {
-	return 0;
+	int ret = 0;
+	bool changed = false;
+	u32 prev_usecase_ndx;
+	u32 max_usecase_ndx = VOTE_INDEX_DISABLE;
+	struct reg_bus_client *client, *temp_client;
+
+	if (!mdss_res || !mdss_res->icc_reg || !bus_client)
+		return 0;
+
+	if (usecase_ndx >= VOTE_INDEX_MAX)
+		return -EINVAL;
+
+	mutex_lock(&mdss_res->reg_bus_lock);
+	bus_client->usecase_ndx = usecase_ndx;
+	list_for_each_entry_safe(client, temp_client, &mdss_res->reg_bus_clist,
+				 list) {
+		if (client->usecase_ndx < VOTE_INDEX_MAX &&
+		    client->usecase_ndx > max_usecase_ndx)
+			max_usecase_ndx = client->usecase_ndx;
+	}
+
+	prev_usecase_ndx = mdss_res->reg_bus_usecase_ndx;
+	if (prev_usecase_ndx != max_usecase_ndx) {
+		changed = true;
+		mdss_res->reg_bus_usecase_ndx = max_usecase_ndx;
+	}
+
+	if (changed) {
+		ret = icc_set_bw(mdss_res->icc_reg, 0,
+				 mdss_reg_bus_peak_kbps[max_usecase_ndx]);
+		if (ret) {
+			pr_err("%s: reg bus icc_set_bw(%u) failed rc=%d\n",
+			       __func__, max_usecase_ndx, ret);
+			mdss_res->reg_bus_usecase_ndx = prev_usecase_ndx;
+		}
+	}
+
+	mutex_unlock(&mdss_res->reg_bus_lock);
+	return ret;
 }
 
 int mdss_bus_scale_set_quota(int client, u64 ab_quota, u64 ib_quota)
@@ -1068,7 +1160,44 @@ unsigned long mdss_mdp_get_clk_rate(u32 clk_idx, bool locked)
  */
 static int mdss_bus_rt_bw_vote(bool enable)
 {
-	return 0;
+	struct mdss_data_type *mdata = mdss_res;
+	bool changed = false;
+	int rc = 0;
+
+	if (!mdata || !mdata->icc_rt)
+		return 0;
+
+	mutex_lock(&mdata->hw_rt_bus_lock);
+
+	if (enable) {
+		if (mdata->hw_rt_bus_ref_cnt == 0)
+			changed = true;
+		mdata->hw_rt_bus_ref_cnt++;
+	} else {
+		if (mdata->hw_rt_bus_ref_cnt != 0) {
+			mdata->hw_rt_bus_ref_cnt--;
+			if (mdata->hw_rt_bus_ref_cnt == 0)
+				changed = true;
+		} else {
+			pr_warn("%s: bus bw votes are not balanced\n",
+				__func__);
+		}
+	}
+
+	if (changed) {
+		rc = icc_set_bw(mdata->icc_rt, 0,
+				enable ? MDSS_MDP_RT_MIN_PEAK_KBPS : 0);
+		if (rc) {
+			pr_err("%s: rt bus icc_set_bw(%d) failed rc=%d\n",
+			       __func__, enable, rc);
+			if (enable)
+				mdata->hw_rt_bus_ref_cnt--;
+		}
+	}
+
+	mutex_unlock(&mdata->hw_rt_bus_lock);
+
+	return rc;
 }
 
 /**
@@ -2609,6 +2738,7 @@ static int mdss_mdp_probe(struct platform_device *pdev)
 	mdss_res = mdata;
 	mutex_init(&mdata->reg_lock);
 	mutex_init(&mdata->reg_bus_lock);
+	mutex_init(&mdata->hw_rt_bus_lock);
 	mutex_init(&mdata->bus_lock);
 	INIT_LIST_HEAD(&mdata->reg_bus_clist);
 	atomic_set(&mdata->sd_client_count, 0);

@@ -385,6 +385,7 @@ struct mdss_data_type {
 	/* HW RT  bus (AXI) */
 	u32 hw_rt_bus_hdl;
 	u32 hw_rt_bus_ref_cnt;
+	struct mutex hw_rt_bus_lock;
 
 	/* data bus (AXI) */
 	u32 bus_hdl;
@@ -402,6 +403,8 @@ struct mdss_data_type {
 	struct icc_path *icc_mdp0;
 	struct icc_path *icc_mdp1;
 	struct icc_path *icc_rot;
+	struct icc_path *icc_rt;
+	struct icc_path *icc_reg;
 
 	u32 axi_port_cnt;
 	u32 nrt_axi_port_cnt;
