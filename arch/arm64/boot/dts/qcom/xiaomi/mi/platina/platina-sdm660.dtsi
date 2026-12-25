@@ -148,6 +148,18 @@
 		nxp,spk-id-pin = <&spk_id_pin>;
 		status = "okay";
 	};
+
+	smb1355@8 {
+		compatible = "qcom,smb1355";
+		reg = <0x8>;
+		status = "okay";
+	};
+
+	smb1355@c {
+		compatible = "qcom,smb1355";
+		reg = <0xc>;
+		status = "okay";
+	};
 };
 
 /* Disable primary MI2S pinctrl so blsp_i2c4 touch owns GPIO14/15 cleanly */
