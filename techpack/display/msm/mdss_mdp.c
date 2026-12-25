@@ -3061,12 +3061,16 @@ static int mdss_mdp_probe(struct platform_device *pdev)
 
 probe_done:
 	if (IS_ERR_VALUE((unsigned long) rc)) {
-		if (!num_of_display_on)
+		if (!num_of_display_on && mdata->handoff_pending)
 			mdss_mdp_footswitch_ctrl_splash(false);
 
 		if (mdata->regulator_notif_register)
 			regulator_unregister_notifier(mdata->fs,
 						&(mdata->gdsc_cb));
+		if (mdata->irq_domain) {
+			irq_domain_remove(mdata->irq_domain);
+			mdata->irq_domain = NULL;
+		}
 		mdss_mdp_hw.ptr = NULL;
 		mdss_mdp_pp_term(&pdev->dev);
 		mutex_destroy(&mdata->reg_lock);
