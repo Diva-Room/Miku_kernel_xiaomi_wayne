@@ -15,6 +15,7 @@
 #include <linux/math64.h>
 #include <linux/minmax.h>
 #include <linux/module.h>
+#include <linux/notifier.h>
 #include <linux/mutex.h>
 #include <linux/power_supply.h>
 #include <linux/proc_fs.h>
@@ -4998,6 +4999,28 @@ static int tcpm_init_vconn(struct tcpm_port *port)
 	return ret;
 }
 
+
+static BLOCKING_NOTIFIER_HEAD(tcpm_audio_acc_nh);
+static atomic_t tcpm_audio_acc_count = ATOMIC_INIT(0);
+
+int tcpm_audio_acc_register_notifier(struct notifier_block *nb)
+{
+	return blocking_notifier_chain_register(&tcpm_audio_acc_nh, nb);
+}
+EXPORT_SYMBOL_GPL(tcpm_audio_acc_register_notifier);
+
+int tcpm_audio_acc_unregister_notifier(struct notifier_block *nb)
+{
+	return blocking_notifier_chain_unregister(&tcpm_audio_acc_nh, nb);
+}
+EXPORT_SYMBOL_GPL(tcpm_audio_acc_unregister_notifier);
+
+bool tcpm_audio_acc_is_attached(void)
+{
+	return atomic_read(&tcpm_audio_acc_count) > 0;
+}
+EXPORT_SYMBOL_GPL(tcpm_audio_acc_is_attached);
+
 static void tcpm_typec_connect(struct tcpm_port *port)
 {
 	struct typec_partner *partner;
@@ -5021,6 +5044,10 @@ static void tcpm_typec_connect(struct tcpm_port *port)
 
 		port->partner = partner;
 		typec_partner_set_usb_power_delivery(port->partner, port->partner_pd);
+		if (port->partner_desc.accessory == TYPEC_ACCESSORY_AUDIO) {
+			atomic_inc(&tcpm_audio_acc_count);
+			blocking_notifier_call_chain(&tcpm_audio_acc_nh, 1, NULL);
+		}
 	}
 }
 
@@ -5099,6 +5126,11 @@ static void tcpm_typec_disconnect(struct tcpm_port *port)
 	port->plug_prime = NULL;
 	port->cable = NULL;
 	if (port->connected) {
+		if (port->partner_desc.accessory == TYPEC_ACCESSORY_AUDIO) {
+			atomic_dec_if_positive(&tcpm_audio_acc_count);
+			blocking_notifier_call_chain(&tcpm_audio_acc_nh, 0, NULL);
+			port->partner_desc.accessory = TYPEC_ACCESSORY_NONE;
+		}
 		if (port->partner) {
 			typec_partner_set_usb_power_delivery(port->partner, NULL);
 			typec_unregister_partner(port->partner);

@@ -188,6 +188,27 @@ void tcpm_pd_transmit_complete(struct tcpm_port *port,
 			       enum tcpm_transmit_status status);
 void tcpm_pd_hard_reset(struct tcpm_port *port);
 void tcpm_tcpc_reset(struct tcpm_port *port);
+
+struct notifier_block;
+
+#if IS_ENABLED(CONFIG_TYPEC_TCPM)
+int tcpm_audio_acc_register_notifier(struct notifier_block *nb);
+int tcpm_audio_acc_unregister_notifier(struct notifier_block *nb);
+bool tcpm_audio_acc_is_attached(void);
+#else
+static inline int tcpm_audio_acc_register_notifier(struct notifier_block *nb)
+{
+	return -ENODEV;
+}
+static inline int tcpm_audio_acc_unregister_notifier(struct notifier_block *nb)
+{
+	return 0;
+}
+static inline bool tcpm_audio_acc_is_attached(void)
+{
+	return false;
+}
+#endif
 void tcpm_port_clean(struct tcpm_port *port);
 bool tcpm_port_is_toggling(struct tcpm_port *port);
 void tcpm_port_error_recovery(struct tcpm_port *port);
