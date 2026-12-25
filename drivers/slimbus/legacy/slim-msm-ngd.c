@@ -1387,6 +1387,9 @@ static void ngd_slim_rx(struct msm_slim_ctrl *dev, u8 *buf)
 		dev_dbg(dev->dev, "got response:tid:%d, response:0x%x",
 				(int)buf[3], buf[4]);
 		if (!(buf[4] & MSM_SAT_SUCCSS)) {
+			dev_err_ratelimited(dev->dev,
+				"TID:%d, NACK code:0x%x\n", (int)buf[3],
+				buf[4]);
 			SLIM_WARN(dev, "TID:%d, NACK code:0x%x\n", (int)buf[3],
 						buf[4]);
 			txn->ec = -EIO;
