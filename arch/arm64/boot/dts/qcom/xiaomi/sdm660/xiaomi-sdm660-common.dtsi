@@ -1041,6 +1041,10 @@
 				  <&gcc GCC_USB30_MASTER_CLK>;
 		assigned-clock-rates = <19200000>, <120000000>;
 
+		interconnects = <&a2noc MASTER_USB3 &bimc SLAVE_EBI RPM_ALWAYS_TAG>,
+				<&gnoc MASTER_APSS_PROC RPM_ALWAYS_TAG &cnoc SLAVE_USB3_0>;
+		interconnect-names = "usb-ddr", "apps-usb";
+
 		interrupts-extended = <&intc GIC_SPI 131 IRQ_TYPE_LEVEL_HIGH>,
 				      <&intc GIC_SPI 180 IRQ_TYPE_LEVEL_HIGH>,
 				      <&mpm 79 IRQ_TYPE_LEVEL_HIGH>,
