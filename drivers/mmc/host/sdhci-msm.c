@@ -312,6 +312,7 @@ struct sdhci_msm_host {
 	u32 ddr_config;
 	bool vqmmc_enabled;
 	bool non_cqe_ice_init_done;
+	bool opp_drop_failed;
 };
 
 static const struct sdhci_msm_offset *sdhci_priv_msm_offset(struct sdhci_host *host)
@@ -2951,17 +2952,32 @@ static int sdhci_msm_runtime_suspend(struct device *dev)
 	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
 	struct sdhci_msm_host *msm_host = sdhci_pltfm_priv(pltfm_host);
 	unsigned long flags;
+	int ret;
 
 	spin_lock_irqsave(&host->lock, flags);
 	host->runtime_suspended = true;
 	spin_unlock_irqrestore(&host->lock, flags);
 
+	ret = sdhci_msm_ice_suspend(msm_host);
+	if (ret) {
+		spin_lock_irqsave(&host->lock, flags);
+		host->runtime_suspended = false;
+		spin_unlock_irqrestore(&host->lock, flags);
+		return ret;
+	}
+
 	clk_bulk_disable_unprepare(ARRAY_SIZE(msm_host->bulk_clks),
 				   msm_host->bulk_clks);
 	/* Drop the performance vote once the clocks are off */
-	dev_pm_opp_set_opp(dev, NULL);
+	ret = dev_pm_opp_set_opp(dev, NULL);
+	if (ret) {
+		msm_host->opp_drop_failed = true;
+		dev_warn_ratelimited(dev, "Failed to drop OPP vote: %d\n", ret);
+	} else {
+		msm_host->opp_drop_failed = false;
+	}
 
-	return sdhci_msm_ice_suspend(msm_host);
+	return 0;
 }
 
 static int sdhci_msm_runtime_resume(struct device *dev)
@@ -2969,13 +2985,45 @@ static int sdhci_msm_runtime_resume(struct device *dev)
 	struct sdhci_host *host = dev_get_drvdata(dev);
 	struct sdhci_pltfm_host *pltfm_host = sdhci_priv(host);
 	struct sdhci_msm_host *msm_host = sdhci_pltfm_priv(pltfm_host);
+	struct clk *core = msm_host->bulk_clks[0].clk;
+	unsigned long rate = clk_get_rate(core) ?: msm_host->clk_rate;
 	unsigned long flags;
-	int ret;
+	long rounded;
+	int ret, err;
 
-	ret = clk_bulk_prepare_enable(ARRAY_SIZE(msm_host->bulk_clks),
-				       msm_host->bulk_clks);
+	if (!rate)
+		return -EINVAL;
+
+	if (msm_host->opp_drop_failed) {
+		ret = dev_pm_opp_set_opp(dev, NULL);
+		if (ret)
+			return ret;
+		msm_host->opp_drop_failed = false;
+	}
+
+	/* Restore the performance vote before ungating controller clocks */
+	ret = dev_pm_opp_set_rate(dev, rate);
 	if (ret)
 		return ret;
+
+	ret = clk_bulk_prepare_enable(ARRAY_SIZE(msm_host->bulk_clks),
+				      msm_host->bulk_clks);
+	if (ret)
+		goto err_drop_opp;
+
+	if (msm_host->clk_rate) {
+		rounded = clk_round_rate(core, msm_host->clk_rate);
+		if (rounded < 0) {
+			ret = rounded;
+			goto err_disable_clks;
+		}
+		if ((unsigned long)rounded != rate) {
+			ret = dev_pm_opp_set_rate(dev, msm_host->clk_rate);
+			if (ret)
+				goto err_disable_clks;
+		}
+	}
+
 	/*
 	 * Whenever core-clock is gated dynamically, it's needed to
 	 * restore the SDR DLL settings when the clock is ungated.
@@ -2986,8 +3034,6 @@ static int sdhci_msm_runtime_resume(struct device *dev)
 			goto err_disable_clks;
 	}
 
-	dev_pm_opp_set_rate(dev, msm_host->clk_rate);
-
 	ret = sdhci_msm_ice_resume(msm_host);
 	if (ret)
 		goto err_disable_clks;
@@ -2996,13 +3042,18 @@ static int sdhci_msm_runtime_resume(struct device *dev)
 	host->runtime_suspended = false;
 	spin_unlock_irqrestore(&host->lock, flags);
 
-	return ret;
+	return 0;
 
 err_disable_clks:
 	clk_bulk_disable_unprepare(ARRAY_SIZE(msm_host->bulk_clks),
 				   msm_host->bulk_clks);
+err_drop_opp:
 	/* Drop the performance vote once the clocks are off */
-	dev_pm_opp_set_opp(dev, NULL);
+	err = dev_pm_opp_set_opp(dev, NULL);
+	if (err) {
+		msm_host->opp_drop_failed = true;
+		dev_warn_ratelimited(dev, "Failed to unwind OPP vote: %d\n", err);
+	}
 
 	return ret;
 }
