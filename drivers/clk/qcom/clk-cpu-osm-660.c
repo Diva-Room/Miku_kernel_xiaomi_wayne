@@ -27,6 +27,7 @@
 #include <linux/sched.h>
 #include <linux/panic_notifier.h>
 #include <linux/slab.h>
+#include <linux/cpufreq-dt.h>
 #include <linux/firmware/qcom/qcom_scm.h>
 #include <dt-bindings/clock/qcom,cpu-osm.h>
 
@@ -3537,6 +3538,23 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 
 	pr_info("OSM driver initialize\n");
 	cpus_read_unlock();
+
+#if IS_ENABLED(CONFIG_CPUFREQ_DT)
+	if (!rc) {
+		static const struct cpufreq_dt_platform_data osm_cpufreq_dt_pdata = {
+			.have_governor_per_policy = true,
+		};
+		struct platform_device *cpufreq_pdev;
+
+		cpufreq_pdev = platform_device_register_data(&pdev->dev,
+							     "cpufreq-dt", -1,
+							     &osm_cpufreq_dt_pdata,
+							     sizeof(osm_cpufreq_dt_pdata));
+		if (IS_ERR(cpufreq_pdev))
+			dev_err(&pdev->dev, "Failed to register cpufreq-dt: %ld\n",
+				PTR_ERR(cpufreq_pdev));
+	}
+#endif
 
 	return 0;
 
