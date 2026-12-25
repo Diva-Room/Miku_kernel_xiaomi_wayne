@@ -3756,12 +3756,10 @@ clk_err:
 	devm_kfree(&pdev->dev, clk_data);
 exit:
 	dev_err(&pdev->dev, "OSM driver failed to initialize, rc=%d\n", rc);
-	panic("Unable to Setup OSM");
+	return rc;
 }
 
 static const struct of_device_id match_table[] = {
-	{ .compatible = "qcom,clk-cpu-osm" },
-	{ .compatible = "qcom,clk-cpu-osm-sdm630" },
 	{ .compatible = "qcom,clk-cpu-osm-msm8998-v1" },
 	{ .compatible = "qcom,clk-cpu-osm-msm8998-v2" },
 	{}
@@ -3770,7 +3768,7 @@ static const struct of_device_id match_table[] = {
 static struct platform_driver clk_cpu_osm_driver = {
 	.probe = clk_cpu_osm_driver_probe,
 	.driver = {
-		.name = "clk-cpu-osm",
+		.name = "clk-cpu-osm-msm8998",
 		.of_match_table = match_table,
 		.owner = THIS_MODULE,
 	},
