@@ -14,14 +14,12 @@ config TOUCHSCREEN_FT5X46
 config TOUCHSCREEN_FT5X46_CALIBRATE
         bool "calibrate after flash firmware"
         depends on TOUCHSCREEN_FT5X46
-        default y
         help
           must turn off after all pre-production device get upgrade.
 
 config TOUCHSCREEN_FT5X46_TYPEB
         bool "use type B for touch report"
         depends on TOUCHSCREEN_FT5X46
-        default y
         help
           enable typeB for multi-touch report.
 
