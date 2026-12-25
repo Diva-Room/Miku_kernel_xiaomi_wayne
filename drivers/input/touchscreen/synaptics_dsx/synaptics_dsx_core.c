@@ -46,6 +46,7 @@
 #ifdef CONFIG_FB
 #include <linux/fb.h>
 #endif
+#include <linux/mdss_io_util.h>
 #ifdef CONFIG_TOUCHSCREEN_COMMON
 #include <linux/input/tp_common.h>
 #endif
@@ -5118,7 +5119,8 @@ static int synaptics_rmi4_fb_notifier_cb(struct notifier_block *self,
 			container_of(self, struct synaptics_rmi4_data,
 			fb_notifier);
 
-	if (!evdata || !evdata->data || !rmi4_data)
+	if (!evdata || !evdata->data || !rmi4_data ||
+			!mdss_panel_is_prim(evdata->info))
 		return 0;
 
 	transition = *(int *)evdata->data;
@@ -5164,7 +5166,10 @@ static int synaptics_rmi4_early_suspend(struct early_suspend *h)
 	 */
 	synaptics_rmi4_secure_touch_stop(rmi4_data, false);
 
-	if (rmi4_data->enable_wakeup_gesture) {
+	rmi4_data->wakeup_gesture_suspended = rmi4_data->enable_wakeup_gesture;
+	mdss_panel_gesture_keep_power(rmi4_data->wakeup_gesture_suspended);
+
+	if (rmi4_data->wakeup_gesture_suspended) {
 		if (rmi4_data->no_sleep_setting) {
 			synaptics_rmi4_reg_read(rmi4_data,
 					rmi4_data->f01_ctrl_base_addr,
@@ -5279,7 +5284,10 @@ static int synaptics_rmi4_suspend(struct device *dev)
 
 	synaptics_rmi4_secure_touch_stop(rmi4_data, true);
 
-	if (rmi4_data->enable_wakeup_gesture) {
+	rmi4_data->wakeup_gesture_suspended = rmi4_data->enable_wakeup_gesture;
+	mdss_panel_gesture_keep_power(rmi4_data->wakeup_gesture_suspended);
+
+	if (rmi4_data->wakeup_gesture_suspended) {
 		if (rmi4_data->no_sleep_setting) {
 			synaptics_rmi4_reg_read(rmi4_data,
 					rmi4_data->f01_ctrl_base_addr,
@@ -5352,9 +5360,12 @@ static int synaptics_rmi4_resume(struct device *dev)
 		return 0;
 	synaptics_rmi4_secure_touch_stop(rmi4_data, true);
 
-	if (rmi4_data->enable_wakeup_gesture) {
+	mdss_panel_gesture_keep_power(false);
+
+	if (rmi4_data->wakeup_gesture_suspended) {
 		disable_irq_wake(rmi4_data->irq);
 		synaptics_rmi4_wakeup_gesture(rmi4_data, false);
+		rmi4_data->wakeup_gesture_suspended = false;
 		goto exit;
 	}
 
