@@ -4394,7 +4394,7 @@ int msm_common_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
 		break;
 
 	case MSM_BACKEND_DAI_PRI_MI2S_TX:
-#if defined(CONFIG_SND_SOC_MAX98937)
+#if IS_ENABLED(CONFIG_SND_SOC_MAX98937)
 		rate->min = rate->max = SAMPLING_RATE_48KHZ;
 		channels->min = channels->max = 2;
 #else

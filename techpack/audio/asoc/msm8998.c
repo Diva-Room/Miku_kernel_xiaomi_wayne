@@ -6843,7 +6843,7 @@ static struct snd_soc_dai_link msm_quat_mi2s_stub_dai_links[] = {
 #ifdef CONFIG_MACH_XIAOMI_MSM8998
 SND_SOC_DAILINK_DEFS(msm_quat_mi2s_tfa98xx_dai_links_dl_106,
 	DAILINK_COMP_ARRAY(COMP_CPU("msm-dai-q6-mi2s.3")),
-#ifdef CONFIG_SND_SOC_TFA98XX
+#if IS_ENABLED(CONFIG_SND_SOC_TFA98XX)
 	DAILINK_COMP_ARRAY(COMP_CODEC("tfa98xx.10-0034", "tfa98xx-aif-a-34")),
 #else
 	DAILINK_COMP_ARRAY(COMP_CODEC("msm-stub-codec.1", "msm-stub-rx")),
@@ -6882,7 +6882,7 @@ static struct snd_soc_dai_link msm_quat_mi2s_tfa98xx_dai_links[] = {
 
 SND_SOC_DAILINK_DEFS(msm_quat_mi2s_tas2559_dai_links_dl_108,
 	DAILINK_COMP_ARRAY(COMP_CPU("msm-dai-q6-mi2s.3")),
-#ifdef CONFIG_SND_SOC_TAS2559
+#if IS_ENABLED(CONFIG_SND_SOC_TAS2559)
 	DAILINK_COMP_ARRAY(COMP_CODEC("tas2559.10-004c", "tas2559 ASI1")),
 #else
 	DAILINK_COMP_ARRAY(COMP_CODEC("msm-stub-codec.1", "msm-stub-rx")),

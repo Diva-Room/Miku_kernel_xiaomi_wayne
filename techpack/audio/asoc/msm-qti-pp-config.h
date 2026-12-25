@@ -8,7 +8,7 @@
 
 #include <sound/soc.h>
 #define DSP_BIT_WIDTH_MIXER_CTL "ASM Bit Width"
-#ifdef CONFIG_QTI_PP
+#if IS_ENABLED(CONFIG_QTI_PP)
 int msm_adsp_inform_mixer_ctl(struct snd_soc_pcm_runtime *rtd,
 			uint32_t *payload);
 int msm_adsp_init_mixer_ctl_pp_event_queue(struct snd_soc_pcm_runtime *rtd);
@@ -83,7 +83,7 @@ static inline int msm_qti_pp_send_chmix_cfg_cmd(int port_id, int copp_idx,
 #endif /* CONFIG_QTI_PP */
 
 
-#if defined(CONFIG_QTI_PP) && defined(CONFIG_QTI_PP_AUDIOSPHERE)
+#if IS_ENABLED(CONFIG_QTI_PP) && defined(CONFIG_QTI_PP_AUDIOSPHERE)
 int msm_qti_pp_asphere_init(int port_id, int copp_idx);
 void msm_qti_pp_asphere_deinit(int port_id);
 #else

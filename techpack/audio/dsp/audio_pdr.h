@@ -16,7 +16,7 @@ enum {
 	AUDIO_PDR_FRAMEWORK_UP
 };
 
-#ifdef CONFIG_MSM_QDSP6_PDR
+#if IS_ENABLED(CONFIG_MSM_QDSP6_PDR)
 
 /*
  * Use audio_pdr_register to register with the PDR subsystem this

@@ -39,7 +39,7 @@ struct dolby_param_license32 {
 		_IOR('U', 0x15, struct dolby_param_data32)
 #endif
 
-#if defined(CONFIG_DOLBY_DS2) || defined(CONFIG_DOLBY_LICENSE)
+#if IS_ENABLED(CONFIG_DOLBY_DS2) || IS_ENABLED(CONFIG_DOLBY_LICENSE)
 /* DOLBY DOLBY GUIDS */
 #define DS2_MODULE_ID			0x00010775
 

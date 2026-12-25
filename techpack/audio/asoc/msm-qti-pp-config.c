@@ -267,7 +267,7 @@ static int msm_qti_pp_put_eq_band_audio_mixer(struct snd_kcontrol *kcontrol,
 	return 0;
 }
 
-#ifdef CONFIG_QTI_PP
+#if IS_ENABLED(CONFIG_QTI_PP)
 void msm_qti_pp_send_eq_values(int fedai_id)
 {
 	if (eq_data[fedai_id].enable)
@@ -994,7 +994,7 @@ done:
 	return 0;
 }
 
-#if defined(CONFIG_QTI_PP) && defined(CONFIG_QTI_PP_AUDIOSPHERE)
+#if IS_ENABLED(CONFIG_QTI_PP) && defined(CONFIG_QTI_PP_AUDIOSPHERE)
 int msm_qti_pp_asphere_init(int port_id, int copp_idx)
 {
 	int index = adm_validate_and_get_port_index(port_id);
@@ -1698,7 +1698,7 @@ static const struct snd_kcontrol_new dtmf_detect_enable_mixer_controls[] = {
 	msm_qti_pp_put_dtmf_module_enable),
 };
 
-#ifdef CONFIG_QTI_PP
+#if IS_ENABLED(CONFIG_QTI_PP)
 void msm_qti_pp_add_controls(struct snd_soc_component *component)
 {
 	snd_soc_add_component_controls(component, int_fm_vol_mixer_controls,

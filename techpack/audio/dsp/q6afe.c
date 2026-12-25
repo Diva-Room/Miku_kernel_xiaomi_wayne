@@ -23,7 +23,7 @@
 #include <ipc/apr_tal.h>
 #include "adsp_err.h"
 #include "q6afecal-hwdep.h"
-#ifdef CONFIG_ELLIPTICLABS
+#if IS_ENABLED(CONFIG_ELLIPTICLABS)
 #include <dsp/apr_elliptic.h>
 #endif
 
@@ -253,7 +253,7 @@ struct afe_ctl {
 	uint32_t v_vali_flag;
 	uint32_t num_spkrs;
 	uint32_t cps_ch_mask;
-#ifdef CONFIG_SND_SOC_MAX98937
+#if IS_ENABLED(CONFIG_SND_SOC_MAX98937)
 	uint8_t *dsm_payload;
 #endif
 	struct afe_cps_hw_intf_cfg *cps_config;
@@ -792,7 +792,7 @@ static int32_t sp_make_afe_callback(uint32_t opcode, uint32_t *payload,
 		}
 		data_dest = (u32 *) &this_afe.ex_vi_resp;
 		break;
-#ifdef CONFIG_SND_SOC_MAX98937
+#if IS_ENABLED(CONFIG_SND_SOC_MAX98937)
 	case AFE_PARAM_ID_DSM_CFG:
 	case AFE_PARAM_ID_DSM_INFO:
 		expected_size += sizeof(struct afe_dsm_param_array);
@@ -1128,7 +1128,7 @@ static int32_t afe_callback(struct apr_client_data *data, void *priv)
 			wake_up(&this_afe.wait[data->token]);
 		else
 			return -EINVAL;
-#ifdef CONFIG_ELLIPTICLABS
+#if IS_ENABLED(CONFIG_ELLIPTICLABS)
 	} else if (data->opcode == ULTRASOUND_OPCODE) {
 		if (NULL != data->payload)
 			elliptic_process_apr_payload(data->payload);
@@ -2424,7 +2424,7 @@ static int afe_send_cps_config(int src_port)
 	return ret;
 }
 
-#ifdef CONFIG_SND_SOC_MAX98937
+#if IS_ENABLED(CONFIG_SND_SOC_MAX98937)
 static int afe_dsm_set_params(int port, int module_id, int param_id,
 		uint8_t *payload, int size)
 {
@@ -2481,18 +2481,21 @@ int afe_dsm_rx_get_params(uint8_t *payload, int size)
 	return afe_dsm_get_params(DSM_RX_PORT_ID, AFE_MODULE_DSM_RX,
 			AFE_PARAM_ID_DSM_CFG, payload, size);
 }
+EXPORT_SYMBOL(afe_dsm_rx_get_params);
 
 int afe_dsm_rx_set_params(uint8_t *payload, int size)
 {
 	return afe_dsm_set_params(DSM_RX_PORT_ID, AFE_MODULE_DSM_RX,
 			AFE_PARAM_ID_DSM_CFG, payload, size);
 }
+EXPORT_SYMBOL(afe_dsm_rx_set_params);
 
 int afe_dsm_set_calib(uint8_t* payload)
 {
 	return afe_dsm_set_params(DSM_TX_PORT_ID, AFE_MODULE_DSM_TX,
 			AFE_PARAM_ID_CALIB, payload, sizeof(uint32_t) * 3);
 }
+EXPORT_SYMBOL(afe_dsm_set_calib);
 
 int afe_dsm_ramp_dn_cfg(uint8_t *payload, uint32_t delay_in_ms)
 {
@@ -2521,6 +2524,7 @@ fail_cmd:
 	pr_debug("%s: status %d\n", __func__, ret);
 	return ret;
 }
+EXPORT_SYMBOL(afe_dsm_ramp_dn_cfg);
 
 int afe_dsm_pre_calib(uint8_t* payload)
 {
@@ -2534,6 +2538,7 @@ int afe_dsm_pre_calib(uint8_t* payload)
 	usleep_range(1000 * 1000, 1000 * 1000 + 10);
 	return 0;
 }
+EXPORT_SYMBOL(afe_dsm_pre_calib);
 
 int afe_dsm_post_calib(uint8_t* payload)
 {
@@ -2544,12 +2549,14 @@ int afe_dsm_post_calib(uint8_t* payload)
 	*(params + 3)	= 1;
 	return afe_dsm_rx_set_params(payload, 4 * sizeof(uint32_t));
 }
+EXPORT_SYMBOL(afe_dsm_post_calib);
 
 int afe_dsm_get_calib(uint8_t* payload)
 {
 	return afe_dsm_get_params(DSM_TX_PORT_ID, AFE_MODULE_DSM_TX,
 			AFE_PARAM_ID_CALIB, payload, sizeof(uint32_t) * 14);
 }
+EXPORT_SYMBOL(afe_dsm_get_calib);
 
 int afe_dsm_set_status(uint8_t* payload)
 {
@@ -2557,6 +2564,7 @@ int afe_dsm_set_status(uint8_t* payload)
 			AFE_PARAM_ID_DSM_INFO, (int8_t*)payload,
 			sizeof(uint32_t) * 8);
 }
+EXPORT_SYMBOL(afe_dsm_set_status);
 #endif
 
 static int afe_spk_prot_prepare(int src_port, int dst_port, int param_id,
@@ -2640,7 +2648,7 @@ fail_cmd:
 	return ret;
 }
 
-#ifdef CONFIG_ELLIPTICLABS
+#if IS_ENABLED(CONFIG_ELLIPTICLABS)
 afe_ultrasound_state_t elus_afe = {
 	.ptr_apr = &this_afe.apr,
 	.ptr_status = &this_afe.status,

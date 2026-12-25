@@ -11150,7 +11150,7 @@ struct afe_spkr_prot_calib_get_resp {
 	struct asm_calib_res_cfg res_cfg;
 } __packed;
 
-#ifdef CONFIG_SND_SOC_MAX98937
+#if IS_ENABLED(CONFIG_SND_SOC_MAX98937)
 /* Maxim DSM module and parameters IDs */
 #define AFE_RX_TOPOLOGY_ID_DSM                              0x10001061
 #define AFE_TX_TOPOLOGY_ID_DSM                              0x10001060

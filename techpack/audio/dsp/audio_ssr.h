@@ -12,7 +12,7 @@ enum {
 	AUDIO_SSR_DOMAIN_MAX
 };
 
-#ifdef CONFIG_MSM_QDSP6_SSR
+#if IS_ENABLED(CONFIG_MSM_QDSP6_SSR)
 
 /*
  * Use audio_ssr_register to register with the SSR subsystem

@@ -137,7 +137,7 @@ struct wdsp_mgr_ops {
 	int (*resume)(struct device *wdsp_dev);
 };
 
-#ifdef CONFIG_WCD9XXX_CODEC_CORE
+#if IS_ENABLED(CONFIG_WCD9XXX_CODEC_CORE)
 int wcd_dsp_mgr_init(void);
 void wcd_dsp_mgr_exit(void);
 #else

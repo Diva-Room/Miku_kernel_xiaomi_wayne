@@ -2736,9 +2736,9 @@ static struct snd_soc_dai_link msm_int_be_dai[] = {
 
 SND_SOC_DAILINK_DEFS(msm_mi2s_be_dai_links_dl_71,
 	DAILINK_COMP_ARRAY(COMP_CPU("msm-dai-q6-mi2s.0")),
-#ifdef CONFIG_SND_SOC_TAS2557
+#if IS_ENABLED(CONFIG_SND_SOC_TAS2557)
 	DAILINK_COMP_ARRAY(COMP_CODEC("tas2557.6-004c", "tas2557 ASI1")),
-#elif defined(CONFIG_SND_SOC_MAX98937)
+#elif IS_ENABLED(CONFIG_SND_SOC_MAX98937)
 	DAILINK_COMP_ARRAY(COMP_CODEC("max98927", "max98927-aif1")),
 #else
 	DAILINK_COMP_ARRAY(COMP_CODEC("msm-stub-codec.1", "msm-stub-rx")),
@@ -2746,9 +2746,9 @@ SND_SOC_DAILINK_DEFS(msm_mi2s_be_dai_links_dl_71,
 	DAILINK_COMP_ARRAY(COMP_PLATFORM("msm-pcm-routing")));
 SND_SOC_DAILINK_DEFS(msm_mi2s_be_dai_links_dl_72,
 	DAILINK_COMP_ARRAY(COMP_CPU("msm-dai-q6-mi2s.0")),
-#ifdef CONFIG_SND_SOC_TAS2557
+#if IS_ENABLED(CONFIG_SND_SOC_TAS2557)
 	DAILINK_COMP_ARRAY(COMP_CODEC("tas2557.6-004c", "tas2557 ASI1")),
-#elif defined(CONFIG_SND_SOC_MAX98937)
+#elif IS_ENABLED(CONFIG_SND_SOC_MAX98937)
 	DAILINK_COMP_ARRAY(COMP_CODEC("max98927", "max98927-aif1")),
 #else
 	DAILINK_COMP_ARRAY(COMP_CODEC("msm-stub-codec.1", "msm-stub-tx")),

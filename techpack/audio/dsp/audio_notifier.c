@@ -632,7 +632,7 @@ static int __init audio_notifier_late_init(void)
 	return 0;
 }
 
-#ifdef CONFIG_MSM_QDSP6_PDR
+#if IS_ENABLED(CONFIG_MSM_QDSP6_PDR)
 static int __init audio_notifier_init(void)
 {
 	int ret;

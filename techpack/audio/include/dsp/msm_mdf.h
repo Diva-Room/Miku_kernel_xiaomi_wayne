@@ -6,7 +6,7 @@
 #ifndef _LINUX_MSM_MDF_H
 #define _LINUX_MSM_MDF_H
 
-#ifdef CONFIG_MSM_MDF
+#if IS_ENABLED(CONFIG_MSM_MDF)
 
 /**
  *  msm_mdf_mem_init - allocate and map memory to ADSP be shared

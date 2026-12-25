@@ -32,7 +32,7 @@
 #include <dsp/q6core.h>
 #include <dsp/q6common.h>
 #include <dsp/audio_cal_utils.h>
-#ifdef CONFIG_ELLIPTICLABS
+#if IS_ENABLED(CONFIG_ELLIPTICLABS)
 #include <dsp/apr_elliptic.h>
 #include <elliptic/elliptic_mixer_controls.h>
 #endif
@@ -50,7 +50,7 @@
 #define DOLBY_ADM_COPP_TOPOLOGY_ID 0xFFFFFFFE
 #endif
 
-#ifndef CONFIG_DOLBY_DS2
+#if !IS_ENABLED(CONFIG_DOLBY_DS2)
 #undef DS2_ADM_COPP_TOPOLOGY_ID
 #define DS2_ADM_COPP_TOPOLOGY_ID 0xFFFFFFFF
 #endif
@@ -7772,7 +7772,7 @@ static const struct snd_kcontrol_new primary_mi2s_rx_port_mixer_controls[] = {
 	MSM_BACKEND_DAI_PRI_MI2S_RX,
 	MSM_BACKEND_DAI_SLIMBUS_8_TX, 1, 0, msm_routing_get_port_mixer,
 	msm_routing_put_port_mixer),
-#if defined(CONFIG_SND_SOC_TAS2557) || defined(CONFIG_SND_I2S_PRIMARY)
+#if IS_ENABLED(CONFIG_SND_SOC_TAS2557) || defined(CONFIG_SND_I2S_PRIMARY)
 	SOC_DOUBLE_EXT("INT3_MI2S_TX", SND_SOC_NOPM,
 	MSM_BACKEND_DAI_PRI_MI2S_RX,
 	MSM_BACKEND_DAI_INT3_MI2S_TX, 1, 0, msm_routing_get_port_mixer,
@@ -30477,7 +30477,7 @@ static const struct snd_soc_dapm_route intercon_mi2s[] = {
 	{"SLIMBUS_6_RX Port Mixer", "TERT_MI2S_TX", "TERT_MI2S_TX"},
 	{"SLIMBUS_6_RX Port Mixer", "QUAT_MI2S_TX", "QUAT_MI2S_TX"},
 
-#ifdef CONFIG_ELLIPTICLABS
+#if IS_ENABLED(CONFIG_ELLIPTICLABS)
 	{"INT0_MI2S_RX", NULL, "INT0_MI2S_DL_HL"},
 #endif
 	{"INT0_MI2S_RX_DL_HL", "Switch", "INT4_MI2S_DL_HL"},
@@ -30564,7 +30564,7 @@ static const struct snd_soc_dapm_route intercon_mi2s[] = {
 	{"PRI_MI2S_RX Port Mixer", "SEC_MI2S_TX", "SEC_MI2S_TX"},
 	{"PRI_MI2S_RX Port Mixer", "QUAT_MI2S_TX", "QUAT_MI2S_TX"},
 	{"PRI_MI2S_RX Port Mixer", "TERT_MI2S_TX", "TERT_MI2S_TX"},
-#if defined(CONFIG_SND_SOC_TAS2557) || defined(CONFIG_SND_I2S_PRIMARY)
+#if IS_ENABLED(CONFIG_SND_SOC_TAS2557) || defined(CONFIG_SND_I2S_PRIMARY)
 	{"PRI_MI2S_RX Port Mixer", "INT3_MI2S_TX", "INT3_MI2S_TX"},
 #endif
 	{"PRI_MI2S_RX Port Mixer", "QUIN_MI2S_TX", "QUIN_MI2S_TX"},
@@ -31717,7 +31717,7 @@ static int msm_routing_probe(struct snd_soc_component *component)
 	snd_soc_add_component_controls(component, mclk_src_controls,
 				      ARRAY_SIZE(mclk_src_controls));
 
-#ifdef CONFIG_ELLIPTICLABS
+#if IS_ENABLED(CONFIG_ELLIPTICLABS)
 	elliptic_add_component_controls(component);
 #endif
 

@@ -16,7 +16,7 @@ int core_init(void);
 int rtac_init(void);
 int msm_audio_ion_init(void);
 int avtimer_init(void);
-#ifdef CONFIG_MSM_MDF
+#if IS_ENABLED(CONFIG_MSM_MDF)
 int msm_mdf_init(void);
 void msm_mdf_exit(void);
 #else

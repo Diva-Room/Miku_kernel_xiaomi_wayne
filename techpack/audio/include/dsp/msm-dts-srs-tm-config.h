@@ -11,7 +11,7 @@
 
 struct param_outband;
 
-#ifdef CONFIG_DTS_SRS_TM
+#if IS_ENABLED(CONFIG_DTS_SRS_TM)
 
 union srs_trumedia_params_u {
 	struct srs_trumedia_params srs_params;
