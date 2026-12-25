@@ -15,6 +15,13 @@ config CPU_IDLE
 
 if CPU_IDLE
 
+config CPU_IDLE_IRQ_HINT
+	bool
+	depends on HIGH_RES_TIMERS && SMP
+	help
+	  Let drivers provide a short-lived wake time to an idle CPU before
+	  an expected interrupt. This does not force a remote CPU to wake.
+
 config CPU_IDLE_MULTIPLE_DRIVERS
 	bool
 

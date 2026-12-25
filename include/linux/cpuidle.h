@@ -245,6 +245,24 @@ static inline struct cpuidle_driver *cpuidle_get_cpu_driver(
 static inline struct cpuidle_device *cpuidle_get_device(void) {return NULL; }
 #endif
 
+#ifdef CONFIG_CPU_IDLE_IRQ_HINT
+/*
+ * Best effort, one outstanding hint per CPU. Pass the same CPU and
+ * absolute CLOCK_MONOTONIC wake time to clear after a successful set.
+ */
+bool cpuidle_set_irq_wakeup(unsigned int cpu, ktime_t wake_at);
+void cpuidle_clear_irq_wakeup(unsigned int cpu, ktime_t wake_at);
+#else
+static inline bool cpuidle_set_irq_wakeup(unsigned int cpu, ktime_t wake_at)
+{
+	return false;
+}
+
+static inline void cpuidle_clear_irq_wakeup(unsigned int cpu, ktime_t wake_at)
+{
+}
+#endif
+
 #ifdef CONFIG_CPU_IDLE
 extern int cpuidle_find_deepest_state(struct cpuidle_driver *drv,
 				      struct cpuidle_device *dev,

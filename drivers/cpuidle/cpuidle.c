@@ -375,6 +375,76 @@ int cpuidle_select(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 	return cpuidle_curr_governor->select(drv, dev, stop_tick);
 }
 
+#ifdef CONFIG_CPU_IDLE_IRQ_HINT
+/*
+ * A device waiting for a predictable IRQ can give the idle CPU an absolute
+ * CLOCK_MONOTONIC wake time. Publish only a scalar. No driver object or stack
+ * pointer is shared with the idle CPU, and publishing never sends an IPI.
+ */
+static DEFINE_PER_CPU(atomic64_t, irq_wake_time);
+
+bool cpuidle_set_irq_wakeup(unsigned int cpu, ktime_t wake_at)
+{
+	if (cpu >= nr_cpu_ids || !cpu_active(cpu) || wake_at <= 0)
+		return false;
+
+	return !atomic64_cmpxchg(&per_cpu(irq_wake_time, cpu), 0, wake_at);
+}
+
+void cpuidle_clear_irq_wakeup(unsigned int cpu, ktime_t wake_at)
+{
+	if (cpu < nr_cpu_ids)
+		atomic64_cmpxchg(&per_cpu(irq_wake_time, cpu), wake_at, 0);
+}
+
+static enum hrtimer_restart cpuidle_irq_wakeup(struct hrtimer *timer)
+{
+	return HRTIMER_NORESTART;
+}
+
+/*
+ * Arm only for this idle entry. An intervening interrupt cancels the
+ * timer, and the next entry re-evaluates the governor's decision.
+ */
+static bool cpuidle_prepare_irq_wakeup(struct cpuidle_driver *drv,
+				       struct cpuidle_device *dev, int *idx,
+				       struct hrtimer *timer)
+{
+	struct cpuidle_state *state = &drv->states[*idx];
+	ktime_t wake_at;
+	s64 remaining;
+
+	if (!(state->flags & CPUIDLE_FLAG_TIMER_STOP) ||
+	    cpuidle_state_is_coupled(drv, *idx) ||
+	    dev->forced_idle_latency_limit_ns)
+		return false;
+
+	wake_at = atomic64_read(this_cpu_ptr(&irq_wake_time));
+	if (!wake_at)
+		return false;
+
+	remaining = ktime_sub(wake_at, ktime_get());
+	if (remaining <= state->target_residency_ns) {
+		/*
+		 * Do not fall back into power collapse between the early
+		 * wake and the IRQ. Bound this even if the IRQ is missed.
+		 */
+		if (remaining > -state->target_residency_ns)
+			*idx = find_deepest_state(drv, dev, state->exit_latency_ns,
+						  CPUIDLE_FLAG_TIMER_STOP, false);
+		return false;
+	}
+
+	if (!ktime_after(tick_nohz_get_next_hrtimer(), wake_at))
+		return false;
+
+	hrtimer_setup_on_stack(timer, cpuidle_irq_wakeup, CLOCK_MONOTONIC,
+			       HRTIMER_MODE_ABS_PINNED_HARD);
+	hrtimer_start(timer, wake_at, HRTIMER_MODE_ABS_PINNED_HARD);
+	return true;
+}
+#endif
+
 /**
  * cpuidle_enter - enter into the specified idle state
  *
@@ -389,6 +459,10 @@ int cpuidle_enter(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 		  int index)
 {
 	int ret = 0;
+#ifdef CONFIG_CPU_IDLE_IRQ_HINT
+	struct hrtimer timer;
+	bool armed = cpuidle_prepare_irq_wakeup(drv, dev, &index, &timer);
+#endif
 
 	/*
 	 * Store the next hrtimer, which becomes either next tick or the next
@@ -404,6 +478,12 @@ int cpuidle_enter(struct cpuidle_driver *drv, struct cpuidle_device *dev,
 		ret = cpuidle_enter_state(dev, drv, index);
 
 	WRITE_ONCE(dev->next_hrtimer, 0);
+#ifdef CONFIG_CPU_IDLE_IRQ_HINT
+	if (armed) {
+		hrtimer_cancel(&timer);
+		destroy_hrtimer_on_stack(&timer);
+	}
+#endif
 	return ret;
 }
 
