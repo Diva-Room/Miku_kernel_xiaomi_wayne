@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /* Copyright (c) 2020, The Linux Foundation. All rights reserved. */
 
+#include <linux/delay.h>
 #include <linux/device.h>
 #include <linux/interrupt.h>
 #include <linux/kernel.h>
 #include <linux/math64.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/of_address.h>
 #include <linux/of_device.h>
 #include <linux/of_irq.h>
@@ -28,13 +30,30 @@
 #define PARAM_ADDR_BATT_CURRENT		0x1a2
 
 /* MEMIF */
+#define MEM_INTF_CFG			0x450
+#define MEM_ACCESS_REQ_BIT		BIT(7)
+#define IACS_SLCT_BIT			BIT(5)
+#define MEM_INTF_IMA_CTL		0x451
+#define IMA_WR_EN_BIT			BIT(6)
+#define IMA_CTL_MASK			GENMASK(7, 6)
 #define MEM_INTF_IMA_CFG		0x452
+#define STATIC_CLK_EN_BIT		BIT(4)
+#define IACS_INTR_SRC_SLCT_BIT		BIT(3)
+#define IACS_CLR_BIT			BIT(2)
+#define MEM_INTF_IMA_OPR_STS		0x454
+#define IACS_RDY_BIT			BIT(1)
 #define MEM_INTF_IMA_EXP_STS		0x455
 #define MEM_INTF_IMA_HW_STS		0x456
+#define MEM_INTF_FG_BEAT_COUNT		0x457
+#define BEAT_COUNT_MASK			GENMASK(3, 0)
 #define MEM_INTF_IMA_ERR_STS		0x45f
+#define MEM_INTF_IMA_BYTE_EN		0x460
 #define MEM_INTF_ADDR_LSB		0x461
-#define MEM_INTF_RD_DATA0		0x467
+#define MEM_INTF_ADDR_MSB		0x462
 #define MEM_INTF_WR_DATA0		0x463
+#define MEM_INTF_WR_DATA3		0x466
+#define MEM_INTF_RD_DATA0		0x467
+#define MEM_INTF_RD_DATA3		0x46a
 #define MEM_IF_DMA_STS			0x470
 #define MEM_IF_DMA_CTL			0x471
 
@@ -46,6 +65,7 @@ struct pmi8998_fg_chip {
 	unsigned int base;
 	struct regmap *regmap;
 	struct notifier_block nb;
+	struct mutex sram_lock;
 
 	struct power_supply *batt_psy;
 	struct power_supply *chg_psy;
@@ -406,43 +426,89 @@ static const struct power_supply_desc batt_psy_desc = {
 
 static int pmi8998_fg_iacs_clear_sequence(struct pmi8998_fg_chip *chip)
 {
-	u8 temp;
-	int ret;
+	u8 temp, hw_sts = 0, exp_sts = 0;
+	int ret, tries = 250;
 
-	/* clear the error */
-	ret = pmi8998_fg_masked_write(chip, MEM_INTF_IMA_CFG, BIT(2), BIT(2));
+	/* Follow the Gen3 FG IMA clear sequence */
+	ret = pmi8998_fg_masked_write(chip, MEM_INTF_IMA_CFG,
+				      IACS_CLR_BIT | STATIC_CLK_EN_BIT,
+				      IACS_CLR_BIT | STATIC_CLK_EN_BIT);
 	if (ret) {
 		dev_err(chip->dev, "Failed to write IMA_CFG: %d\n", ret);
 		return ret;
 	}
 
-	temp = 0x4;
-	ret = pmi8998_fg_write(chip, &temp, MEM_INTF_ADDR_LSB + 1, 1);
+	ret = pmi8998_fg_masked_write(chip, MEM_INTF_IMA_CTL, IMA_CTL_MASK, 0);
 	if (ret) {
-		dev_err(chip->dev, "Failed to write MEM_INTF_ADDR_MSB: %d\n", ret);
-		return ret;
+		dev_err(chip->dev, "Failed to write IMA_CTL: %d\n", ret);
+		goto release_clr;
 	}
 
-	temp = 0x0;
-	ret = pmi8998_fg_write(chip, &temp, MEM_INTF_WR_DATA0 + 3, 1);
+	ret = pmi8998_fg_masked_write(chip, MEM_INTF_CFG,
+				      MEM_ACCESS_REQ_BIT | IACS_SLCT_BIT,
+				      MEM_ACCESS_REQ_BIT | IACS_SLCT_BIT);
 	if (ret) {
-		dev_err(chip->dev, "Failed to write WR_DATA3: %d\n", ret);
-		return ret;
+		dev_err(chip->dev, "Failed to set MEM_INTF_CFG: %d\n", ret);
+		goto release_clr;
 	}
 
-	ret = pmi8998_fg_read(chip, &temp, MEM_INTF_RD_DATA0 + 3, 1);
-	if (ret) {
-		dev_err(chip->dev, "Failed to write RD_DATA3: %d\n", ret);
-		return ret;
+	usleep_range(35, 40);
+
+	while (tries--) {
+		temp = 0x0;
+		ret = pmi8998_fg_write(chip, &temp, MEM_INTF_ADDR_MSB, 1);
+		if (ret) {
+			dev_err(chip->dev, "Failed to write MEM_INTF_ADDR_MSB: %d\n", ret);
+			goto release_req;
+		}
+
+		temp = 0x0;
+		ret = pmi8998_fg_write(chip, &temp, MEM_INTF_WR_DATA3, 1);
+		if (ret) {
+			dev_err(chip->dev, "Failed to write WR_DATA3: %d\n", ret);
+			goto release_req;
+		}
+
+		ret = pmi8998_fg_read(chip, &temp, MEM_INTF_RD_DATA3, 1);
+		if (ret) {
+			dev_err(chip->dev, "Failed to read RD_DATA3: %d\n", ret);
+			goto release_req;
+		}
+
+		usleep_range(35, 40);
+
+		ret = pmi8998_fg_read(chip, &hw_sts, MEM_INTF_IMA_HW_STS, 1);
+		if (ret) {
+			dev_err(chip->dev, "Failed to read IMA_HW_STS: %d\n", ret);
+			goto release_req;
+		}
+		if (hw_sts != 0)
+			continue;
+
+		ret = pmi8998_fg_read(chip, &exp_sts, MEM_INTF_IMA_EXP_STS, 1);
+		if (ret) {
+			dev_err(chip->dev, "Failed to read IMA_EXP_STS: %d\n", ret);
+			goto release_req;
+		}
+		if (exp_sts == 0)
+			break;
 	}
 
-	ret = pmi8998_fg_masked_write(chip, MEM_INTF_IMA_CFG, BIT(2), 0);
-	if (ret) {
-		dev_err(chip->dev, "Failed to write IMA_CFG: %d\n", ret);
-		return ret;
-	}
+	if (hw_sts || exp_sts)
+		dev_warn(chip->dev, "Failed to clear IMA error: hw_sts=%#x exp_sts=%#x\n",
+			 hw_sts, exp_sts);
 
-	return 0;
+release_req:
+	pmi8998_fg_masked_write(chip, MEM_INTF_IMA_CFG, IACS_CLR_BIT, 0);
+	udelay(5);
+	pmi8998_fg_masked_write(chip, MEM_INTF_CFG,
+				MEM_ACCESS_REQ_BIT | IACS_SLCT_BIT, 0);
+	usleep_range(35, 40);
+	return ret;
+
+release_clr:
+	pmi8998_fg_masked_write(chip, MEM_INTF_IMA_CFG, IACS_CLR_BIT, 0);
+	return ret;
 }
 
 static int pmi8998_fg_clear_ima(struct pmi8998_fg_chip *chip, bool check_hw_sts)
@@ -496,6 +562,204 @@ static int pmi8998_fg_clear_ima(struct pmi8998_fg_chip *chip, bool check_hw_sts)
 	}
 
 	return 0;
+}
+
+static int pmi8998_fg_check_iacs_ready(struct pmi8998_fg_chip *chip)
+{
+	u8 opr_sts = 0;
+	int ret, tries = 250;
+
+	usleep_range(30, 35);
+	while (tries--) {
+		ret = pmi8998_fg_read(chip, &opr_sts, MEM_INTF_IMA_OPR_STS, 1);
+		if (ret)
+			return ret;
+
+		if (opr_sts & IACS_RDY_BIT)
+			return 0;
+
+		usleep_range(5000, 7000);
+	}
+
+	dev_warn(chip->dev, "IACS_RDY timeout, opr_sts=%#x\n", opr_sts);
+	ret = pmi8998_fg_clear_ima(chip, false);
+	if (ret)
+		return ret;
+
+	return -EBUSY;
+}
+
+static int pmi8998_fg_ima_wait_available(struct pmi8998_fg_chip *chip)
+{
+	u8 cfg = 0;
+	int ret, tries;
+
+	for (tries = 0; tries < 5; tries++) {
+		ret = pmi8998_fg_read(chip, &cfg, MEM_INTF_CFG, 1);
+		if (ret)
+			return ret;
+
+		if (!(cfg & MEM_ACCESS_REQ_BIT))
+			return 0;
+
+		usleep_range(4000, 4100);
+	}
+
+	return -EBUSY;
+}
+
+static int pmi8998_fg_sram_read_word(struct pmi8998_fg_chip *chip,
+				     u16 word, u8 offset, u8 *val, u8 len)
+{
+	u8 addr[2], start_beat, end_beat;
+	int ret, tries;
+
+	if (!len || offset + len > 4)
+		return -EINVAL;
+
+	mutex_lock(&chip->sram_lock);
+	for (tries = 0; tries < 3; tries++) {
+		bool acquired = false;
+
+		ret = pmi8998_fg_ima_wait_available(chip);
+		if (ret)
+			goto release;
+
+		ret = pmi8998_fg_masked_write(chip, MEM_INTF_CFG,
+					      MEM_ACCESS_REQ_BIT | IACS_SLCT_BIT,
+					      MEM_ACCESS_REQ_BIT | IACS_SLCT_BIT);
+		if (ret)
+			goto release;
+		acquired = true;
+
+		ret = pmi8998_fg_masked_write(chip, MEM_INTF_IMA_CTL,
+					      IMA_CTL_MASK, 0);
+		if (ret)
+			goto release;
+
+		ret = pmi8998_fg_check_iacs_ready(chip);
+		if (ret)
+			goto release;
+
+		addr[0] = word & 0xff;
+		addr[1] = 0;
+		ret = pmi8998_fg_write(chip, addr, MEM_INTF_ADDR_LSB, 2);
+		if (ret)
+			goto release;
+
+		ret = pmi8998_fg_check_iacs_ready(chip);
+		if (ret)
+			goto release;
+
+		ret = pmi8998_fg_read(chip, &start_beat, MEM_INTF_FG_BEAT_COUNT, 1);
+		if (ret)
+			goto release;
+		start_beat &= BEAT_COUNT_MASK;
+
+		ret = pmi8998_fg_read(chip, val, MEM_INTF_RD_DATA0 + offset, len);
+		if (ret)
+			goto release;
+
+		ret = pmi8998_fg_clear_ima(chip, false);
+		if (ret)
+			goto release;
+
+		ret = pmi8998_fg_check_iacs_ready(chip);
+		if (ret)
+			goto release;
+
+		ret = pmi8998_fg_read(chip, &end_beat, MEM_INTF_FG_BEAT_COUNT, 1);
+		if (ret)
+			goto release;
+		end_beat &= BEAT_COUNT_MASK;
+
+		if (start_beat != end_beat)
+			ret = -EAGAIN;
+
+release:
+		if (acquired)
+			pmi8998_fg_masked_write(chip, MEM_INTF_CFG,
+						MEM_ACCESS_REQ_BIT | IACS_SLCT_BIT, 0);
+		if (ret != -EAGAIN)
+			break;
+	}
+	mutex_unlock(&chip->sram_lock);
+
+	return ret;
+}
+
+static int pmi8998_fg_sram_write_word(struct pmi8998_fg_chip *chip,
+				      u16 word, u8 offset, const u8 *val, u8 len)
+{
+	u8 addr[2], buf[4], byte_enable, dummy = 0;
+	int ret, tries;
+
+	if (!len || offset + len > 4)
+		return -EINVAL;
+
+	byte_enable = GENMASK(offset + len - 1, offset);
+	memcpy(buf, val, len);
+
+	mutex_lock(&chip->sram_lock);
+	for (tries = 0; tries < 3; tries++) {
+		bool acquired = false;
+
+		ret = pmi8998_fg_ima_wait_available(chip);
+		if (ret)
+			goto release;
+
+		ret = pmi8998_fg_masked_write(chip, MEM_INTF_CFG,
+					      MEM_ACCESS_REQ_BIT | IACS_SLCT_BIT,
+					      MEM_ACCESS_REQ_BIT | IACS_SLCT_BIT);
+		if (ret)
+			goto release;
+		acquired = true;
+
+		ret = pmi8998_fg_masked_write(chip, MEM_INTF_IMA_CTL,
+					      IMA_CTL_MASK, IMA_WR_EN_BIT);
+		if (ret)
+			goto release;
+
+		ret = pmi8998_fg_check_iacs_ready(chip);
+		if (ret)
+			goto release;
+
+		addr[0] = word & 0xff;
+		addr[1] = 0;
+		ret = pmi8998_fg_write(chip, addr, MEM_INTF_ADDR_LSB, 2);
+		if (ret)
+			goto release;
+
+		ret = pmi8998_fg_write(chip, &byte_enable, MEM_INTF_IMA_BYTE_EN, 1);
+		if (ret)
+			goto release;
+
+		ret = pmi8998_fg_write(chip, buf, MEM_INTF_WR_DATA0 + offset, len);
+		if (ret)
+			goto release;
+
+		if (!(byte_enable & BIT(3))) {
+			ret = pmi8998_fg_write(chip, &dummy, MEM_INTF_WR_DATA3, 1);
+			if (ret)
+				goto release;
+		}
+
+		ret = pmi8998_fg_clear_ima(chip, false);
+		if (ret)
+			goto release;
+
+		ret = pmi8998_fg_check_iacs_ready(chip);
+
+release:
+		if (acquired)
+			pmi8998_fg_masked_write(chip, MEM_INTF_CFG,
+						MEM_ACCESS_REQ_BIT | IACS_SLCT_BIT, 0);
+		if (ret != -EAGAIN)
+			break;
+	}
+	mutex_unlock(&chip->sram_lock);
+
+	return ret;
 }
 
 static irqreturn_t pmi8998_fg_handle_soc_delta(int irq, void *data)
@@ -576,6 +840,7 @@ static int pmi8998_fg_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	chip->dev = &pdev->dev;
+	mutex_init(&chip->sram_lock);
 
 	chip->regmap = dev_get_regmap(pdev->dev.parent, NULL);
 	if (!chip->regmap) {
@@ -595,9 +860,10 @@ static int pmi8998_fg_probe(struct platform_device *pdev)
 	 * Change the FG_MEM_INT interrupt to track IACS_READY
 	 * condition instead of end-of-transaction. This makes sure
 	 * that the next transaction starts only after the hw is ready.
-	 * IACS_INTR_SRC_SLCT is BIT(3)
 	 */
-	ret = pmi8998_fg_masked_write(chip, MEM_INTF_IMA_CFG, BIT(3), BIT(3));
+	ret = pmi8998_fg_masked_write(chip, MEM_INTF_IMA_CFG,
+				      IACS_INTR_SRC_SLCT_BIT,
+				      IACS_INTR_SRC_SLCT_BIT);
 	if (ret) {
 		dev_err(chip->dev,
 			"Failed to configure interrupt sourete: %d\n", ret);
