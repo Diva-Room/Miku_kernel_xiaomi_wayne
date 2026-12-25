@@ -2922,15 +2922,15 @@ static int syna_tcm_resume(struct device *dev)
 	}
 
 	if (tcm_hcd->host_download_mode) {
-#ifndef WAKEUP_GESTURE
-		syna_tcm_check_hdl(tcm_hcd);
-		retval = syna_tcm_wait_hdl(tcm_hcd);
-		if (retval < 0) {
-			LOGE(tcm_hcd->pdev->dev.parent,
-				"Failed to wait for completion of download\n");
-			goto exit;
+		if (!tcm_hcd->gesture_suspended) {
+			syna_tcm_check_hdl(tcm_hcd);
+			retval = syna_tcm_wait_hdl(tcm_hcd);
+			if (retval < 0) {
+				LOGE(tcm_hcd->pdev->dev.parent,
+					"Failed to wait for completion of download\n");
+				goto exit;
+			}
 		}
-#endif
 	} else {
 		tcm_hcd->enable_irq(tcm_hcd, true, NULL);
 #ifdef RESET_ON_RESUME
@@ -2997,6 +2997,7 @@ mod_resume:
 	retval = 0;
 
 exit:
+	tcm_hcd->gesture_suspended = false;
 	tcm_hcd->in_suspend = false;
 
 	return retval;
@@ -3006,7 +3007,7 @@ static int syna_tcm_suspend(struct device *dev)
 {
 	struct syna_tcm_module_handler *mod_handler;
 	struct syna_tcm_hcd *tcm_hcd = dev_get_drvdata(dev);
-	int retval;
+	int retval = 0;
 
 	if (tcm_hcd->in_suspend || !tcm_hcd->init_okay)
 		return 0;
@@ -3029,10 +3030,12 @@ static int syna_tcm_suspend(struct device *dev)
 		}
 	}
 
-	retval = syna_tcm_enable_regulator(tcm_hcd, false);
-	if (retval < 0) {
-		LOGE(tcm_hcd->pdev->dev.parent,
-				"Failed to disable regulators\n");
+	if (!tcm_hcd->gesture_suspended) {
+		retval = syna_tcm_enable_regulator(tcm_hcd, false);
+		if (retval < 0) {
+			LOGE(tcm_hcd->pdev->dev.parent,
+					"Failed to disable regulators\n");
+		}
 	}
 
 	mutex_unlock(&mod_pool.mutex);
@@ -3160,15 +3163,14 @@ static int syna_tcm_fb_notifier_cb(struct notifier_block *nb,
 
 static int syna_tcm_early_suspend(struct device *dev)
 {
-#ifndef WAKEUP_GESTURE
 	int retval;
-#endif
-
 	struct syna_tcm_module_handler *mod_handler;
 	struct syna_tcm_hcd *tcm_hcd = dev_get_drvdata(dev);
 
 	if (tcm_hcd->in_suspend)
 		return 0;
+
+	tcm_hcd->gesture_suspended = READ_ONCE(tcm_hcd->wakeup_gesture_enabled);
 
 	tcm_hcd->update_watchdog(tcm_hcd, false);
 
@@ -3179,14 +3181,14 @@ static int syna_tcm_early_suspend(struct device *dev)
 		return 0;
 	}
 
-#ifndef WAKEUP_GESTURE
-	retval = tcm_hcd->sleep(tcm_hcd, true);
-	if (retval < 0) {
-		LOGE(tcm_hcd->pdev->dev.parent,
-				"Failed to enter deep sleep\n");
-		return retval;
+	if (!tcm_hcd->gesture_suspended) {
+		retval = tcm_hcd->sleep(tcm_hcd, true);
+		if (retval < 0) {
+			LOGE(tcm_hcd->pdev->dev.parent,
+					"Failed to enter deep sleep\n");
+			return retval;
+		}
 	}
-#endif
 
 	mutex_lock(&mod_pool.mutex);
 
@@ -3200,6 +3202,9 @@ static int syna_tcm_early_suspend(struct device *dev)
 	}
 
 	mutex_unlock(&mod_pool.mutex);
+
+	if (!tcm_hcd->gesture_suspended)
+		tcm_hcd->enable_irq(tcm_hcd, false, true);
 
 	return 0;
 }

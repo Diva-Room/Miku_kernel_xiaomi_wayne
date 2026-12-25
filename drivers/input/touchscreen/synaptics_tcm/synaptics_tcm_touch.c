@@ -1231,20 +1231,22 @@ static int touch_suspend(struct syna_tcm_hcd *tcm_hcd)
 	touch_free_objects();
 
 #ifdef WAKEUP_GESTURE
-	if (!touch_hcd->irq_wake) {
-		enable_irq_wake(tcm_hcd->irq);
-		touch_hcd->irq_wake = true;
-	}
+	if (tcm_hcd->gesture_suspended) {
+		if (!touch_hcd->irq_wake) {
+			enable_irq_wake(tcm_hcd->irq);
+			touch_hcd->irq_wake = true;
+		}
 
-	touch_hcd->suspend_touch = false;
+		touch_hcd->suspend_touch = false;
 
-	retval = tcm_hcd->set_dynamic_config(tcm_hcd,
-			DC_IN_WAKEUP_GESTURE_MODE,
-			1);
-	if (retval < 0) {
-		LOGE(tcm_hcd->pdev->dev.parent,
-				"Failed to enable wakeup gesture mode\n");
-		return retval;
+		retval = tcm_hcd->set_dynamic_config(tcm_hcd,
+				DC_IN_WAKEUP_GESTURE_MODE,
+				1);
+		if (retval < 0) {
+			LOGE(tcm_hcd->pdev->dev.parent,
+					"Failed to enable wakeup gesture mode\n");
+			return retval;
+		}
 	}
 #endif
 
@@ -1268,13 +1270,15 @@ static int touch_resume(struct syna_tcm_hcd *tcm_hcd)
 		touch_hcd->irq_wake = false;
 	}
 
-	retval = tcm_hcd->set_dynamic_config(tcm_hcd,
-			DC_IN_WAKEUP_GESTURE_MODE,
-			0);
-	if (retval < 0) {
-		LOGE(tcm_hcd->pdev->dev.parent,
-				"Failed to disable wakeup gesture mode\n");
-		return retval;
+	if (tcm_hcd->gesture_suspended) {
+		retval = tcm_hcd->set_dynamic_config(tcm_hcd,
+				DC_IN_WAKEUP_GESTURE_MODE,
+				0);
+		if (retval < 0) {
+			LOGE(tcm_hcd->pdev->dev.parent,
+					"Failed to disable wakeup gesture mode\n");
+			return retval;
+		}
 	}
 #endif
 

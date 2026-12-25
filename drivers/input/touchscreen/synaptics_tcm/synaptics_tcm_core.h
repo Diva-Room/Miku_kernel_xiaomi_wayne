@@ -405,6 +405,7 @@ struct syna_tcm_hcd {
 	bool irq_enabled;
 	bool host_download_mode;
 	bool wakeup_gesture_enabled;
+	bool gesture_suspended;
 	unsigned char marker;
 	unsigned char fb_ready;
 	unsigned char command;
