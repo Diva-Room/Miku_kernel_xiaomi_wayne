@@ -47,4 +47,8 @@ config MACH_XIAOMI_TULIP
 	bool "Xiaomi Redmi Note 6 Pro (tulip)"
 	select MACH_LONGCHEER
 
+config MACH_XIAOMI_CLOVER
+	bool "Xiaomi Mi Pad 4 / Plus (clover)"
+	select MACH_XIAOMI_SDM660
+
 endmenu
