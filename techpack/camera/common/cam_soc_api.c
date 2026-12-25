@@ -776,16 +776,67 @@ void msm_camera_put_regulators(struct platform_device *pdev,
 }
 EXPORT_SYMBOL(msm_camera_put_regulators);
 
+struct msm_cam_irq_res {
+	struct resource res;
+	const char *name;
+};
+
+static void msm_cam_irq_res_release(struct device *dev, void *res)
+{
+}
+
+static int msm_cam_irq_res_match(struct device *dev, void *res, void *data)
+{
+	struct msm_cam_irq_res *entry = res;
+	const char *name = data;
+
+	return entry->name && !strcmp(entry->name, name);
+}
+
 struct resource *msm_camera_get_irq(struct platform_device *pdev,
 							char *irq_name)
 {
+	struct resource *res;
+	struct msm_cam_irq_res *entry;
+	int irq;
+
 	if (!pdev || !irq_name) {
 		pr_err("Invalid params\n");
 		return NULL;
 	}
 
 	CDBG("Get irq for %s\n", irq_name);
-	return platform_get_resource_byname(pdev, IORESOURCE_IRQ, irq_name);
+	res = platform_get_resource_byname(pdev, IORESOURCE_IRQ, irq_name);
+	if (res)
+		return res;
+
+	entry = devres_find(&pdev->dev, msm_cam_irq_res_release,
+			    msm_cam_irq_res_match, irq_name);
+	if (entry)
+		return &entry->res;
+
+	irq = platform_get_irq_byname_optional(pdev, irq_name);
+	if (irq < 0)
+		return NULL;
+
+	entry = devres_alloc(msm_cam_irq_res_release, sizeof(*entry),
+			     GFP_KERNEL);
+	if (!entry)
+		return NULL;
+
+	entry->name = devm_kstrdup_const(&pdev->dev, irq_name, GFP_KERNEL);
+	if (!entry->name) {
+		devres_free(entry);
+		return NULL;
+	}
+
+	entry->res.start = irq;
+	entry->res.end = irq;
+	entry->res.flags = IORESOURCE_IRQ;
+	entry->res.name = entry->name;
+	devres_add(&pdev->dev, entry);
+
+	return &entry->res;
 }
 EXPORT_SYMBOL(msm_camera_get_irq);
 
@@ -981,6 +1032,11 @@ uint32_t msm_camera_register_bus_client(struct platform_device *pdev,
 		return -EINVAL;
 	}
 
+	if (!IS_ENABLED(CONFIG_MSM_BUS_SCALING)) {
+		mutex_init(&g_cv[id].lock);
+		return 0;
+	}
+
 	of_node = pdev->dev.of_node;
 
 	if (!g_cv[id].pdata) {
@@ -1052,6 +1108,9 @@ uint32_t msm_camera_update_bus_bw(int id, uint64_t ab, uint64_t ib)
 		pr_err("Invalid params\n");
 		return -EINVAL;
 	}
+	if (!IS_ENABLED(CONFIG_MSM_BUS_SCALING) || !g_cv[id].pdata)
+		return 0;
+
 	if (g_cv[id].num_usecases != 2 ||
 		g_cv[id].num_paths != 1 ||
 		!g_cv[id].dyn_vote) {
@@ -1087,6 +1146,9 @@ uint32_t msm_camera_update_bus_vector(enum cam_bus_client id,
 		return -EINVAL;
 	}
 
+	if (!IS_ENABLED(CONFIG_MSM_BUS_SCALING) || !g_cv[id].pdata)
+		return 0;
+
 	if (vector_index < 0 || vector_index > g_cv[id].num_usecases) {
 		pr_err("Invalid params\n");
 		return -EINVAL;
@@ -1107,6 +1169,9 @@ uint32_t msm_camera_unregister_bus_client(enum cam_bus_client id)
 		pr_err("Invalid params\n");
 		return -EINVAL;
 	}
+
+	if (!IS_ENABLED(CONFIG_MSM_BUS_SCALING) || !g_cv[id].pdata)
+		return 0;
 
 	CDBG("UnRegister client ID: %d\n", id);
 
