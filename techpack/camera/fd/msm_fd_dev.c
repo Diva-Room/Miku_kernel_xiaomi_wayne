@@ -18,8 +18,7 @@
 #include <linux/regulator/consumer.h>
 #include <linux/spinlock.h>
 #include <linux/interrupt.h>
-#include <linux/ion.h>
-#include <linux/msm_ion.h>
+#include <uapi/linux/msm_ion.h>
 #include <media/v4l2-ioctl.h>
 #include <media/v4l2-event.h>
 #include <media/videobuf2-v4l2.h>
@@ -290,9 +289,8 @@ static struct vb2_ops msm_fd_vb2_q_ops = {
  * @size: Size of the buffer
  * @write: True if buffer will be used for writing the data.
  */
-static void *msm_fd_get_userptr(struct device *alloc_ctx,
-	unsigned long vaddr, unsigned long size,
-	enum dma_data_direction dma_dir)
+static void *msm_fd_get_userptr(struct vb2_buffer *vb,
+	struct device *alloc_ctx, unsigned long vaddr, unsigned long size)
 {
 	struct msm_fd_mem_pool *pool = (void *)alloc_ctx;
 	struct msm_fd_buf_handle *buf;
@@ -323,7 +321,7 @@ static void msm_fd_put_userptr(void *buf_priv)
 
 	msm_fd_hw_unmap_buffer(buf_priv);
 
-	kzfree(buf_priv);
+	kfree_sensitive(buf_priv);
 }
 
 /* Videobuf2 memory callbacks. */
@@ -427,9 +425,7 @@ static int msm_fd_open(struct file *file)
 	atomic_set(&ctx->subscribed_for_event, 0);
 
 	v4l2_fh_init(&ctx->fh, video);
-
-	file->private_data = &ctx->fh;
-	v4l2_fh_add(&ctx->fh);
+	v4l2_fh_add(&ctx->fh, file);
 
 	ctx->vb2_q.drv_priv = ctx;
 	ctx->vb2_q.mem_ops = &msm_fd_vb2_mem_ops;
@@ -471,7 +467,7 @@ error_ahb_config:
 error_stats_vmalloc:
 	vb2_queue_release(&ctx->vb2_q);
 error_vb2_queue_init:
-	v4l2_fh_del(&ctx->fh);
+	v4l2_fh_del(&ctx->fh, file);
 	v4l2_fh_exit(&ctx->fh);
 	kfree(ctx);
 	return ret;
@@ -498,7 +494,7 @@ static int msm_fd_release(struct file *file)
 	if (ctx->work_buf.fd != -1)
 		msm_fd_hw_unmap_buffer(&ctx->work_buf);
 
-	v4l2_fh_del(&ctx->fh);
+	v4l2_fh_del(&ctx->fh, file);
 	v4l2_fh_exit(&ctx->fh);
 
 	kfree(ctx);
@@ -664,8 +660,8 @@ static int msm_fd_querycap(struct file *file,
 	void *fh, struct v4l2_capability *cap)
 {
 	cap->bus_info[0] = 0;
-	strlcpy(cap->driver, MSM_FD_DRV_NAME, sizeof(cap->driver));
-	strlcpy(cap->card, MSM_FD_DRV_NAME, sizeof(cap->card));
+	strscpy(cap->driver, MSM_FD_DRV_NAME, sizeof(cap->driver));
+	strscpy(cap->card, MSM_FD_DRV_NAME, sizeof(cap->card));
 	cap->capabilities = V4L2_CAP_STREAMING | V4L2_CAP_VIDEO_OUTPUT;
 
 	return 0;
@@ -684,7 +680,7 @@ static int msm_fd_enum_fmt_vid_out(struct file *file,
 		return -EINVAL;
 
 	f->pixelformat = V4L2_PIX_FMT_GREY;
-	strlcpy(f->description, "8 Greyscale",
+	strscpy(f->description, "8 Greyscale",
 		sizeof(f->description));
 
 	return 0;
@@ -780,7 +776,7 @@ static int msm_fd_qbuf(struct file *file, void *fh,
 	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
 
 	mutex_lock(&ctx->lock);
-	ret = vb2_qbuf(&ctx->vb2_q, pb);
+	ret = vb2_qbuf(&ctx->vb2_q, NULL, pb);
 	mutex_unlock(&ctx->lock);
 	return ret;
 
@@ -903,7 +899,7 @@ static int msm_fd_guery_ctrl(struct file *file, void *fh,
 		a->minimum = 0;
 		a->maximum = ctx->fd_device->clk_rates_num;
 		a->step = 1;
-		strlcpy(a->name, "msm fd face speed idx",
+		strscpy(a->name, "msm fd face speed idx",
 			sizeof(a->name));
 		break;
 	case V4L2_CID_FD_FACE_ANGLE:
@@ -912,7 +908,7 @@ static int msm_fd_guery_ctrl(struct file *file, void *fh,
 		a->minimum = msm_fd_angle[0];
 		a->maximum = msm_fd_angle[ARRAY_SIZE(msm_fd_angle) - 1];
 		a->step = 1;
-		strlcpy(a->name, "msm fd face angle ctrl",
+		strscpy(a->name, "msm fd face angle ctrl",
 			sizeof(a->name));
 		break;
 	case V4L2_CID_FD_FACE_DIRECTION:
@@ -921,7 +917,7 @@ static int msm_fd_guery_ctrl(struct file *file, void *fh,
 		a->minimum = msm_fd_dir[0];
 		a->maximum = msm_fd_dir[ARRAY_SIZE(msm_fd_dir) - 1];
 		a->step = 1;
-		strlcpy(a->name, "msm fd face direction ctrl",
+		strscpy(a->name, "msm fd face direction ctrl",
 			sizeof(a->name));
 		break;
 	case V4L2_CID_FD_MIN_FACE_SIZE:
@@ -930,7 +926,7 @@ static int msm_fd_guery_ctrl(struct file *file, void *fh,
 		a->minimum = msm_fd_min_size[0];
 		a->maximum = msm_fd_min_size[ARRAY_SIZE(msm_fd_min_size) - 1];
 		a->step = 1;
-		strlcpy(a->name, "msm fd minimum face size (pixels)",
+		strscpy(a->name, "msm fd minimum face size (pixels)",
 			sizeof(a->name));
 		break;
 	case V4L2_CID_FD_DETECTION_THRESHOLD:
@@ -939,7 +935,7 @@ static int msm_fd_guery_ctrl(struct file *file, void *fh,
 		a->minimum = 0;
 		a->maximum = MSM_FD_MAX_THRESHOLD_VALUE;
 		a->step = 1;
-		strlcpy(a->name, "msm fd detection threshold",
+		strscpy(a->name, "msm fd detection threshold",
 			sizeof(a->name));
 		break;
 	case V4L2_CID_FD_WORK_MEMORY_SIZE:
@@ -948,7 +944,7 @@ static int msm_fd_guery_ctrl(struct file *file, void *fh,
 		a->minimum = fd_size[(ARRAY_SIZE(fd_size) - 1)].work_size;
 		a->maximum = fd_size[0].work_size;
 		a->step = 1;
-		strlcpy(a->name, "msm fd working memory size",
+		strscpy(a->name, "msm fd working memory size",
 			sizeof(a->name));
 		break;
 	case V4L2_CID_FD_WORK_MEMORY_FD:
@@ -957,7 +953,7 @@ static int msm_fd_guery_ctrl(struct file *file, void *fh,
 		a->minimum = 0;
 		a->maximum = INT_MAX;
 		a->step = 1;
-		strlcpy(a->name, "msm fd ion fd of working memory",
+		strscpy(a->name, "msm fd ion fd of working memory",
 			sizeof(a->name));
 		break;
 	default:
@@ -1092,65 +1088,47 @@ static int msm_fd_s_ctrl(struct file *file, void *fh, struct v4l2_control *a)
 	return 0;
 }
 
-/*
- * msm_fd_cropcap - V4l2 ioctl crop capabilities.
- * @file: Pointer to file struct.
- * @fh: V4l2 File handle.
- * @sub: Pointer to v4l2_cropcap struct need to be set.
- */
-static int msm_fd_cropcap(struct file *file, void *fh, struct v4l2_cropcap *a)
+static int msm_fd_g_selection(struct file *file, void *fh,
+	struct v4l2_selection *s)
 {
 	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
 
 	if (!ctx->format.size) {
-		dev_err(ctx->fd_device->dev, "Cropcap fails format missing\n");
+		dev_err(ctx->fd_device->dev,
+			"Get selection, format missing!\n");
 		return -EINVAL;
 	}
 
-	a->bounds.top = 0;
-	a->bounds.left = 0;
-	a->bounds.width = ctx->format.size->width;
-	a->bounds.height =  ctx->format.size->height;
-
-	a->defrect = ctx->format.crop;
-
-	a->pixelaspect.numerator = 1;
-	a->pixelaspect.denominator = 1;
+	switch (s->target) {
+	case V4L2_SEL_TGT_CROP_BOUNDS:
+	case V4L2_SEL_TGT_COMPOSE_BOUNDS:
+		s->r.left = 0;
+		s->r.top = 0;
+		s->r.width = ctx->format.size->width;
+		s->r.height = ctx->format.size->height;
+		break;
+	case V4L2_SEL_TGT_CROP_DEFAULT:
+	case V4L2_SEL_TGT_COMPOSE_DEFAULT:
+	case V4L2_SEL_TGT_CROP:
+	case V4L2_SEL_TGT_COMPOSE:
+		s->r = ctx->format.crop;
+		break;
+	default:
+		return -EINVAL;
+	}
 
 	return 0;
 }
 
-/*
- * msm_fd_g_crop - V4l2 ioctl get crop.
- * @file: Pointer to file struct.
- * @fh: V4l2 File handle.
- * @sub: Pointer to v4l2_crop struct need to be set.
- */
-static int msm_fd_g_crop(struct file *file, void *fh, struct v4l2_crop *crop)
-{
-	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
-
-	if (!ctx->format.size) {
-		dev_err(ctx->fd_device->dev, "Get crop, format missing!\n");
-		return -EINVAL;
-	}
-
-	crop->c = ctx->format.crop;
-
-	return 0;
-}
-
-/*
- * msm_fd_s_crop - V4l2 ioctl set crop.
- * @file: Pointer to file struct.
- * @fh: V4l2 File handle.
- * @sub: Pointer to v4l2_crop struct need to be set.
- */
-static int msm_fd_s_crop(struct file *file, void *fh,
-	const struct v4l2_crop *crop)
+static int msm_fd_s_selection(struct file *file, void *fh,
+	struct v4l2_selection *s)
 {
 	struct fd_ctx *ctx = msm_fd_ctx_from_fh(fh);
 	int min_face_size;
+
+	if (s->target != V4L2_SEL_TGT_CROP &&
+		s->target != V4L2_SEL_TGT_COMPOSE)
+		return -EINVAL;
 
 	if (!ctx->format.size) {
 		dev_err(ctx->fd_device->dev, "Get crop, format missing!\n");
@@ -1160,18 +1138,87 @@ static int msm_fd_s_crop(struct file *file, void *fh,
 	/* First check that crop is valid */
 	min_face_size = msm_fd_min_size[ctx->settings.min_size_index];
 
-	if (crop->c.width < min_face_size || crop->c.height < min_face_size)
+	if (s->r.width < min_face_size || s->r.height < min_face_size)
 		return -EINVAL;
 
-	if (crop->c.width + crop->c.left > ctx->format.size->width)
+	if (s->r.width + s->r.left > ctx->format.size->width)
 		return -EINVAL;
 
-	if (crop->c.height + crop->c.top > ctx->format.size->height)
+	if (s->r.height + s->r.top > ctx->format.size->height)
 		return -EINVAL;
 
-	ctx->format.crop = crop->c;
+	ctx->format.crop = s->r;
 
 	return 0;
+}
+
+static int msm_fd_query_ext_ctrl(struct file *file, void *fh,
+	struct v4l2_query_ext_ctrl *qec)
+{
+	void *efh = fh ?: file->private_data;
+	struct v4l2_queryctrl qc = { .id = qec->id };
+	int rc;
+
+	rc = msm_fd_guery_ctrl(file, efh, &qc);
+	if (rc)
+		return rc;
+
+	qec->type = qc.type;
+	qec->minimum = qc.minimum;
+	qec->maximum = qc.maximum;
+	qec->step = qc.step;
+	qec->default_value = qc.default_value;
+	qec->flags = qc.flags;
+	strscpy(qec->name, qc.name, sizeof(qec->name));
+	qec->elem_size = sizeof(s32);
+	qec->elems = 1;
+	return 0;
+}
+
+static int msm_fd_s_ext_ctrls(struct file *file, void *fh,
+	struct v4l2_ext_controls *ctrls)
+{
+	void *efh = fh ?: file->private_data;
+	unsigned int i;
+	int rc = 0;
+
+	for (i = 0; i < ctrls->count; i++) {
+		struct v4l2_control ctrl = {
+			.id = ctrls->controls[i].id,
+			.value = ctrls->controls[i].value,
+		};
+
+		rc = msm_fd_s_ctrl(file, efh, &ctrl);
+		if (rc) {
+			ctrls->error_idx = i;
+			break;
+		}
+		ctrls->controls[i].value = ctrl.value;
+	}
+	return rc;
+}
+
+static int msm_fd_g_ext_ctrls(struct file *file, void *fh,
+	struct v4l2_ext_controls *ctrls)
+{
+	void *efh = fh ?: file->private_data;
+	unsigned int i;
+	int rc = 0;
+
+	for (i = 0; i < ctrls->count; i++) {
+		struct v4l2_control ctrl = {
+			.id = ctrls->controls[i].id,
+			.value = ctrls->controls[i].value,
+		};
+
+		rc = msm_fd_g_ctrl(file, efh, &ctrl);
+		if (rc) {
+			ctrls->error_idx = i;
+			break;
+		}
+		ctrls->controls[i].value = ctrl.value;
+	}
+	return rc;
 }
 
 /* V4l2 ioctl handlers */
@@ -1186,12 +1233,11 @@ static const struct v4l2_ioctl_ops fd_ioctl_ops = {
 	.vidioc_dqbuf             = msm_fd_dqbuf,
 	.vidioc_streamon          = msm_fd_streamon,
 	.vidioc_streamoff         = msm_fd_streamoff,
-	.vidioc_queryctrl         = msm_fd_guery_ctrl,
-	.vidioc_s_ctrl            = msm_fd_s_ctrl,
-	.vidioc_g_ctrl            = msm_fd_g_ctrl,
-	.vidioc_cropcap           = msm_fd_cropcap,
-	.vidioc_g_crop            = msm_fd_g_crop,
-	.vidioc_s_crop            = msm_fd_s_crop,
+	.vidioc_query_ext_ctrl    = msm_fd_query_ext_ctrl,
+	.vidioc_s_ext_ctrls       = msm_fd_s_ext_ctrls,
+	.vidioc_g_ext_ctrls       = msm_fd_g_ext_ctrls,
+	.vidioc_g_selection       = msm_fd_g_selection,
+	.vidioc_s_selection       = msm_fd_s_selection,
 	.vidioc_subscribe_event   = msm_fd_subscribe_event,
 	.vidioc_unsubscribe_event = msm_fd_unsubscribe_event,
 	.vidioc_default           = msm_fd_private_ioctl,
@@ -1404,10 +1450,11 @@ static int fd_probe(struct platform_device *pdev)
 	fd->video.release  = video_device_release;
 	fd->video.v4l2_dev = &fd->v4l2_dev;
 	fd->video.vfl_dir = VFL_DIR_TX;
-	fd->video.vfl_type = VFL_TYPE_GRABBER;
-	strlcpy(fd->video.name, MSM_FD_DRV_NAME, sizeof(fd->video.name));
+	fd->video.vfl_type = VFL_TYPE_VIDEO;
+	fd->video.device_caps = V4L2_CAP_STREAMING | V4L2_CAP_VIDEO_OUTPUT;
+	strscpy(fd->video.name, MSM_FD_DRV_NAME, sizeof(fd->video.name));
 
-	ret = video_register_device(&fd->video, VFL_TYPE_GRABBER, -1);
+	ret = video_register_device(&fd->video, VFL_TYPE_VIDEO, -1);
 	if (ret < 0) {
 		v4l2_err(&fd->v4l2_dev, "Failed to register video device\n");
 		goto error_video_register;
@@ -1441,14 +1488,14 @@ error_mem_resources:
  * fd_device_remove - Fd device remove method.
  * @pdev: Pointer fd platform device.
  */
-static int fd_device_remove(struct platform_device *pdev)
+static void fd_device_remove(struct platform_device *pdev)
 {
 	struct msm_fd_device *fd;
 
 	fd = platform_get_drvdata(pdev);
 	if (fd == NULL) {
 		dev_err(&pdev->dev, "Can not get fd drvdata\n");
-		return 0;
+		return;
 	}
 	video_unregister_device(&fd->video);
 	v4l2_device_unregister(&fd->v4l2_dev);
@@ -1459,8 +1506,6 @@ static int fd_device_remove(struct platform_device *pdev)
 	msm_camera_put_regulators(pdev, &fd->vdd_info, fd->num_reg);
 	msm_fd_hw_release_mem_resources(fd);
 	kfree(fd);
-
-	return 0;
 }
 
 /* Device tree match struct */

@@ -21,7 +21,6 @@
 #include <linux/msm-bus.h>
 #include <linux/msm-bus-board.h>
 #include <linux/iommu.h>
-#include <asm/dma-iommu.h>
 #include <linux/dma-direction.h>
 #include <linux/dma-buf.h>
 
@@ -380,8 +379,10 @@ int msm_jpeg_platform_setup(struct msm_jpeg_device *pgmn_dev)
 	rc = msm_camera_get_clk_info(pdev, &pgmn_dev->jpeg_clk_info,
 		&pgmn_dev->jpeg_clk, &pgmn_dev->num_clk);
 	if (rc < 0) {
-		JPEG_PR_ERR("%s: failed to get the clocks\n", __func__);
-		rc = -ENXIO;
+		if (rc != -EPROBE_DEFER) {
+			JPEG_PR_ERR("%s: failed to get the clocks\n", __func__);
+			rc = -ENXIO;
+		}
 		goto err_jpeg_clk;
 	}
 
@@ -402,8 +403,11 @@ int msm_jpeg_platform_setup(struct msm_jpeg_device *pgmn_dev)
 	rc = msm_camera_get_regulator_info(pdev, &pgmn_dev->jpeg_vdd,
 		&pgmn_dev->num_reg);
 	if (rc < 0) {
-		JPEG_PR_ERR("%s: failed to get the regulators\n", __func__);
-		rc = -ENXIO;
+		if (rc != -EPROBE_DEFER) {
+			JPEG_PR_ERR("%s: failed to get the regulators\n",
+				__func__);
+			rc = -ENXIO;
+		}
 		goto err_jpeg_get_reg;
 	}
 
@@ -431,8 +435,10 @@ int msm_jpeg_platform_setup(struct msm_jpeg_device *pgmn_dev)
 	rc = msm_camera_register_bus_client(pgmn_dev->pdev,
 			pgmn_dev->bus_client);
 	if (rc < 0) {
-		JPEG_PR_ERR("Fail to register bus client\n");
-		rc = -EINVAL;
+		if (rc != -EPROBE_DEFER) {
+			JPEG_PR_ERR("Fail to register bus client\n");
+			rc = -EINVAL;
+		}
 		goto err_reg_bus;
 	}
 

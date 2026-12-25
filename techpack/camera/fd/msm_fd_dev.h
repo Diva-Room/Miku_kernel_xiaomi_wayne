@@ -21,7 +21,7 @@
 #include <linux/msm-bus.h>
 #include <media/msm_fd.h>
 #include <linux/dma-buf.h>
-#include <linux/msm_ion.h>
+#include <uapi/linux/msm_ion.h>
 #include "cam_soc_api.h"
 #include "cam_hw_ops.h"
 #include "msm_cpp.h"

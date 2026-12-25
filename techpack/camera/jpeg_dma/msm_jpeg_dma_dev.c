@@ -15,8 +15,7 @@
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
-#include <linux/ion.h>
-#include <linux/msm_ion.h>
+#include <uapi/linux/msm_ion.h>
 #include <linux/delay.h>
 #include <linux/uaccess.h>
 #include <linux/compat.h>
@@ -420,9 +419,8 @@ static struct vb2_ops msm_jpegdma_vb2_q_ops = {
  * @size: Size of the buffer
  * @write: True if buffer will be used for writing the data.
  */
-static void *msm_jpegdma_get_userptr(struct device *alloc_ctx,
-	unsigned long vaddr, unsigned long size,
-	enum dma_data_direction dma_dir)
+static void *msm_jpegdma_get_userptr(struct vb2_buffer *vb,
+	struct device *alloc_ctx, unsigned long vaddr, unsigned long size)
 {
 	struct msm_jpegdma_device *dma = (void *)alloc_ctx;
 	struct msm_jpegdma_buf_handle *buf;
@@ -432,14 +430,14 @@ static void *msm_jpegdma_get_userptr(struct device *alloc_ctx,
 
 	msm_jpegdma_cast_long_to_buff_ptr(vaddr, &up_buff);
 
-	if (!access_ok(VERIFY_READ, up_buff,
+	if (!access_ok(up_buff,
 		sizeof(struct msm_jpeg_dma_buff)) ||
 		get_user(kp_buff.fd, &up_buff->fd)) {
 		dev_err(dma->dev, "Error getting user data\n");
 		return ERR_PTR(-ENOMEM);
 	}
 
-	if (!access_ok(VERIFY_WRITE, up_buff,
+	if (!access_ok(up_buff,
 		sizeof(struct msm_jpeg_dma_buff)) ||
 		put_user(kp_buff.fd, &up_buff->fd)) {
 		dev_err(dma->dev, "Error putting user data\n");
@@ -456,7 +454,7 @@ static void *msm_jpegdma_get_userptr(struct device *alloc_ctx,
 
 	return buf;
 error:
-	kzfree(buf);
+	kfree_sensitive(buf);
 	return ERR_PTR(-ENOMEM);
 }
 
@@ -471,7 +469,7 @@ static void msm_jpegdma_put_userptr(void *buf_priv)
 
 	msm_jpegdma_hw_unmap_buffer(buf_priv);
 
-	kzfree(buf_priv);
+	kfree_sensitive(buf_priv);
 }
 
 /* Videobuf2 memory callbacks. */
@@ -547,9 +545,7 @@ static int msm_jpegdma_open(struct file *file)
 	atomic_set(&ctx->active, 0);
 
 	v4l2_fh_init(&ctx->fh, video);
-
-	file->private_data = &ctx->fh;
-	v4l2_fh_add(&ctx->fh);
+	v4l2_fh_add(&ctx->fh, file);
 
 	ctx->m2m_ctx = v4l2_m2m_ctx_init(device->m2m_dev,
 		ctx, msm_jpegdma_queue_init);
@@ -572,7 +568,7 @@ static int msm_jpegdma_open(struct file *file)
 ahb_vote_fail:
 	v4l2_m2m_ctx_release(ctx->m2m_ctx);
 error_m2m_init:
-	v4l2_fh_del(&ctx->fh);
+	v4l2_fh_del(&ctx->fh, file);
 	v4l2_fh_exit(&ctx->fh);
 	kfree(ctx);
 	return ret;
@@ -593,7 +589,7 @@ static int msm_jpegdma_release(struct file *file)
 	atomic_set(&ctx->active, 0);
 	complete_all(&ctx->completion);
 	v4l2_m2m_ctx_release(ctx->m2m_ctx);
-	v4l2_fh_del(&ctx->fh);
+	v4l2_fh_del(&ctx->fh, file);
 	v4l2_fh_exit(&ctx->fh);
 	kfree(ctx);
 
@@ -636,8 +632,8 @@ static int msm_jpegdma_querycap(struct file *file,
 	void *fh, struct v4l2_capability *cap)
 {
 	cap->bus_info[0] = 0;
-	strlcpy(cap->driver, MSM_JPEGDMA_DRV_NAME, sizeof(cap->driver));
-	strlcpy(cap->card, MSM_JPEGDMA_DRV_NAME, sizeof(cap->card));
+	strscpy(cap->driver, MSM_JPEGDMA_DRV_NAME, sizeof(cap->driver));
+	strscpy(cap->card, MSM_JPEGDMA_DRV_NAME, sizeof(cap->card));
 	cap->capabilities = V4L2_CAP_STREAMING |
 		V4L2_CAP_VIDEO_OUTPUT | V4L2_CAP_VIDEO_CAPTURE;
 
@@ -657,7 +653,7 @@ static int msm_jpegdma_enum_fmt_vid_cap(struct file *file,
 		return -EINVAL;
 
 	f->pixelformat = formats[f->index].fourcc;
-	strlcpy(f->description, formats[f->index].name,
+	strscpy(f->description, formats[f->index].name,
 		sizeof(f->description));
 
 	return 0;
@@ -676,7 +672,7 @@ static int msm_jpegdma_enum_fmt_vid_out(struct file *file,
 		return -EINVAL;
 
 	f->pixelformat = formats[f->index].fourcc;
-	strlcpy(f->description, formats[f->index].name,
+	strscpy(f->description, formats[f->index].name,
 		sizeof(f->description));
 
 	return 0;
@@ -842,7 +838,7 @@ static int msm_jpegdma_qbuf(struct file *file, void *fh,
 
 	msm_jpegdma_cast_long_to_buff_ptr(buf->m.userptr, &up_buff);
 	mutex_lock(&ctx->lock);
-	if (!access_ok(VERIFY_READ, up_buff,
+	if (!access_ok(up_buff,
 		sizeof(struct msm_jpeg_dma_buff)) ||
 		get_user(kp_buff.fd, &up_buff->fd) ||
 		get_user(kp_buff.offset, &up_buff->offset)) {
@@ -851,7 +847,7 @@ static int msm_jpegdma_qbuf(struct file *file, void *fh,
 		return -EFAULT;
 	}
 
-	if (!access_ok(VERIFY_WRITE, up_buff,
+	if (!access_ok(up_buff,
 		sizeof(struct msm_jpeg_dma_buff)) ||
 		put_user(kp_buff.fd, &up_buff->fd) ||
 		put_user(kp_buff.offset, &up_buff->offset)) {
@@ -945,110 +941,96 @@ static int msm_jpegdma_streamoff(struct file *file,
 	return ret;
 }
 
-/*
- * msm_jpegdma_cropcap - V4l2 ioctl crop capabilities.
- * @file: Pointer to file struct.
- * @fh: V4l2 File handle.
- * @a: Pointer to v4l2_cropcap struct need to be set.
- */
-static int msm_jpegdma_cropcap(struct file *file, void *fh,
-	struct v4l2_cropcap *a)
+static int msm_jpegdma_g_selection(struct file *file, void *fh,
+	struct v4l2_selection *s)
 {
 	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
-	struct v4l2_format *format;
 
-	switch (a->type) {
+	switch (s->type) {
 	case V4L2_BUF_TYPE_VIDEO_OUTPUT:
-		format = &ctx->format_out;
+		switch (s->target) {
+		case V4L2_SEL_TGT_CROP_BOUNDS:
+		case V4L2_SEL_TGT_COMPOSE_BOUNDS:
+			s->r.left = 0;
+			s->r.top = 0;
+			s->r.width = ctx->format_out.fmt.pix.width;
+			s->r.height = ctx->format_out.fmt.pix.height;
+			break;
+		case V4L2_SEL_TGT_CROP_DEFAULT:
+		case V4L2_SEL_TGT_COMPOSE_DEFAULT:
+		case V4L2_SEL_TGT_CROP:
+		case V4L2_SEL_TGT_COMPOSE:
+			s->r = ctx->crop;
+			break;
+		default:
+			return -EINVAL;
+		}
 		break;
 	case V4L2_BUF_TYPE_VIDEO_CAPTURE:
-		format = &ctx->format_cap;
+		switch (s->target) {
+		case V4L2_SEL_TGT_CROP_BOUNDS:
+		case V4L2_SEL_TGT_COMPOSE_BOUNDS:
+		case V4L2_SEL_TGT_CROP:
+		case V4L2_SEL_TGT_COMPOSE:
+			s->r.left = 0;
+			s->r.top = 0;
+			s->r.width = ctx->format_cap.fmt.pix.width;
+			s->r.height = ctx->format_cap.fmt.pix.height;
+			break;
+		case V4L2_SEL_TGT_CROP_DEFAULT:
+		case V4L2_SEL_TGT_COMPOSE_DEFAULT:
+			s->r = ctx->crop;
+			break;
+		default:
+			return -EINVAL;
+		}
 		break;
 	default:
 		return -EINVAL;
 	}
 
-	a->bounds.top = 0;
-	a->bounds.left = 0;
-	a->bounds.width = format->fmt.pix.width;
-	a->bounds.height = format->fmt.pix.height;
-
-	a->defrect = ctx->crop;
-
-	a->pixelaspect.numerator = 1;
-	a->pixelaspect.denominator = 1;
-
 	return 0;
 }
 
-/*
- * msm_jpegdma_g_crop - V4l2 ioctl get crop.
- * @file: Pointer to file struct.
- * @fh: V4l2 File handle.
- * @crop: Pointer to v4l2_crop struct need to be set.
- */
-static int msm_jpegdma_g_crop(struct file *file, void *fh,
-	struct v4l2_crop *crop)
-{
-	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
-
-	switch (crop->type) {
-	case V4L2_BUF_TYPE_VIDEO_OUTPUT:
-		crop->c = ctx->crop;
-		break;
-	case V4L2_BUF_TYPE_VIDEO_CAPTURE:
-		crop->c.left = 0;
-		crop->c.top = 0;
-		crop->c.width = ctx->format_cap.fmt.pix.width;
-		crop->c.height = ctx->format_cap.fmt.pix.height;
-		break;
-	default:
-		return -EINVAL;
-	}
-	return 0;
-}
-
-/*
- * msm_jpegdma_s_crop - V4l2 ioctl set crop.
- * @file: Pointer to file struct.
- * @fh: V4l2 File handle.
- * @crop: Pointer to v4l2_crop struct need to be set.
- */
-static int msm_jpegdma_s_crop(struct file *file, void *fh,
-	const struct v4l2_crop *crop)
+static int msm_jpegdma_s_selection(struct file *file, void *fh,
+	struct v4l2_selection *s)
 {
 	struct jpegdma_ctx *ctx = msm_jpegdma_ctx_from_fh(fh);
 	int ret = 0;
 
 	/* Crop is supported only for input buffers */
-	if (crop->type != V4L2_BUF_TYPE_VIDEO_OUTPUT)
+	if (s->type != V4L2_BUF_TYPE_VIDEO_OUTPUT)
 		return -EINVAL;
 
-	if (crop->c.left < 0 || crop->c.top < 0 ||
-	    crop->c.height == 0 || crop->c.width == 0)
+	if (s->target != V4L2_SEL_TGT_CROP &&
+		s->target != V4L2_SEL_TGT_COMPOSE)
+		return -EINVAL;
+
+	if (s->r.left < 0 || s->r.top < 0 ||
+	    s->r.height == 0 || s->r.width == 0)
 		return -EINVAL;
 
 	/* Upscale is not supported */
-	if (crop->c.width < ctx->format_cap.fmt.pix.width)
+	if (s->r.width < ctx->format_cap.fmt.pix.width)
 		return -EINVAL;
 
-	if (crop->c.height < ctx->format_cap.fmt.pix.height)
+	if (s->r.height < ctx->format_cap.fmt.pix.height)
 		return -EINVAL;
 
-	if (crop->c.width + crop->c.left > ctx->format_out.fmt.pix.width)
+	if (s->r.width + s->r.left > ctx->format_out.fmt.pix.width)
 		return -EINVAL;
 
-	if (crop->c.height + crop->c.top > ctx->format_out.fmt.pix.height)
+	if (s->r.height + s->r.top > ctx->format_out.fmt.pix.height)
 		return -EINVAL;
 
-	if (crop->c.width % formats[ctx->format_idx].h_align)
+	if (s->r.width % formats[ctx->format_idx].h_align)
 		return -EINVAL;
 
-	if (crop->c.height % formats[ctx->format_idx].v_align)
+	if (s->r.height % formats[ctx->format_idx].v_align)
 		return -EINVAL;
 
 	mutex_lock(&ctx->lock);
-	ctx->crop = crop->c;
+	ctx->crop = s->r;
 	if (atomic_read(&ctx->active))
 		ret = msm_jpegdma_update_hw_config(ctx);
 	mutex_unlock(&ctx->lock);
@@ -1129,6 +1111,29 @@ static int msm_jpegdma_g_ctrl(struct file *file, void *fh,
 	return 0;
 }
 
+static int msm_jpegdma_g_ext_ctrls(struct file *file, void *fh,
+	struct v4l2_ext_controls *ctrls)
+{
+	void *efh = fh ?: file->private_data;
+	unsigned int i;
+	int rc = 0;
+
+	for (i = 0; i < ctrls->count; i++) {
+		struct v4l2_control ctrl = {
+			.id = ctrls->controls[i].id,
+			.value = ctrls->controls[i].value,
+		};
+
+		rc = msm_jpegdma_g_ctrl(file, efh, &ctrl);
+		if (rc) {
+			ctrls->error_idx = i;
+			break;
+		}
+		ctrls->controls[i].value = ctrl.value;
+	}
+	return rc;
+}
+
 /* V4l2 ioctl handlers */
 static const struct v4l2_ioctl_ops fd_ioctl_ops = {
 	.vidioc_querycap          = msm_jpegdma_querycap,
@@ -1145,12 +1150,11 @@ static const struct v4l2_ioctl_ops fd_ioctl_ops = {
 	.vidioc_dqbuf             = msm_jpegdma_dqbuf,
 	.vidioc_streamon          = msm_jpegdma_streamon,
 	.vidioc_streamoff         = msm_jpegdma_streamoff,
-	.vidioc_cropcap           = msm_jpegdma_cropcap,
-	.vidioc_g_crop            = msm_jpegdma_g_crop,
-	.vidioc_s_crop            = msm_jpegdma_s_crop,
+	.vidioc_g_selection       = msm_jpegdma_g_selection,
+	.vidioc_s_selection       = msm_jpegdma_s_selection,
 	.vidioc_g_parm            = msm_jpegdma_g_parm,
 	.vidioc_s_parm            = msm_jpegdma_s_parm,
-	.vidioc_g_ctrl            = msm_jpegdma_g_ctrl,
+	.vidioc_g_ext_ctrls       = msm_jpegdma_g_ext_ctrls,
 };
 
 /*
@@ -1378,8 +1382,10 @@ static int jpegdma_probe(struct platform_device *pdev)
 	ret = msm_camera_register_bus_client(pdev,
 			jpegdma->bus_client);
 	if (ret < 0) {
-		pr_err("Fail to register bus client\n");
-		ret = -EINVAL;
+		if (ret != -EPROBE_DEFER) {
+			pr_err("Fail to register bus client\n");
+			ret = -EINVAL;
+		}
 		goto error_reg_bus;
 	}
 
@@ -1408,11 +1414,13 @@ static int jpegdma_probe(struct platform_device *pdev)
 	jpegdma->video.release = video_device_release;
 	jpegdma->video.v4l2_dev = &jpegdma->v4l2_dev;
 	jpegdma->video.vfl_dir = VFL_DIR_M2M;
-	jpegdma->video.vfl_type = VFL_TYPE_GRABBER;
-	strlcpy(jpegdma->video.name, MSM_JPEGDMA_DRV_NAME,
+	jpegdma->video.vfl_type = VFL_TYPE_VIDEO;
+	jpegdma->video.device_caps = V4L2_CAP_STREAMING |
+		V4L2_CAP_VIDEO_OUTPUT | V4L2_CAP_VIDEO_CAPTURE;
+	strscpy(jpegdma->video.name, MSM_JPEGDMA_DRV_NAME,
 		sizeof(jpegdma->video.name));
 
-	ret = video_register_device(&jpegdma->video, VFL_TYPE_GRABBER, -1);
+	ret = video_register_device(&jpegdma->video, VFL_TYPE_VIDEO, -1);
 	if (ret < 0) {
 		dev_err(&pdev->dev, "Failed to register video device\n");
 		goto error_video_register;
@@ -1456,14 +1464,14 @@ error_mem_resources:
  * jpegdma_device_remove - Jpegdma device remove method.
  * @pdev: Pointer jpegdma platform device.
  */
-static int jpegdma_device_remove(struct platform_device *pdev)
+static void jpegdma_device_remove(struct platform_device *pdev)
 {
 	struct msm_jpegdma_device *dma;
 
 	dma = platform_get_drvdata(pdev);
 	if (dma == NULL) {
 		dev_err(&pdev->dev, "Can not get jpeg dma drvdata\n");
-		return 0;
+		return;
 	}
 	video_unregister_device(&dma->video);
 	v4l2_device_unregister(&dma->v4l2_dev);
@@ -1478,8 +1486,6 @@ static int jpegdma_device_remove(struct platform_device *pdev)
 		&dma->clk, dma->num_clk);
 	msm_jpegdma_hw_release_mem_resources(dma);
 	kfree(dma);
-
-	return 0;
 }
 
 /* Device tree match struct */

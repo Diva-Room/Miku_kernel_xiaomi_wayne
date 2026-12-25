@@ -20,7 +20,7 @@
 #include <linux/regulator/consumer.h>
 #include <linux/spinlock.h>
 #include <linux/iommu.h>
-#include <linux/msm_ion.h>
+#include <uapi/linux/msm_ion.h>
 #include <linux/msm-bus.h>
 #include <linux/msm-bus-board.h>
 #include <media/videobuf2-core.h>
