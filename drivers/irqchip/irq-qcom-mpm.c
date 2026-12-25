@@ -431,7 +431,8 @@ static int qcom_mpm_probe(struct platform_device *pdev, struct device_node *pare
 	}
 
 	raw_spin_lock_init(&priv->lock);
-	priv->has_wakeup_timer = of_device_is_compatible(np, "qcom,sdm660-mpm");
+	priv->has_wakeup_timer = of_device_is_compatible(np, "qcom,sdm660-mpm") ||
+				 of_device_is_compatible(np, "qcom,msm8998-mpm");
 
 	/* If we have a handle to an RPM message ram partition, use it. */
 	msgram_np = of_parse_phandle(np, "qcom,rpm-msg-ram", 0);
