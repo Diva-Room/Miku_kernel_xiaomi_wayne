@@ -49,39 +49,41 @@ struct tavil_dsd_config *tavil_dsd_init(struct snd_soc_component *component);
 void tavil_dsd_deinit(struct tavil_dsd_config *dsd_config);
 int tavil_dsd_post_ssr_init(struct tavil_dsd_config *dsd_config);
 #else
-int tavil_dsd_set_mixer_value(struct tavil_dsd_config *dsd_conf,
-			      int interp_num, int sw_value)
+static inline int tavil_dsd_set_mixer_value(struct tavil_dsd_config *dsd_conf,
+					    int interp_num, int sw_value)
 {
 	return 0;
 }
 
-int tavil_dsd_get_current_mixer_value(struct tavil_dsd_config *dsd_conf,
-				      int interp_num)
+static inline int tavil_dsd_get_current_mixer_value(
+		struct tavil_dsd_config *dsd_conf, int interp_num)
 {
 	return 0;
 }
 
-int tavil_dsd_set_out_select(struct tavil_dsd_config *dsd_conf,
-			     int interp_num)
+static inline int tavil_dsd_set_out_select(struct tavil_dsd_config *dsd_conf,
+					   int interp_num)
 {
 	return 0;
 }
 
-void tavil_dsd_reset(struct tavil_dsd_config *dsd_conf)
+static inline void tavil_dsd_reset(struct tavil_dsd_config *dsd_conf)
 {  }
 
-void tavil_dsd_set_interp_rate(struct tavil_dsd_config *dsd_conf, u16 rx_port,
-			       u32 sample_rate, u8 sample_rate_val)
+static inline void tavil_dsd_set_interp_rate(struct tavil_dsd_config *dsd_conf,
+					     u16 rx_port, u32 sample_rate,
+					     u8 sample_rate_val)
 {  }
 
-struct tavil_dsd_config *tavil_dsd_init(struct snd_soc_component *component)
+static inline struct tavil_dsd_config *tavil_dsd_init(
+		struct snd_soc_component *component)
 {
 	return NULL;
 }
 
-void tavil_dsd_deinit(struct tavil_dsd_config *dsd_config)
+static inline void tavil_dsd_deinit(struct tavil_dsd_config *dsd_config)
 {  }
-int tavil_dsd_post_ssr_init(struct tavil_dsd_config *dsd_config)
+static inline int tavil_dsd_post_ssr_init(struct tavil_dsd_config *dsd_config)
 {
 	return 0;
 }

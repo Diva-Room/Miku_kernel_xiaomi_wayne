@@ -39,7 +39,6 @@
 #include <linux/uaccess.h>
 #include <linux/crc8.h>
 #include <linux/fs.h>
-#include <asm/segment.h>
 
 #include "tas2557.h"
 #include "tas2557-core.h"
@@ -1544,16 +1543,13 @@ void tas2557_clear_firmware(struct TFirmware *pFirmware)
 static int tas2557_load_calibration(struct tas2557_priv *pTAS2557, char *pFileName)
 {
 	int nResult = 0;
-	struct file *nFile=NULL;
-	mm_segment_t fs;
+	struct file *nFile = NULL;
 	unsigned char pBuffer[1000];
 	int nSize = 0;
 	loff_t pos = 0;
 
 	dev_err(pTAS2557->dev, "%s:\n", __func__);
 
-	fs = get_fs();
-	set_fs(KERNEL_DS);
 	nFile = filp_open(pFileName, O_RDONLY, 0);
 
 	dev_info(pTAS2557->dev, "TAS2557 calibration file = %s\n", pFileName);
@@ -1564,11 +1560,9 @@ static int tas2557_load_calibration(struct tas2557_priv *pTAS2557, char *pFileNa
 			dev_err(pTAS2557->dev, "TAS2557 cannot open calibration file: %s errno:%d\n", pFileName, (int)PTR_ERR(nFile));
 	} else {
 		pos = nFile->f_pos;
-		nSize = vfs_read(nFile, pBuffer, 1000, &pos);
-		filp_close(nFile,NULL);
+		nSize = kernel_read(nFile, pBuffer, 1000, &pos);
+		filp_close(nFile, NULL);
 	}
-
-	set_fs(fs);
 
 	if (!nSize)
 		goto end;
@@ -1744,7 +1738,6 @@ void tas2557_fw_ready(const struct firmware *pFW, void *pContext)
 	nResult = tas2557_set_program(pTAS2557, nProgram, -1);
 
 end:
-
 #ifdef CONFIG_TAS2557_CODEC
 	mutex_unlock(&pTAS2557->codec_lock);
 #endif
@@ -1752,6 +1745,7 @@ end:
 #ifdef CONFIG_TAS2557_MISC
 	mutex_unlock(&pTAS2557->file_lock);
 #endif
+	;
 }
 
 int tas2557_set_program(struct tas2557_priv *pTAS2557,

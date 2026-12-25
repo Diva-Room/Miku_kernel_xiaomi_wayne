@@ -27,9 +27,18 @@
 #include <linux/slab.h>
 #include <linux/gpio.h>
 #include <linux/power_supply.h>
+#ifndef POWER_SUPPLY_PROP_TYPEC_MODE
+#define POWER_SUPPLY_PROP_TYPEC_MODE ((enum power_supply_property)0x1000)
+#define POWER_SUPPLY_PROP_TYPEC_POWER_ROLE ((enum power_supply_property)0x1001)
+#define POWER_SUPPLY_TYPEC_NONE 0
+#define POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER 4
+#define POWER_SUPPLY_TYPEC_PR_DUAL 1
+#define POWER_SUPPLY_TYPEC_PR_SOURCE 3
+#endif
 #include <linux/regulator/consumer.h>
 #include <linux/of.h>
 #include <linux/of_gpio.h>
+#include <dt-bindings/gpio/gpio.h>
 #include <asoc/msm-cdc-pinctrl.h>
 #include <soc/qcom/socinfo.h>
 #include "usb-headset.h"
@@ -53,9 +62,9 @@ struct usb_headset {
 	int pr;
 
 	int asel_gpio;
-	enum of_gpio_flags asel_flags;
+	bool asel_active_low;
 	int hsdet_gpio;
-	enum of_gpio_flags hsdet_flags;
+	bool hsdet_active_low;
 	struct device_node *us_euro_en_gpio_p;
 };
 
@@ -65,12 +74,12 @@ static void usbhs_select(struct usb_headset *usbhs, bool audio)
 {
 	if (gpio_is_valid(usbhs->asel_gpio)) {
 		if (audio) {
-			if (usbhs->asel_flags == OF_GPIO_ACTIVE_LOW)
+			if (usbhs->asel_active_low)
 				gpio_set_value(usbhs->asel_gpio, 0);
 			else
 				gpio_set_value(usbhs->asel_gpio, 1);
 		} else {
-			if (usbhs->asel_flags == OF_GPIO_ACTIVE_LOW)
+			if (usbhs->asel_active_low)
 				gpio_set_value(usbhs->asel_gpio, 1);
 			else
 				gpio_set_value(usbhs->asel_gpio, 0);
@@ -82,12 +91,12 @@ static void usbhs_detect(struct usb_headset *usbhs, bool inserted)
 {
 	if (gpio_is_valid(usbhs->hsdet_gpio)) {
 		if (inserted) {
-			if (usbhs->hsdet_flags == OF_GPIO_ACTIVE_LOW)
+			if (usbhs->hsdet_active_low)
 				gpio_set_value(usbhs->hsdet_gpio, 0);
 			else
 				gpio_set_value(usbhs->hsdet_gpio, 1);
 		} else {
-			if (usbhs->hsdet_flags == OF_GPIO_ACTIVE_LOW)
+			if (usbhs->hsdet_active_low)
 				gpio_set_value(usbhs->hsdet_gpio, 1);
 			else
 				gpio_set_value(usbhs->hsdet_gpio, 0);
@@ -113,7 +122,7 @@ static void usbhs_switch_state(struct usb_headset *usbhs)
 			pr_err("%s: force PR_SOURCE mode unsuccessful\n", __func__);
 		if (usbhs->us_euro_en_gpio_p)
 			msm_cdc_pinctrl_select_active_state(usbhs->us_euro_en_gpio_p);
-		if (get_hw_version_platform() != HARDWARE_PLATFORM_SAGIT)
+		if (!of_machine_is_compatible("xiaomi,sagit"))
 			msleep(200);
 		usbhs_select(usbhs, true);
 		usbhs_detect(usbhs, true);
@@ -195,28 +204,38 @@ static int usbhs_power_supply_event(struct notifier_block *nb, unsigned long eve
 	return 0;
 }
 
+static int usbhs_get_named_gpio_flags(struct device_node *np,
+				      const char *prop, bool *active_low)
+{
+	struct of_phandle_args args;
+	int gpio = of_get_named_gpio(np, prop, 0);
+
+	*active_low = false;
+	if (gpio >= 0 &&
+	    !of_parse_phandle_with_args(np, prop, "#gpio-cells", 0, &args)) {
+		if (args.args_count >= 2 && (args.args[1] & GPIO_ACTIVE_LOW))
+			*active_low = true;
+		of_node_put(args.np);
+	}
+	return gpio;
+}
+
 static int usbhs_parse_dt(struct device *dev, struct usb_headset *usbhs)
 {
 	struct device_node *np = dev->of_node;
 
-	usbhs->hsdet_gpio = of_get_named_gpio_flags(np, "qcom,hsdet-gpio",
-				0, &usbhs->hsdet_flags);
+	usbhs->hsdet_gpio = usbhs_get_named_gpio_flags(np, "qcom,hsdet-gpio",
+				&usbhs->hsdet_active_low);
 	if (!gpio_is_valid(usbhs->hsdet_gpio))
 		pr_info("%s: Not get hsdet gpio\n", __func__);
 
-	usbhs->asel_gpio = of_get_named_gpio_flags(np, "qcom,asel-gpio",
-					0, &usbhs->asel_flags);
-	switch (get_hw_version_platform()) {
-	case HARDWARE_PLATFORM_CHIRON:
-	case HARDWARE_PLATFORM_CHIRON_S:
-		if ((get_hw_version_major() == 1) &&
-		    (get_hw_version_minor() == 0)) {
-			usbhs->asel_gpio = of_get_named_gpio_flags(np, "qcom,asel-p1-gpio",
-							0, &usbhs->asel_flags);
-		}
-		break;
-	default:
-		break;
+	usbhs->asel_gpio = usbhs_get_named_gpio_flags(np, "qcom,asel-gpio",
+					&usbhs->asel_active_low);
+	if (of_machine_is_compatible("xiaomi,chiron")) {
+		int p1_gpio = usbhs_get_named_gpio_flags(np, "qcom,asel-p1-gpio",
+						      &usbhs->asel_active_low);
+		if (gpio_is_valid(p1_gpio))
+			usbhs->asel_gpio = p1_gpio;
 	}
 
 	pr_info("%s: audio select gpio is %d\n", __func__, usbhs->asel_gpio);
@@ -257,7 +276,7 @@ int usbhs_init(struct platform_device *pdev)
 	}
 
 	if (gpio_is_valid(usbhs->asel_gpio)) {
-		if (usbhs->asel_flags == OF_GPIO_ACTIVE_LOW) {
+		if (usbhs->asel_active_low) {
 			ret = gpio_request_one(usbhs->asel_gpio,
 				GPIOF_OUT_INIT_HIGH, "usb_asel");
 		} else {
@@ -272,7 +291,7 @@ int usbhs_init(struct platform_device *pdev)
 	}
 
 	if (gpio_is_valid(usbhs->hsdet_gpio)) {
-		if (usbhs->hsdet_flags == OF_GPIO_ACTIVE_LOW) {
+		if (usbhs->hsdet_active_low) {
 			ret = gpio_request_one(usbhs->hsdet_gpio,
 				GPIOF_OUT_INIT_HIGH, "headset_detect");
 		} else {

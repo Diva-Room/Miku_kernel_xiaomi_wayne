@@ -1179,9 +1179,9 @@ static int bolero_soc_codec_probe(struct snd_soc_component *component)
 	}
 
 	/* Assign bolero version 2.1 for bolero 2.1 */
-	if ((snd_soc_component_read32(component,
+	if ((snd_soc_component_read(component,
 		BOLERO_CDC_VA_TOP_CSR_CORE_ID_0) == 0x2) &&
-		(snd_soc_component_read32(component,
+		(snd_soc_component_read(component,
 			BOLERO_CDC_VA_TOP_CSR_CORE_ID_1) == 0xE))
 		priv->version = BOLERO_VERSION_2_1;
 
@@ -1269,7 +1269,7 @@ static void bolero_add_child_devices(struct work_struct *work)
 				__func__);
 		}
 
-		strlcpy(plat_dev_name, node->name,
+		strscpy(plat_dev_name, node->name,
 				(BOLERO_CDC_STRING_LEN - 1));
 
 		pdev = platform_device_alloc(plat_dev_name, -1);
@@ -1406,18 +1406,17 @@ static int bolero_probe(struct platform_device *pdev)
 	return 0;
 }
 
-static int bolero_remove(struct platform_device *pdev)
+static void bolero_remove(struct platform_device *pdev)
 {
 	struct bolero_priv *priv = dev_get_drvdata(&pdev->dev);
 
 	if (!priv)
-		return -EINVAL;
+		return;
 
 	of_platform_depopulate(&pdev->dev);
 	mutex_destroy(&priv->io_lock);
 	mutex_destroy(&priv->clk_lock);
 	mutex_destroy(&priv->vote_lock);
-	return 0;
 }
 
 #ifdef CONFIG_PM

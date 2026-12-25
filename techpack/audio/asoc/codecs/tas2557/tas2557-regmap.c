@@ -27,6 +27,7 @@
 #include <linux/moduleparam.h>
 #include <linux/init.h>
 #include <linux/delay.h>
+#include <linux/hrtimer.h>
 #include <linux/pm.h>
 #include <linux/i2c.h>
 #include <linux/gpio.h>
@@ -727,8 +728,7 @@ static const struct regmap_config tas2557_i2c_regmap = {
 * platform dependent
 * should implement hardware reset functionality
 */
-static int tas2557_i2c_probe(struct i2c_client *pClient,
-	const struct i2c_device_id *pID)
+static int tas2557_i2c_probe(struct i2c_client *pClient)
 {
 	struct tas2557_priv *pTAS2557;
 	int nResult = 0;
@@ -855,8 +855,8 @@ static int tas2557_i2c_probe(struct i2c_client *pClient,
 	tiload_driver_init(pTAS2557);
 #endif
 
-	hrtimer_init(&pTAS2557->mtimer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
-	pTAS2557->mtimer.function = temperature_timer_func;
+	hrtimer_setup(&pTAS2557->mtimer, temperature_timer_func,
+		      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 	INIT_WORK(&pTAS2557->mtimerwork, timer_work_routine);
 
 	nResult = request_firmware_nowait(THIS_MODULE, 1, pFWName,
@@ -867,7 +867,7 @@ err:
 	return nResult;
 }
 
-static int tas2557_i2c_remove(struct i2c_client *pClient)
+static void tas2557_i2c_remove(struct i2c_client *pClient)
 {
 	struct tas2557_priv *pTAS2557 = i2c_get_clientdata(pClient);
 
@@ -884,7 +884,6 @@ static int tas2557_i2c_remove(struct i2c_client *pClient)
 #endif
 
 	mutex_destroy(&pTAS2557->dev_lock);
-	return 0;
 }
 
 static const struct i2c_device_id tas2557_i2c_id[] = {

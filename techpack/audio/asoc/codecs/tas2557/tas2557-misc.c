@@ -137,7 +137,7 @@ static ssize_t tas2557_file_read(struct file *file, char *buf, size_t count, lof
 					p_kBuf[3] = (pProgram->mnBoost&0xff00)>>8;
 					p_kBuf[4] = (pProgram->mnBoost&0x00ff);
 					memcpy(&p_kBuf[5], pProgram->mpName, FW_NAME_SIZE);
-					strlcpy(&p_kBuf[5+FW_NAME_SIZE], pProgram->mpDescription, strlen(pProgram->mpDescription) + 1);
+					strscpy(&p_kBuf[5+FW_NAME_SIZE], pProgram->mpDescription, strlen(pProgram->mpDescription) + 1);
 					ret = copy_to_user(buf, p_kBuf, count);
 					if (ret != 0) {
 						/* Failed to copy all the data, exit */
@@ -172,7 +172,7 @@ static ssize_t tas2557_file_read(struct file *file, char *buf, size_t count, lof
 					p_kBuf[5+FW_NAME_SIZE] = ((pConfiguration->mnSamplingRate&0x0000ff00)>>8);
 					p_kBuf[6+FW_NAME_SIZE] = ((pConfiguration->mnSamplingRate&0x00ff0000)>>16);
 					p_kBuf[7+FW_NAME_SIZE] = ((pConfiguration->mnSamplingRate&0xff000000)>>24);
-					strlcpy(&p_kBuf[8+FW_NAME_SIZE], pConfiguration->mpDescription, strlen(pConfiguration->mpDescription)+1);
+					strscpy(&p_kBuf[8+FW_NAME_SIZE], pConfiguration->mpDescription, strlen(pConfiguration->mpDescription)+1);
 					ret = copy_to_user(buf, p_kBuf, count);
 					if (ret != 0) {
 						/* Failed to copy all the data, exit */

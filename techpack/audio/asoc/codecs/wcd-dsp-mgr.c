@@ -10,6 +10,7 @@
 #include <linux/debugfs.h>
 #include <linux/component.h>
 #include <linux/dma-mapping.h>
+#include <linux/dma-map-ops.h>
 #include <soc/qcom/ramdump.h>
 #include <sound/wcd-dsp-mgr.h>
 #include "wcd-dsp-utils.h"
@@ -1257,7 +1258,7 @@ static int wdsp_mgr_probe(struct platform_device *pdev)
 	wdsp->ready_status = WDSP_SSR_STATUS_READY;
 	INIT_WORK(&wdsp->ssr_work, wdsp_ssr_work_fn);
 	init_completion(&wdsp->ready_compl);
-	arch_setup_dma_ops(wdsp->mdev, 0, 0, NULL, 0);
+	arch_setup_dma_ops(wdsp->mdev, 0);
 	dev_set_drvdata(mdev, wdsp);
 
 	ret = component_master_add_with_match(mdev, &wdsp_master_ops,
@@ -1280,7 +1281,7 @@ err_dt_parse:
 	return ret;
 }
 
-static int wdsp_mgr_remove(struct platform_device *pdev)
+static void wdsp_mgr_remove(struct platform_device *pdev)
 {
 	struct device *mdev = &pdev->dev;
 	struct wdsp_mgr_priv *wdsp = dev_get_drvdata(mdev);
@@ -1293,7 +1294,6 @@ static int wdsp_mgr_remove(struct platform_device *pdev)
 	devm_kfree(mdev, wdsp);
 	dev_set_drvdata(mdev, NULL);
 
-	return 0;
 };
 
 static const struct of_device_id wdsp_mgr_dt_match[] = {

@@ -126,13 +126,7 @@ struct tfa98xx *getHandle(int dev)
 
 s64 tfa98xx_get_timesatemp(void)
 {
-	s64 timestamp = 0;
-	struct timespec linux_t0;
-
-	memset(&linux_t0, 0x00, sizeof(struct timespec));
-	get_monotonic_boottime(&linux_t0);
-	timestamp = (s64)(linux_t0.tv_sec * 1000 + linux_t0.tv_nsec / 1000000);
-	return timestamp;
+	return ktime_to_ms(ktime_get_boottime());
 }
 
 void tfa98xx_dump_register(struct tfa98xx *tfa98xx, int level, char *msg)
@@ -1715,7 +1709,7 @@ static void tfa98xx_add_widgets(struct tfa98xx *tfa98xx)
 #if LINUX_VERSION_CODE <= KERNEL_VERSION(3, 18, 20)
 	struct snd_soc_dapm_context *dapm = &tfa98xx->component->dapm;
 #else
-	struct snd_soc_dapm_context *dapm = snd_soc_component_get_dapm(tfa98xx->component);
+	struct snd_soc_dapm_context *dapm = snd_soc_component_to_dapm(tfa98xx->component);
 #endif
 	struct snd_soc_dapm_widget *widgets;
 	unsigned int num_dapm_widgets = ARRAY_SIZE(tfa98xx_dapm_widgets_common);
@@ -2416,7 +2410,7 @@ static void tfa98xx_tapdet_work(struct work_struct *work)
 	tfa98xx = container_of(work, struct tfa98xx, tapdet_work.work);
 
 	/* Check for SPKS bit*/
-	val = snd_soc_component_read32(tfa98xx->component, TFA98XX_STATUSREG);
+	val = snd_soc_component_read(tfa98xx->component, TFA98XX_STATUSREG);
 
 	if (val & TFA98XX_STATUSREG_SPKS)
 		tfa98xx_tapdet(tfa98xx);
@@ -2437,7 +2431,7 @@ static void tfa98xx_monitor(struct work_struct *work)
 			 * check IC status bits: cold start
 			 * and DSP watch dog bit to re init
 			 */
-			val = snd_soc_component_read32(tfa98xx->component, TFA98XX_STATUSREG);
+			val = snd_soc_component_read(tfa98xx->component, TFA98XX_STATUSREG);
 			pr_debug("SYS_STATUS0: 0x%04x\n", val);
 			if ((TFA98XX_STATUSREG_ACS & val) ||
 				(TFA98XX_STATUSREG_WDS & val)) {
@@ -2469,7 +2463,7 @@ static void tfa98xx_monitor(struct work_struct *work)
 		* check IC status bits: cold start
 		* and DSP watch dog bit to re init
 		*/
-		val = snd_soc_component_read32(tfa98xx->component, TFA98XX_STATUS_FLAGS0);
+		val = snd_soc_component_read(tfa98xx->component, TFA98XX_STATUS_FLAGS0);
 		pr_debug("STATUS_FLAG0: 0x%04x\n", val);
 
 		if (!(TFA98XX_STATUS_FLAGS0_SWS & val))
@@ -2486,7 +2480,7 @@ static void tfa98xx_monitor(struct work_struct *work)
 			pr_err("Misc errors detected: STATUS_FLAG0 = 0x%x\n", val);
 
 		if (tfa98xx->flags & TFA98XX_FLAG_TDM_DEVICE) {
-			val = snd_soc_component_read32(tfa98xx->component, TFA98XX_STATUS_FLAGS1);
+			val = snd_soc_component_read(tfa98xx->component, TFA98XX_STATUS_FLAGS1);
 			if ((val & TFA98XX_STATUS_FLAGS1_TDMERR) |
 				(val & (0x6 << TFA98XX_STATUS_FLAGS1_TDMSTAT_POS)) |
 				(val & TFA98XX_STATUS_FLAGS1_TDMLUTER))
@@ -2710,7 +2704,7 @@ static int tfa98xx_set_fmt(struct snd_soc_dai *dai, unsigned int fmt)
 	/* Supported mode: regular I2S, slave, or PDM */
 	switch (fmt & SND_SOC_DAIFMT_FORMAT_MASK) {
 	case SND_SOC_DAIFMT_I2S:
-		if ((fmt & SND_SOC_DAIFMT_MASTER_MASK) != SND_SOC_DAIFMT_CBS_CFS) {
+		if ((fmt & SND_SOC_DAIFMT_MASTER_MASK) != SND_SOC_DAIFMT_CBC_CFC) {
 			dev_err(component->dev, "Invalid Codec master mode\n");
 			return -EINVAL;
 		}
@@ -2853,10 +2847,10 @@ static struct snd_soc_dai_driver tfa98xx_dai[] = {
 			 .formats = TFA98XX_FORMATS,
 		 },
 		.ops = &tfa98xx_dai_ops,
-		.symmetric_rates = 1,
+		.symmetric_rate = 1,
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
 		.symmetric_channels = 1,
-		.symmetric_samplebits = 1,
+		.symmetric_sample_bits = 1,
 #endif
 	},
 };
@@ -2999,7 +2993,7 @@ static void __tfa98xx_irq(struct tfa98xx *tfa98xx)
 	uint16_t val;
 	uint16_t ie = handles_local[tfa98xx->handle].interrupt_status[0];
 
-	val = snd_soc_component_read32(tfa98xx->component, TFA98XX_STATUSREG);
+	val = snd_soc_component_read(tfa98xx->component, TFA98XX_STATUSREG);
 
 	dev_info(&tfa98xx->i2c->dev, "interrupt: 0x%04x (enabled: 0x%04x)\n", val, ie);
 #ifdef DEBUG
@@ -3008,7 +3002,7 @@ static void __tfa98xx_irq(struct tfa98xx *tfa98xx)
 		/* interrupt triggered while all interrupt sources supposedly
 		 * disabled
 		 */
-		ireg = snd_soc_component_read32(tfa98xx->component, TFA98XX_INTERRUPT_REG);
+		ireg = snd_soc_component_read(tfa98xx->component, TFA98XX_INTERRUPT_REG);
 		dev_dbg(&tfa98xx->i2c->dev, "ICR: 0x%04x\n", ireg);
 	}
 #endif
@@ -3093,7 +3087,7 @@ static int tfa98xx_get_spk_id(struct tfa98xx *tfa98xx)
 }
 
 static ssize_t tfa98xx_reg_write(struct file *filp, struct kobject *kobj,
-				struct bin_attribute *bin_attr,
+				const struct bin_attribute *bin_attr,
 				char *buf, loff_t off, size_t count)
 {
 	struct device *dev = container_of(kobj, struct device, kobj);
@@ -3110,7 +3104,7 @@ static ssize_t tfa98xx_reg_write(struct file *filp, struct kobject *kobj,
 }
 
 static ssize_t tfa98xx_rw_write(struct file *filp, struct kobject *kobj,
-				struct bin_attribute *bin_attr,
+				const struct bin_attribute *bin_attr,
 				char *buf, loff_t off, size_t count)
 {
 	struct device *dev = container_of(kobj, struct device, kobj);
@@ -3144,7 +3138,7 @@ retry:
 }
 
 static ssize_t tfa98xx_rw_read(struct file *filp, struct kobject *kobj,
-				struct bin_attribute *bin_attr,
+				const struct bin_attribute *bin_attr,
 				char *buf, loff_t off, size_t count)
 {
 	struct device *dev = container_of(kobj, struct device, kobj);
@@ -3200,8 +3194,7 @@ static struct bin_attribute dev_attr_reg = {
 	.write = tfa98xx_reg_write,
 };
 
-static int tfa98xx_i2c_probe(struct i2c_client *i2c,
-			     const struct i2c_device_id *id)
+static int tfa98xx_i2c_probe(struct i2c_client *i2c)
 {
 	struct snd_soc_dai_driver *dai;
 	struct tfa98xx *tfa98xx;
@@ -3269,7 +3262,7 @@ static int tfa98xx_i2c_probe(struct i2c_client *i2c,
 
 	if (gpio_is_valid(tfa98xx->irq_gpio)) {
 		ret = devm_gpio_request_one(&i2c->dev, tfa98xx->irq_gpio,
-			GPIOF_DIR_IN, "TFA98XX_INT");
+			GPIOF_IN, "TFA98XX_INT");
 		if (ret)
 			goto err;
 	}
@@ -3397,7 +3390,7 @@ err:
 	return ret;
 }
 
-static int tfa98xx_i2c_remove(struct i2c_client *i2c)
+static void tfa98xx_i2c_remove(struct i2c_client *i2c)
 {
 	struct tfa98xx *tfa98xx = i2c_get_clientdata(i2c);
 
@@ -3417,13 +3410,6 @@ static int tfa98xx_i2c_remove(struct i2c_client *i2c)
 	tfa98xx_unregister_dsp(tfa98xx);
 
 	snd_soc_unregister_component(&i2c->dev);
-
-	if (gpio_is_valid(tfa98xx->irq_gpio))
-		devm_gpio_free(&i2c->dev, tfa98xx->irq_gpio);
-	if (gpio_is_valid(tfa98xx->reset_gpio))
-		devm_gpio_free(&i2c->dev, tfa98xx->reset_gpio);
-
-	return 0;
 }
 
 static const struct i2c_device_id tfa98xx_i2c_id[] = {

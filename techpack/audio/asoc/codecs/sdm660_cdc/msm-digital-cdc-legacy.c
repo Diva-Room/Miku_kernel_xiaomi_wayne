@@ -217,7 +217,7 @@ static int msm_dig_cdc_put_dec_enum(struct snd_kcontrol *kcontrol,
 		goto out;
 	}
 
-	dev_dbg(w->dapm->dev, "%s(): widget = %s decimator = %u dec_mux = %u\n"
+	dev_dbg(snd_soc_dapm_to_dev(w->dapm), "%s(): widget = %s decimator = %u dec_mux = %u\n"
 		, __func__, w->name, decimator, dec_mux);
 
 	switch (decimator) {
@@ -275,7 +275,7 @@ static int msm_dig_cdc_codec_config_compander(
 			dig_cdc->set_compander_mode(dig_cdc->handle, 0x00);
 			return 0;
 		};
-		comp_ch_value = snd_soc_component_read32(component,
+		comp_ch_value = snd_soc_component_read(component,
 					     MSM89XX_CDC_CORE_COMP0_B1_CTL);
 		if (interp_n == 0) {
 			if (comp_ch_value & 0x02) {
@@ -331,7 +331,7 @@ static int msm_dig_cdc_codec_config_compander(
 		snd_soc_component_update_bits(component,
 			MSM89XX_CDC_CORE_COMP0_B1_CTL,
 			1 << interp_n, 0);
-		comp_ch_bits_set = snd_soc_component_read32(component,
+		comp_ch_bits_set = snd_soc_component_read(component,
 					 MSM89XX_CDC_CORE_COMP0_B1_CTL);
 		if ((comp_ch_bits_set & 0x03) == 0x00) {
 			snd_soc_component_update_bits(component,
@@ -384,7 +384,7 @@ static int msm_dig_cdc_codec_enable_interpolator(struct snd_soc_dapm_widget *w,
 		if ((w->shift) < ARRAY_SIZE(rx_digital_gain_reg))
 			snd_soc_component_write(component,
 				  rx_digital_gain_reg[w->shift],
-				  snd_soc_component_read32(component,
+				  snd_soc_component_read(component,
 				  rx_digital_gain_reg[w->shift])
 				  );
 		break;
@@ -434,7 +434,7 @@ static int msm_dig_cdc_get_iir_enable_audio_mixer(
 					kcontrol->private_value)->shift;
 
 	ucontrol->value.integer.value[0] =
-		(snd_soc_component_read32(component,
+		(snd_soc_component_read(component,
 			    (MSM89XX_CDC_CORE_IIR1_CTL + 64 * iir_idx)) &
 		(1 << band_idx)) != 0;
 
@@ -463,7 +463,7 @@ static int msm_dig_cdc_put_iir_enable_audio_mixer(
 
 	dev_dbg(component->dev, "%s: IIR #%d band #%d enable %d\n", __func__,
 	  iir_idx, band_idx,
-		((snd_soc_component_read32(component,
+		((snd_soc_component_read(component,
 		(MSM89XX_CDC_CORE_IIR1_CTL + 64 * iir_idx)) &
 	  (1 << band_idx)) != 0));
 
@@ -482,7 +482,7 @@ static uint32_t get_iir_band_coeff(struct snd_soc_component *component,
 		((band_idx * BAND_MAX + coeff_idx)
 		* sizeof(uint32_t)) & 0x7F);
 
-	value |= snd_soc_component_read32(component,
+	value |= snd_soc_component_read(component,
 		(MSM89XX_CDC_CORE_IIR1_COEF_B2_CTL + 64 * iir_idx));
 
 	snd_soc_component_write(component,
@@ -490,7 +490,7 @@ static uint32_t get_iir_band_coeff(struct snd_soc_component *component,
 		((band_idx * BAND_MAX + coeff_idx)
 		* sizeof(uint32_t) + 1) & 0x7F);
 
-	value |= (snd_soc_component_read32(component,
+	value |= (snd_soc_component_read(component,
 		(MSM89XX_CDC_CORE_IIR1_COEF_B2_CTL + 64 * iir_idx)) << 8);
 
 	snd_soc_component_write(component,
@@ -498,7 +498,7 @@ static uint32_t get_iir_band_coeff(struct snd_soc_component *component,
 		((band_idx * BAND_MAX + coeff_idx)
 		* sizeof(uint32_t) + 2) & 0x7F);
 
-	value |= (snd_soc_component_read32(component,
+	value |= (snd_soc_component_read(component,
 		(MSM89XX_CDC_CORE_IIR1_COEF_B2_CTL + 64 * iir_idx)) << 16);
 
 	snd_soc_component_write(component,
@@ -507,7 +507,7 @@ static uint32_t get_iir_band_coeff(struct snd_soc_component *component,
 		* sizeof(uint32_t) + 3) & 0x7F);
 
 	/* Mask bits top 2 bits since they are reserved */
-	value |= ((snd_soc_component_read32(component,
+	value |= ((snd_soc_component_read(component,
 		(MSM89XX_CDC_CORE_IIR1_COEF_B2_CTL + 64 * iir_idx)) & 0x3f)
 		<< 24);
 
@@ -667,7 +667,7 @@ static int msm_dig_cdc_codec_set_iir_gain(struct snd_soc_dapm_widget *w,
 			reg = MSM89XX_CDC_CORE_IIR2_GAIN_B1_CTL;
 		else
 			goto ret;
-		value = snd_soc_component_read32(component, reg);
+		value = snd_soc_component_read(component, reg);
 		snd_soc_component_write(component, reg, value);
 		break;
 	default:
@@ -997,7 +997,7 @@ static int msm_dig_cdc_codec_enable_dec(struct snd_soc_dapm_widget *w,
 				msm_dig_cdc->dec_active[i] = true;
 		}
 
-		dec_hpf_cut_of_freq = snd_soc_component_read32(component,
+		dec_hpf_cut_of_freq = snd_soc_component_read(component,
 							tx_mux_ctl_reg);
 
 		dec_hpf_cut_of_freq = (dec_hpf_cut_of_freq & 0x30) >> 4;
@@ -1032,7 +1032,7 @@ static int msm_dig_cdc_codec_enable_dec(struct snd_soc_dapm_widget *w,
 		if ((w->shift) < ARRAY_SIZE(tx_digital_gain_reg))
 			snd_soc_component_write(component,
 				  tx_digital_gain_reg[w->shift + offset],
-				  snd_soc_component_read32(component,
+				  snd_soc_component_read(component,
 				  tx_digital_gain_reg[w->shift + offset])
 				  );
 		break;
@@ -1461,7 +1461,7 @@ static int msm_dig_cdc_soc_probe(struct snd_soc_component *component)
 {
 	struct msm_dig_priv *msm_dig_cdc = dev_get_drvdata(component->dev);
 	struct snd_soc_dapm_context *dapm =
-				snd_soc_component_get_dapm(component);
+				snd_soc_component_to_dapm(component);
 	int i, ret;
 
 	msm_dig_cdc->component = component;
@@ -2562,13 +2562,12 @@ rtn:
 	return ret;
 }
 
-static int msm_dig_cdc_remove(struct platform_device *pdev)
+static void msm_dig_cdc_remove(struct platform_device *pdev)
 {
 	struct msm_dig_priv *msm_cdc = dev_get_drvdata(&pdev->dev);
 
 	snd_soc_unregister_component(&pdev->dev);
 	msm_digital_cdc_disable_supplies(msm_cdc);
-	return 0;
 }
 
 #ifdef CONFIG_PM

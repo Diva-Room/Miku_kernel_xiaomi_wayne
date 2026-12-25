@@ -415,7 +415,7 @@ static int wsa881x_boost_ctrl(struct snd_soc_component *component, bool enable)
 			snd_soc_component_update_bits(component,
 					WSA881X_BOOST_SLOPE_COMP_ISENSE_FB,
 					0x03, 0x00);
-			if (snd_soc_component_read32(component, WSA881X_OTP_REG_0))
+			if (snd_soc_component_read(component, WSA881X_OTP_REG_0))
 				snd_soc_component_update_bits(component,
 					WSA881X_BOOST_PRESET_OUT1,
 					0xF0, 0x70);
@@ -1111,26 +1111,26 @@ static int32_t wsa881x_temp_reg_read(struct snd_soc_component *component,
 		snd_soc_component_update_bits(component,
 					WSA881X_TADC_VALUE_CTL, 0x01, 0x00);
 		wsa_temp_reg->dmeas_msb =
-				snd_soc_component_read32(component,
+				snd_soc_component_read(component,
 							 WSA881X_TEMP_MSB);
 		wsa_temp_reg->dmeas_lsb =
-				snd_soc_component_read32(component,
+				snd_soc_component_read(component,
 							 WSA881X_TEMP_LSB);
 		snd_soc_component_update_bits(component,
 					WSA881X_TADC_VALUE_CTL, 0x01, 0x01);
 	} else {
-		wsa_temp_reg->dmeas_msb = snd_soc_component_read32(component,
+		wsa_temp_reg->dmeas_msb = snd_soc_component_read(component,
 						   WSA881X_TEMP_DOUT_MSB);
-		wsa_temp_reg->dmeas_lsb = snd_soc_component_read32(component,
+		wsa_temp_reg->dmeas_lsb = snd_soc_component_read(component,
 						   WSA881X_TEMP_DOUT_LSB);
 	}
-	wsa_temp_reg->d1_msb = snd_soc_component_read32(component,
+	wsa_temp_reg->d1_msb = snd_soc_component_read(component,
 							WSA881X_OTP_REG_1);
-	wsa_temp_reg->d1_lsb = snd_soc_component_read32(component,
+	wsa_temp_reg->d1_lsb = snd_soc_component_read(component,
 							WSA881X_OTP_REG_2);
-	wsa_temp_reg->d2_msb = snd_soc_component_read32(component,
+	wsa_temp_reg->d2_msb = snd_soc_component_read(component,
 							WSA881X_OTP_REG_3);
-	wsa_temp_reg->d2_lsb = snd_soc_component_read32(component,
+	wsa_temp_reg->d2_lsb = snd_soc_component_read(component,
 							WSA881X_OTP_REG_4);
 
 	ret = wsa881x_resource_acquire(component, false);
@@ -1147,7 +1147,7 @@ static int wsa881x_probe(struct snd_soc_component *component)
 	int ret = 0;
 	int wsa881x_index = 0;
 	struct snd_soc_dapm_context *dapm =
-					snd_soc_component_get_dapm(component);
+					snd_soc_component_to_dapm(component);
 	char *widget_name = NULL;
 	struct snd_soc_card *card = component->card;
 	struct snd_soc_codec_conf *codec_conf = card->codec_conf;
@@ -1344,8 +1344,7 @@ static int wsa881x_populate_dt_pdata(struct device *dev, int wsa881x_index)
 	return ret;
 }
 
-static int wsa881x_i2c_probe(struct i2c_client *client,
-			const struct i2c_device_id *id)
+static int wsa881x_i2c_probe(struct i2c_client *client)
 {
 	int ret = 0;
 	int wsa881x_index = 0;
@@ -1494,14 +1493,13 @@ err:
 	return ret;
 }
 
-static int wsa881x_i2c_remove(struct i2c_client *client)
+static void wsa881x_i2c_remove(struct i2c_client *client)
 {
 	struct wsa881x_pdata *wsa881x = client->dev.platform_data;
 
 	snd_soc_unregister_component(&client->dev);
 	i2c_set_clientdata(client, NULL);
 	kfree(wsa881x);
-	return 0;
 }
 
 #ifdef CONFIG_PM_SLEEP

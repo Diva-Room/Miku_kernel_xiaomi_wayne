@@ -147,7 +147,7 @@ int wcd_irq_init(struct wcd_irq_info *irq_info, struct irq_domain **virq)
 
 	wcd_irq_chip.name = irq_info->codec_name;
 
-	*virq = irq_domain_add_linear(NULL, 1, &wcd_domain_ops, NULL);
+	*virq = irq_domain_create_linear(NULL, 1, &wcd_domain_ops, NULL);
 	if (!(*virq)) {
 		pr_err("%s: Failed to add IRQ domain\n", __func__);
 		return -EINVAL;

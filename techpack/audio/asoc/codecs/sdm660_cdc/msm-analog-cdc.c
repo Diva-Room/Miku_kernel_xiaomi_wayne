@@ -52,7 +52,12 @@
 #define SPK_PMD 2
 #define SPK_PMU 3
 
+#ifdef CONFIG_MACH_LONGCHEER
+/*modify for D2S main-mic 2.3-3.6v sub-mic 1.5-3.6v tsx 11/6 */
+#define MICBIAS_DEFAULT_VAL 2600000
+#else
 #define MICBIAS_DEFAULT_VAL 1800000
+#endif
 #define MICBIAS_MIN_VAL 1600000
 #define MICBIAS_STEP_SIZE 50000
 
@@ -230,7 +235,7 @@ static void wcd_mbhc_meas_imped(struct snd_soc_component *component,
 		/* Wait for 2ms for measurement to complete */
 		usleep_range(2000, 2100);
 		/* Read Left impedance value from Result1 */
-		*impedance_l = snd_soc_component_read32(component,
+		*impedance_l = snd_soc_component_read(component,
 				MSM89XX_PMIC_ANALOG_MBHC_BTN_RESULT);
 		/* Enable ZDET_R_MEAS_EN */
 		snd_soc_component_update_bits(component,
@@ -245,7 +250,7 @@ static void wcd_mbhc_meas_imped(struct snd_soc_component *component,
 		/* Wait for 2ms for measurement to complete */
 		usleep_range(2000, 2100);
 		/* Read Right impedance value from Result1 */
-		*impedance_r = snd_soc_component_read32(component,
+		*impedance_r = snd_soc_component_read(component,
 				MSM89XX_PMIC_ANALOG_MBHC_BTN_RESULT);
 		snd_soc_component_update_bits(component,
 				MSM89XX_PMIC_ANALOG_MBHC_FSM_CTL,
@@ -462,7 +467,7 @@ static int msm_anlg_cdc_mbhc_map_btn_code_to_num(
 	int btn_code;
 	int btn;
 
-	btn_code = snd_soc_component_read32(component,
+	btn_code = snd_soc_component_read(component,
 					MSM89XX_PMIC_ANALOG_MBHC_BTN_RESULT);
 
 	switch (btn_code) {
@@ -500,11 +505,11 @@ static bool msm_anlg_cdc_spmi_lock_sleep(struct wcd_mbhc *mbhc, bool lock)
 static bool msm_anlg_cdc_micb_en_status(struct wcd_mbhc *mbhc, int micb_num)
 {
 	if (micb_num == MIC_BIAS_1)
-		return (snd_soc_component_read32(mbhc->component,
+		return (snd_soc_component_read(mbhc->component,
 				     MSM89XX_PMIC_ANALOG_MICB_1_EN) &
 			0x80);
 	if (micb_num == MIC_BIAS_2)
-		return (snd_soc_component_read32(mbhc->component,
+		return (snd_soc_component_read(mbhc->component,
 				     MSM89XX_PMIC_ANALOG_MICB_2_EN) &
 			0x80);
 	return false;
@@ -575,7 +580,7 @@ static void msm_anlg_cdc_mbhc_internal_micbias_ctrl(
 static bool msm_anlg_cdc_mbhc_hph_pa_on_status(
 					struct snd_soc_component *component)
 {
-	return (snd_soc_component_read32(component,
+	return (snd_soc_component_read(component,
 					MSM89XX_PMIC_ANALOG_RX_HPH_CNP_EN)
 					& 0x30) ? true : false;
 }
@@ -620,15 +625,15 @@ static void msm_anlg_cdc_mbhc_calc_impedance(struct wcd_mbhc *mbhc,
 	bool min_range_used =  false;
 
 	WCD_MBHC_RSC_ASSERT_LOCKED(mbhc);
-	reg0 = snd_soc_component_read32(component,
+	reg0 = snd_soc_component_read(component,
 				MSM89XX_PMIC_ANALOG_MBHC_DBNC_TIMER);
-	reg1 = snd_soc_component_read32(component,
+	reg1 = snd_soc_component_read(component,
 				MSM89XX_PMIC_ANALOG_MBHC_BTN2_ZDETH_CTL);
-	reg2 = snd_soc_component_read32(component,
+	reg2 = snd_soc_component_read(component,
 				MSM89XX_PMIC_ANALOG_MBHC_DET_CTL_2);
-	reg3 = snd_soc_component_read32(component,
+	reg3 = snd_soc_component_read(component,
 				MSM89XX_PMIC_ANALOG_MICB_2_EN);
-	reg4 = snd_soc_component_read32(component,
+	reg4 = snd_soc_component_read(component,
 				MSM89XX_PMIC_ANALOG_MBHC_FSM_CTL);
 
 	sdm660_cdc->imped_det_pin = WCD_MBHC_DET_BOTH;
@@ -812,7 +817,7 @@ static void msm_anlg_cdc_mbhc_calc_impedance(struct wcd_mbhc *mbhc,
 	/* wait for 2msec for the HW to compute left inpedance value */
 	usleep_range(2000, 2100);
 	/* Read Left impedance value from Result1 */
-	impedance_l_fixed = snd_soc_component_read32(component,
+	impedance_l_fixed = snd_soc_component_read(component,
 			MSM89XX_PMIC_ANALOG_MBHC_BTN_RESULT);
 	/* Disable ZDET_L_MEAS_EN */
 	snd_soc_component_update_bits(component,
@@ -1635,7 +1640,7 @@ static int msm_anlg_cdc_pa_gain_get(struct snd_kcontrol *kcontrol,
 				snd_soc_component_get_drvdata(component);
 
 	if (get_codec_version(sdm660_cdc) >= DIANGU) {
-		ear_pa_gain = snd_soc_component_read32(component,
+		ear_pa_gain = snd_soc_component_read(component,
 					MSM89XX_PMIC_ANALOG_RX_COM_BIAS_DAC);
 		ear_pa_gain = (ear_pa_gain >> 1) & 0x3;
 
@@ -1654,7 +1659,7 @@ static int msm_anlg_cdc_pa_gain_get(struct snd_kcontrol *kcontrol,
 			return -EINVAL;
 		}
 	} else {
-		ear_pa_gain = snd_soc_component_read32(component,
+		ear_pa_gain = snd_soc_component_read(component,
 					   MSM89XX_PMIC_ANALOG_RX_EAR_CTL);
 		ear_pa_gain = (ear_pa_gain >> 5) & 0x1;
 		if (ear_pa_gain == 0x00) {
@@ -2510,7 +2515,7 @@ static int msm_anlg_cdc_enable_ext_mb_source(struct wcd_mbhc *wcd_mbhc,
 	static int count;
 	struct snd_soc_component *component = wcd_mbhc->component;
 	struct snd_soc_dapm_context *dapm =
-				snd_soc_component_get_dapm(component);
+				snd_soc_component_to_dapm(component);
 
 	dev_dbg(component->dev, "%s turn_on: %d count: %d\n", __func__, turn_on,
 			count);
@@ -2571,7 +2576,7 @@ static int msm_anlg_cdc_codec_enable_micbias(struct snd_soc_dapm_widget *w,
 		return -EINVAL;
 	}
 
-	micbias2 = (snd_soc_component_read32(component,
+	micbias2 = (snd_soc_component_read(component,
 					MSM89XX_PMIC_ANALOG_MICB_2_EN) & 0x80);
 	switch (event) {
 	case SND_SOC_DAPM_PRE_PMU:
@@ -3245,15 +3250,15 @@ static int msm_anlg_cdc_set_dai_fmt(struct snd_soc_dai *dai, unsigned int fmt)
 }
 
 static int msm_anlg_cdc_set_channel_map(struct snd_soc_dai *dai,
-				unsigned int tx_num, unsigned int *tx_slot,
-				unsigned int rx_num, unsigned int *rx_slot)
+				unsigned int tx_num, const unsigned int *tx_slot,
+				unsigned int rx_num, const unsigned int *rx_slot)
 
 {
 	dev_dbg(dai->component->dev, "%s\n", __func__);
 	return 0;
 }
 
-static int msm_anlg_cdc_get_channel_map(struct snd_soc_dai *dai,
+static int msm_anlg_cdc_get_channel_map(const struct snd_soc_dai *dai,
 				 unsigned int *tx_num, unsigned int *tx_slot,
 				 unsigned int *rx_num, unsigned int *rx_slot)
 
@@ -3817,9 +3822,9 @@ static int msm_anlg_cdc_device_down(struct snd_soc_component *component)
 	pdata = snd_soc_card_get_drvdata(component->card);
 	dev_dbg(component->dev, "%s: device down!\n", __func__);
 
-	tx_1_en = snd_soc_component_read32(component,
+	tx_1_en = snd_soc_component_read(component,
 						MSM89XX_PMIC_ANALOG_TX_1_EN);
-	tx_2_en = snd_soc_component_read32(component,
+	tx_2_en = snd_soc_component_read(component,
 						MSM89XX_PMIC_ANALOG_TX_2_EN);
 	tx_1_en = tx_1_en & 0x7f;
 	tx_2_en = tx_2_en & 0x7f;
@@ -3828,7 +3833,7 @@ static int msm_anlg_cdc_device_down(struct snd_soc_component *component)
 	snd_soc_component_write(component,
 		MSM89XX_PMIC_ANALOG_TX_2_EN, tx_2_en);
 	if (sdm660_cdc_priv->boost_option == BOOST_ON_FOREVER) {
-		if ((snd_soc_component_read32(component,
+		if ((snd_soc_component_read(component,
 					MSM89XX_PMIC_ANALOG_SPKR_DRV_CTL)
 			& 0x80) == 0) {
 			msm_anlg_cdc_dig_notifier_call(component,
@@ -4173,7 +4178,7 @@ static int msm_anlg_cdc_soc_probe(struct snd_soc_component *component)
 {
 	struct sdm660_cdc_priv *sdm660_cdc;
 	struct snd_soc_dapm_context *dapm =
-				snd_soc_component_get_dapm(component);
+				snd_soc_component_to_dapm(component);
 	int ret;
 
 	sdm660_cdc = dev_get_drvdata(component->dev);
@@ -4185,13 +4190,13 @@ static int msm_anlg_cdc_soc_probe(struct snd_soc_component *component)
 				msm_anlg_cdc_find_regulator(sdm660_cdc,
 						MSM89XX_VDD_SPKDRV_NAME);
 	sdm660_cdc->pmic_rev =
-				snd_soc_component_read32(component,
+				snd_soc_component_read(component,
 					     MSM89XX_PMIC_DIGITAL_REVISION1);
 	sdm660_cdc->codec_version =
-				snd_soc_component_read32(component,
+				snd_soc_component_read(component,
 					MSM89XX_PMIC_DIGITAL_PERPH_SUBTYPE);
 	sdm660_cdc->analog_major_rev =
-				snd_soc_component_read32(component,
+				snd_soc_component_read(component,
 					     MSM89XX_PMIC_ANALOG_REVISION4);
 
 	if (sdm660_cdc->codec_version == CONGA) {
@@ -4213,14 +4218,14 @@ static int msm_anlg_cdc_soc_probe(struct snd_soc_component *component)
 				"%s : Diangu detected\n", __func__);
 			}
 		} else if (sdm660_cdc->pmic_rev == TOMBAK_1_0 &&
-			(snd_soc_component_read32(component,
+			(snd_soc_component_read(component,
 						MSM89XX_PMIC_ANALOG_NCP_FBCTRL)
 			 & 0x80)) {
 			sdm660_cdc->codec_version = CAJON;
 			dev_dbg(component->dev, "%s : Cajon detected\n",
 								__func__);
 		} else if (sdm660_cdc->pmic_rev == TOMBAK_2_0 &&
-			(snd_soc_component_read32(component,
+			(snd_soc_component_read(component,
 						MSM89XX_PMIC_ANALOG_NCP_FBCTRL)
 			 & 0x80)) {
 			sdm660_cdc->codec_version = CAJON_2_0;
@@ -4586,7 +4591,7 @@ static void msm_anlg_add_child_devices(struct work_struct *work)
 
 	for_each_child_of_node(pdata->dev->of_node, node) {
 		if (!strcmp(node->name, "msm-dig-codec"))
-			strlcpy(plat_dev_name, "msm_digital_codec",
+			strscpy(plat_dev_name, "msm_digital_codec",
 				(MSM_DIG_CDC_STRING_LEN - 1));
 		else
 			continue;
@@ -4750,7 +4755,7 @@ rtn:
 	return ret;
 }
 
-static int msm_anlg_cdc_remove(struct platform_device *pdev)
+static void msm_anlg_cdc_remove(struct platform_device *pdev)
 {
 	struct sdm660_cdc_priv *sdm660_cdc = dev_get_drvdata(&pdev->dev);
 	struct sdm660_cdc_pdata *pdata = sdm660_cdc->dev->platform_data;
@@ -4764,7 +4769,6 @@ static int msm_anlg_cdc_remove(struct platform_device *pdev)
 	msm_anlg_cdc_disable_supplies(sdm660_cdc, pdata);
 	wcd9xxx_spmi_irq_exit();
 	devm_kfree(&pdev->dev, sdm660_cdc);
-	return 0;
 }
 
 static struct platform_driver msm_anlg_codec_driver = {

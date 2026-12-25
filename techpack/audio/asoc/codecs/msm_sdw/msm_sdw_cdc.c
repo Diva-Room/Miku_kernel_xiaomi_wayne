@@ -263,7 +263,6 @@ rtn:
 	mutex_unlock(&msm_sdw->cdc_int_mclk1_mutex);
 	return ret;
 }
-EXPORT_SYMBOL(msm_int_enable_sdw_cdc_clk);
 
 static void msm_disable_int_mclk1(struct work_struct *work)
 {
@@ -732,7 +731,7 @@ static int msm_sdw_codec_enable_interpolator(struct snd_soc_dapm_widget *w,
 						0x01, 0x01);
 			offset_val = -2;
 		}
-		val = snd_soc_component_read32(component, gain_reg);
+		val = snd_soc_component_read(component, gain_reg);
 		val += offset_val;
 		snd_soc_component_write(component, gain_reg, val);
 		msm_sdw_config_ear_spkr_gain(component, event, gain_reg);
@@ -763,7 +762,7 @@ static int msm_sdw_codec_enable_interpolator(struct snd_soc_dapm_widget *w,
 						MSM_SDW_RX8_RX_PATH_MIX_SEC0,
 						0x01, 0x00);
 			offset_val = 2;
-			val = snd_soc_component_read32(component, gain_reg);
+			val = snd_soc_component_read(component, gain_reg);
 			val += offset_val;
 			snd_soc_component_write(component, gain_reg, val);
 		}
@@ -986,7 +985,7 @@ static int msm_sdw_spkr_left_boost_stage_get(struct snd_kcontrol *kcontrol,
 	struct snd_soc_component *component =
 					snd_soc_kcontrol_component(kcontrol);
 
-	bst_state_max = snd_soc_component_read32(component,
+	bst_state_max = snd_soc_component_read(component,
 						MSM_SDW_BOOST0_BOOST_CTL);
 	bst_state_max = (bst_state_max & 0x0c) >> 2;
 	ucontrol->value.integer.value[0] = bst_state_max;
@@ -1019,7 +1018,7 @@ static int msm_sdw_spkr_right_boost_stage_get(struct snd_kcontrol *kcontrol,
 	struct snd_soc_component *component =
 					snd_soc_kcontrol_component(kcontrol);
 
-	bst_state_max = snd_soc_component_read32(component,
+	bst_state_max = snd_soc_component_read(component,
 						MSM_SDW_BOOST1_BOOST_CTL);
 	bst_state_max = (bst_state_max & 0x0c) >> 2;
 	ucontrol->value.integer.value[0] = bst_state_max;
@@ -1133,7 +1132,6 @@ static int msm_sdw_mclk_enable(struct msm_sdw_priv *msm_sdw,
 	}
 	return 0;
 }
-EXPORT_SYMBOL(msm_sdw_mclk_enable);
 
 static int msm_sdw_swrm_read(void *handle, int reg)
 {
@@ -1930,11 +1928,11 @@ static void msm_sdw_add_child_devices(struct work_struct *work)
 
 	for_each_available_child_of_node(msm_sdw->dev->of_node, node) {
 		if (!strcmp(node->name, "swr_master"))
-			strlcpy(plat_dev_name, "msm_sdw_swr_ctrl",
+			strscpy(plat_dev_name, "msm_sdw_swr_ctrl",
 				(MSM_SDW_STRING_LEN - 1));
 		else if (strnstr(node->name, "msm_cdc_pinctrl",
 				 strlen("msm_cdc_pinctrl")) != NULL)
-			strlcpy(plat_dev_name, node->name,
+			strscpy(plat_dev_name, node->name,
 				(MSM_SDW_STRING_LEN - 1));
 		else
 			continue;
@@ -2102,7 +2100,7 @@ err_sdw_cdc:
 	return ret;
 }
 
-static int msm_sdw_remove(struct platform_device *pdev)
+static void msm_sdw_remove(struct platform_device *pdev)
 {
 	struct msm_sdw_priv *msm_sdw;
 	int count;
@@ -2122,7 +2120,6 @@ static int msm_sdw_remove(struct platform_device *pdev)
 
 	devm_kfree(&pdev->dev, msm_sdw);
 	snd_soc_unregister_component(&pdev->dev);
-	return 0;
 }
 
 static const struct of_device_id msm_sdw_codec_dt_match[] = {
