@@ -740,6 +740,28 @@ out:
 	return IRQ_HANDLED;
 }
 
+static void __iomem *bwmon_ioremap(struct platform_device *pdev,
+				   unsigned int index)
+{
+	struct device *dev = &pdev->dev;
+	struct resource *res;
+
+	res = platform_get_resource(pdev, IORESOURCE_MEM, index);
+	if (!res)
+		return ERR_PTR(-EINVAL);
+
+	if (!devm_request_mem_region(dev, res->start, resource_size(res),
+				     dev_name(dev))) {
+		if (index != 0)
+			return ERR_PTR(-EBUSY);
+		/* SDM660 BIMC interconnect claims the full parent MMIO range */
+		dev_dbg(dev, "sharing monitor MMIO range %pR\n", res);
+	}
+
+	return devm_ioremap(dev, res->start, resource_size(res)) ?:
+		ERR_PTR(-ENOMEM);
+}
+
 static int bwmon_init_regmap(struct platform_device *pdev,
 			     struct icc_bwmon *bwmon)
 {
@@ -749,7 +771,7 @@ static int bwmon_init_regmap(struct platform_device *pdev,
 	int ret;
 
 	/* Map the monitor base */
-	base = devm_platform_ioremap_resource(pdev, 0);
+	base = bwmon_ioremap(pdev, 0);
 	if (IS_ERR(base))
 		return dev_err_probe(dev, PTR_ERR(base),
 				     "failed to map bwmon registers\n");
@@ -855,6 +877,18 @@ static void bwmon_remove(struct platform_device *pdev)
 	free_irq(bwmon->irq, bwmon);
 }
 
+static const struct icc_bwmon_data sdm660_bwmon_data = {
+	.sample_ms = 4,
+	.count_unit_kb = 64,
+	.zone1_thres_count = 16,
+	.zone3_thres_count = 1,
+	.quirks = BWMON_HAS_GLOBAL_IRQ | BWMON_CLEAR_ALL_ZONES,
+	.regmap_fields = msm8998_bwmon_reg_fields,
+	.regmap_cfg = &msm8998_bwmon_regmap_cfg,
+	.global_regmap_fields = msm8998_bwmon_global_reg_fields,
+	.global_regmap_cfg = &msm8998_bwmon_global_regmap_cfg,
+};
+
 static const struct icc_bwmon_data msm8998_bwmon_data = {
 	.sample_ms = 4,
 	.count_unit_kb = 1024,
@@ -899,6 +933,7 @@ static const struct icc_bwmon_data sc7280_llcc_bwmon_data = {
 static const struct of_device_id bwmon_of_match[] = {
 	/* BWMONv4, separate monitor and global register spaces */
 	{ .compatible = "qcom,msm8998-bwmon", .data = &msm8998_bwmon_data },
+	{ .compatible = "qcom,sdm660-bwmon", .data = &sdm660_bwmon_data },
 	/* BWMONv4, unified register space */
 	{ .compatible = "qcom,sdm845-bwmon", .data = &sdm845_cpu_bwmon_data },
 	/* BWMONv5 */
