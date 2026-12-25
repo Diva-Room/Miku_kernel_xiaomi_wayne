@@ -300,11 +300,23 @@ unlock:
 static int qti_haptics_masked_write(struct qti_hap_chip *chip, u8 addr,
 		u8 mask, u8 val)
 {
+	unsigned int reg_val, new_val;
 	int rc;
 	unsigned long flags;
 
 	spin_lock_irqsave(&chip->bus_lock, flags);
 	if (is_secure(addr)) {
+		rc = regmap_read(chip->regmap, chip->reg_base + addr, &reg_val);
+		if (rc < 0) {
+			dev_err(chip->dev, "read addr 0x%x failed, rc=%d\n",
+					addr, rc);
+			goto unlock;
+		}
+
+		new_val = (reg_val & ~mask) | (val & mask);
+		if (new_val == reg_val)
+			goto unlock;
+
 		rc = regmap_write(chip->regmap,
 				chip->reg_base + REG_HAP_SEC_ACCESS,
 				0xA5);
