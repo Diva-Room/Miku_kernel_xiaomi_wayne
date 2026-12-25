@@ -3,6 +3,7 @@
  * Copyright (c) 2018-2021, The Linux Foundation. All rights reserved.
  */
 
+#include <linux/bitfield.h>
 #include <linux/debugfs.h>
 #include <linux/device.h>
 #include <linux/err.h>
@@ -16,11 +17,17 @@
 #include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/platform_device.h>
+#include <linux/property.h>
 #include <linux/regmap.h>
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
 #include <linux/types.h>
 #include <linux/uaccess.h>
+
+enum qti_hap_subtype {
+	HAP_PMIC_PM660,
+	HAP_PMIC_PMI8998,
+};
 
 enum actutor_type {
 	ACT_LRA,
@@ -117,6 +124,14 @@ enum haptics_custom_effect_param {
 #define HAP_CAL_EOP_EN_BIT		BIT(3)
 #define HAP_CAL_PERIOD_MASK		GENMASK(2, 0)
 #define HAP_CAL_OPT3_EVERY_8_PERIOD	2
+/* PMI8998 AUTO_RES_CFG (0x4F) bit layout */
+#define HAP_PMI8998_AUTO_RES_MODE_MASK	GENMASK(6, 4)
+#define HAP_PMI8998_AUTO_RES_QWD	2
+#define HAP_PMI8998_AUTO_RES_ZXD_EOP	4
+#define HAP_PMI8998_HIGH_Z_MASK		GENMASK(3, 2)
+#define HAP_PMI8998_HIGH_Z_OPT1		1
+#define HAP_PMI8998_CAL_PERIOD_MASK	GENMASK(1, 0)
+#define HAP_PMI8998_CAL_PERIOD_4	0
 
 #define REG_HAP_SLEW_CFG		0x50
 #define REG_HAP_VMAX_CFG		0x51
@@ -129,7 +144,11 @@ enum haptics_custom_effect_param {
 #define REG_HAP_ILIM_CFG		0x52
 #define HAP_ILIM_SEL_1000MA		BIT(1)
 #define HAP_ILIM_DEFAULT_SEL		HAP_ILIM_SEL_1000MA
+#define HAP_PMI8998_ILIM_SEL_MASK	BIT(0)
+#define HAP_PMI8998_ILIM_SEL_800MA	BIT(0)
 #define REG_HAP_SC_DEB_CFG		0x53
+#define HAP_SC_DEB_MASK			GENMASK(2, 0)
+#define HAP_SC_DEB_8_CYCLES		1
 #define REG_HAP_RATE_CFG1		0x54
 #define REG_HAP_RATE_CFG2		0x55
 #define REG_HAP_INTERNAL_PWM		0x56
@@ -165,6 +184,8 @@ enum haptics_custom_effect_param {
 #define HAP_PLAY_BIT			BIT(7)
 
 #define REG_HAP_SEC_ACCESS		0xD0
+#define REG_HAP_TEST2			0xE3
+#define HAP_PMI8998_AUTO_RES_EN_BIT	BIT(7)
 
 struct qti_hap_effect {
 	int			id;
@@ -195,6 +216,8 @@ struct qti_hap_config {
 	enum lra_auto_res_mode	lra_auto_res_mode;
 	u16			vmax_mv;
 	u16			play_rate_us;
+	u8			lra_high_z;
+	u8			lra_cal_period;
 	bool			lra_allow_variable_play_rate;
 };
 
@@ -213,6 +236,7 @@ struct qti_hap_chip {
 	struct dentry			*hap_debugfs;
 	spinlock_t			bus_lock;
 	ktime_t				last_sc_time;
+	enum qti_hap_subtype		subtype;
 	int				play_irq;
 	int				sc_irq;
 	int				effects_count;
@@ -491,8 +515,17 @@ static int qti_haptics_config_vmax(struct qti_hap_chip *chip, int vmax_mv)
 	int rc;
 
 	addr = REG_HAP_VMAX_CFG;
-	mask = HAP_VMAX_MV_MASK;
-	val = (vmax_mv / HAP_VMAX_MV_LSB) << HAP_VMAX_MV_SHIFT;
+	if (chip->subtype == HAP_PMIC_PMI8998) {
+		vmax_mv = clamp_t(int, vmax_mv, 0, chip->config.vmax_mv);
+		if (vmax_mv > 0 && vmax_mv < HAP_VMAX_MV_LSB)
+			vmax_mv = HAP_VMAX_MV_LSB;
+		mask = HAP_VMAX_MV_MASK | HAP_VMAX_OVD_BIT;
+		val = (DIV_ROUND_CLOSEST(vmax_mv, HAP_VMAX_MV_LSB) <<
+				HAP_VMAX_MV_SHIFT) & HAP_VMAX_MV_MASK;
+	} else {
+		mask = HAP_VMAX_MV_MASK;
+		val = (vmax_mv / HAP_VMAX_MV_LSB) << HAP_VMAX_MV_SHIFT;
+	}
 	rc = qti_haptics_masked_write(chip, addr, mask, val);
 	if (rc < 0)
 		dev_err(chip->dev, "write VMAX_CFG failed, rc=%d\n",
@@ -578,12 +611,18 @@ static int qti_haptics_lra_auto_res_enable(struct qti_hap_chip *chip, bool en)
 	int rc;
 	u8 addr, val, mask;
 
-	addr = REG_HAP_AUTO_RES_CTRL;
-	mask = HAP_AUTO_RES_EN_BIT;
-	val = en ? HAP_AUTO_RES_EN_BIT : 0;
+	if (chip->subtype == HAP_PMIC_PMI8998) {
+		addr = REG_HAP_TEST2;
+		mask = HAP_PMI8998_AUTO_RES_EN_BIT;
+		val = en ? HAP_PMI8998_AUTO_RES_EN_BIT : 0;
+	} else {
+		addr = REG_HAP_AUTO_RES_CTRL;
+		mask = HAP_AUTO_RES_EN_BIT;
+		val = en ? HAP_AUTO_RES_EN_BIT : 0;
+	}
 	rc = qti_haptics_masked_write(chip, addr, mask, val);
 	if (rc < 0)
-		dev_err(chip->dev, "set AUTO_RES_CTRL failed, rc=%d\n", rc);
+		dev_err(chip->dev, "set auto_res failed, rc=%d\n", rc);
 
 	return rc;
 }
@@ -1079,34 +1118,58 @@ static int qti_haptics_hw_init(struct qti_hap_chip *chip)
 		return rc;
 	}
 
-	/* Config ilim_ma */
-	addr = REG_HAP_ILIM_CFG;
-	val = HAP_ILIM_DEFAULT_SEL;
-	rc = qti_haptics_write(chip, addr, &val, 1);
-	if (rc < 0) {
-		dev_err(chip->dev, "write ilim_ma failed, rc=%d\n", rc);
-		return rc;
-	}
+	if (chip->subtype == HAP_PMIC_PMI8998) {
+		/* Config ilim_ma (800 mA) and short-circuit debounce */
+		rc = qti_haptics_masked_write(chip, REG_HAP_ILIM_CFG,
+				HAP_PMI8998_ILIM_SEL_MASK,
+				HAP_PMI8998_ILIM_SEL_800MA);
+		if (rc < 0) {
+			dev_err(chip->dev, "write ilim_ma failed, rc=%d\n", rc);
+			return rc;
+		}
 
-	/* Set HAP_EN_CTL3 */
-	addr = REG_HAP_EN_CTL3;
-	val = HAP_HBRIDGE_EN_BIT | HAP_PWM_SIGNAL_EN_BIT | HAP_ILIM_EN_BIT |
-		HAP_ILIM_CC_EN_BIT | HAP_AUTO_RES_RBIAS_EN_BIT |
-		HAP_DAC_EN_BIT | HAP_PWM_CTL_EN_BIT;
-	rc = qti_haptics_write(chip, addr, &val, 1);
-	if (rc < 0) {
-		dev_err(chip->dev, "set EN_CTL3 failed, rc=%d\n", rc);
-		return rc;
-	}
+		rc = qti_haptics_masked_write(chip, REG_HAP_SC_DEB_CFG,
+				HAP_SC_DEB_MASK, HAP_SC_DEB_8_CYCLES);
+		if (rc < 0) {
+			dev_err(chip->dev, "write SC_DEB_CFG failed, rc=%d\n",
+					rc);
+			return rc;
+		}
 
-	/* Set ZX_CFG */
-	addr = REG_HAP_ZX_CFG;
-	mask = HAP_ZX_DET_DEB_MASK;
-	val = ZX_DET_DEB_80US;
-	rc = qti_haptics_masked_write(chip, addr, mask, val);
-	if (rc < 0) {
-		dev_err(chip->dev, "write ZX_CFG failed, rc=%d\n", rc);
-		return rc;
+		rc = qti_haptics_config_vmax(chip, config->vmax_mv);
+		if (rc < 0)
+			return rc;
+	} else {
+		/* Config ilim_ma */
+		addr = REG_HAP_ILIM_CFG;
+		val = HAP_ILIM_DEFAULT_SEL;
+		rc = qti_haptics_write(chip, addr, &val, 1);
+		if (rc < 0) {
+			dev_err(chip->dev, "write ilim_ma failed, rc=%d\n", rc);
+			return rc;
+		}
+
+		/* Set HAP_EN_CTL3 */
+		addr = REG_HAP_EN_CTL3;
+		val = HAP_HBRIDGE_EN_BIT | HAP_PWM_SIGNAL_EN_BIT |
+			HAP_ILIM_EN_BIT | HAP_ILIM_CC_EN_BIT |
+			HAP_AUTO_RES_RBIAS_EN_BIT | HAP_DAC_EN_BIT |
+			HAP_PWM_CTL_EN_BIT;
+		rc = qti_haptics_write(chip, addr, &val, 1);
+		if (rc < 0) {
+			dev_err(chip->dev, "set EN_CTL3 failed, rc=%d\n", rc);
+			return rc;
+		}
+
+		/* Set ZX_CFG */
+		addr = REG_HAP_ZX_CFG;
+		mask = HAP_ZX_DET_DEB_MASK;
+		val = ZX_DET_DEB_80US;
+		rc = qti_haptics_masked_write(chip, addr, mask, val);
+		if (rc < 0) {
+			dev_err(chip->dev, "write ZX_CFG failed, rc=%d\n", rc);
+			return rc;
+		}
 	}
 
 	/*
@@ -1122,6 +1185,13 @@ static int qti_haptics_hw_init(struct qti_hap_chip *chip)
 	 * as they're only for LRA actuators
 	 */
 	if (config->act_type == ACT_ERM) {
+		if (chip->subtype == HAP_PMIC_PMI8998) {
+			val = 0;
+			rc = qti_haptics_write(chip, REG_HAP_AUTO_RES_CFG,
+					&val, 1);
+			if (rc < 0)
+				return rc;
+		}
 		/* Disable AUTO_RES for ERM */
 		rc = qti_haptics_lra_auto_res_enable(chip, false);
 		return rc;
@@ -1133,6 +1203,32 @@ static int qti_haptics_hw_init(struct qti_hap_chip *chip)
 	if (rc < 0) {
 		dev_err(chip->dev, "write lra_sig_shape failed, rc=%d\n", rc);
 		return rc;
+	}
+
+	if (chip->subtype == HAP_PMIC_PMI8998) {
+		u8 mode = (config->lra_auto_res_mode == AUTO_RES_MODE_QWD) ?
+			HAP_PMI8998_AUTO_RES_QWD : HAP_PMI8998_AUTO_RES_ZXD_EOP;
+
+		mask = HAP_PMI8998_AUTO_RES_MODE_MASK |
+			HAP_PMI8998_HIGH_Z_MASK |
+			HAP_PMI8998_CAL_PERIOD_MASK;
+		val = FIELD_PREP(HAP_PMI8998_AUTO_RES_MODE_MASK, mode) |
+			FIELD_PREP(HAP_PMI8998_HIGH_Z_MASK, config->lra_high_z) |
+			FIELD_PREP(HAP_PMI8998_CAL_PERIOD_MASK,
+					config->lra_cal_period);
+		rc = qti_haptics_masked_write(chip, REG_HAP_AUTO_RES_CFG,
+				mask, val);
+		if (rc < 0) {
+			dev_err(chip->dev, "set AUTO_RES_CFG failed, rc=%d\n",
+					rc);
+			return rc;
+		}
+
+		rc = qti_haptics_lra_auto_res_enable(chip, false);
+		if (rc < 0)
+			return rc;
+
+		return 0;
 	}
 
 	addr = REG_HAP_AUTO_RES_CFG;
@@ -1236,6 +1332,10 @@ static int qti_haptics_parse_dt_per_effect(struct qti_hap_chip *chip)
 			effect->vmax_mv = (tmp > HAP_VMAX_MV_MAX) ?
 				HAP_VMAX_MV_MAX : tmp;
 
+		if (chip->subtype == HAP_PMIC_PMI8998 &&
+				effect->vmax_mv > config->vmax_mv)
+			effect->vmax_mv = config->vmax_mv;
+
 		effect->play_rate_us = config->play_rate_us;
 		rc = of_property_read_u32(child_node, "qcom,wf-play-rate-us",
 				&tmp);
@@ -1323,6 +1423,23 @@ static int qti_haptics_parse_dt_per_effect(struct qti_hap_chip *chip)
 			return rc;
 		}
 
+		if (chip->subtype == HAP_PMIC_PMI8998) {
+			u8 max_amp = min_t(u32,
+					config->vmax_mv / HAP_VMAX_MV_LSB,
+					0x1f);
+
+			for (j = 0; j < effect->pattern_length; j++) {
+				u8 amp = (effect->pattern[j] & HAP_WF_AMP_BIT) >>
+						HAP_WF_AMP_SHIFT;
+
+				if (amp > max_amp)
+					amp = max_amp;
+				effect->pattern[j] =
+					(effect->pattern[j] & HAP_WF_SIGN_BIT) |
+					(amp << HAP_WF_AMP_SHIFT);
+			}
+		}
+
 		rc = of_property_read_u32(child_node, "qcom,wf-repeat-count",
 				&tmp);
 		if (rc < 0) {
@@ -1385,6 +1502,7 @@ static int qti_haptics_lra_parse_dt(struct qti_hap_chip *chip)
 	struct qti_hap_config *config = &chip->config;
 	const struct device_node *node = chip->dev->of_node;
 	const char *str;
+	u32 tmp;
 	int rc;
 
 	if (config->act_type != ACT_LRA)
@@ -1419,6 +1537,45 @@ static int qti_haptics_lra_parse_dt(struct qti_hap_chip *chip)
 		} else {
 			dev_err(chip->dev, "Invalid auto resonance mode: %s\n",
 					str);
+			return -EINVAL;
+		}
+	}
+
+	config->lra_high_z = HAP_PMI8998_HIGH_Z_OPT1;
+	rc = of_property_read_string(node, "qcom,lra-high-z-opt", &str);
+	if (!rc) {
+		if (strcmp(str, "none") == 0)
+			config->lra_high_z = 0;
+		else if (strcmp(str, "opt1") == 0)
+			config->lra_high_z = 1;
+		else if (strcmp(str, "opt2") == 0)
+			config->lra_high_z = 2;
+		else if (strcmp(str, "opt3") == 0)
+			config->lra_high_z = 3;
+		else {
+			dev_err(chip->dev, "Invalid lra-high-z-opt: %s\n", str);
+			return -EINVAL;
+		}
+	}
+
+	config->lra_cal_period = HAP_PMI8998_CAL_PERIOD_4;
+	if (of_property_read_u32(node, "qcom,lra-calibration-period", &tmp) == 0) {
+		switch (tmp) {
+		case 4:
+			config->lra_cal_period = 0;
+			break;
+		case 8:
+			config->lra_cal_period = 1;
+			break;
+		case 16:
+			config->lra_cal_period = 2;
+			break;
+		case 32:
+			config->lra_cal_period = 3;
+			break;
+		default:
+			dev_err(chip->dev, "Invalid lra-calibration-period: %u\n",
+					tmp);
 			return -EINVAL;
 		}
 	}
@@ -1963,6 +2120,8 @@ static int qti_haptics_probe(struct platform_device *pdev)
 
 	chip->pdev = pdev;
 	chip->dev = &pdev->dev;
+	chip->subtype = (enum qti_hap_subtype)(uintptr_t)
+			device_get_match_data(&pdev->dev);
 	chip->regmap = dev_get_regmap(chip->dev->parent, NULL);
 	if (!chip->regmap) {
 		dev_err(chip->dev, "Failed to get regmap handle\n");
@@ -2091,9 +2250,10 @@ static void qti_haptics_shutdown(struct platform_device *pdev)
 }
 
 static const struct of_device_id haptics_match_table[] = {
-	{ .compatible = "qcom,haptics" },
-	{ .compatible = "qcom,pm660-haptics" },
-	{ .compatible = "qcom,pm8150b-haptics" },
+	{ .compatible = "qcom,haptics", .data = (void *)HAP_PMIC_PM660 },
+	{ .compatible = "qcom,pm660-haptics", .data = (void *)HAP_PMIC_PM660 },
+	{ .compatible = "qcom,pm8150b-haptics", .data = (void *)HAP_PMIC_PM660 },
+	{ .compatible = "qcom,pmi8998-haptics", .data = (void *)HAP_PMIC_PMI8998 },
 	{},
 };
 
