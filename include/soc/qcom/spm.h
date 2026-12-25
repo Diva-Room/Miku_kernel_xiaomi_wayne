@@ -24,10 +24,14 @@ enum msm_spm_avs_irq {
 	MSM_SPM_AVS_IRQ_MAX,
 };
 
+#if IS_ENABLED(CONFIG_QCOM_SPM)
+int msm_spm_probe_done(void);
+#else
 static inline int msm_spm_probe_done(void)
 {
 	return -ENODEV;
 }
+#endif
 
 static inline int msm_spm_avs_enable_irq(unsigned int cpu,
 					 enum msm_spm_avs_irq irq)
