@@ -1096,7 +1096,8 @@ static int clk_osm_parse_dt_configs(struct platform_device *pdev)
 					   LLM_SW_OVERRIDE_CNT + i,
 					   &perfcl_clk.llm_sw_overr[i]);
 
-	if (pwrcl_clk.acd_init || perfcl_clk.acd_init) {
+	if (platform_get_resource_byname(pdev, IORESOURCE_MEM, "pwrcl_acd") ||
+	    platform_get_resource_byname(pdev, IORESOURCE_MEM, "perfcl_acd")) {
 		rc = of_property_read_u32_array(of, "qcom,acdtd-val",
 						array, MAX_CLUSTER_CNT);
 		if (rc) {
