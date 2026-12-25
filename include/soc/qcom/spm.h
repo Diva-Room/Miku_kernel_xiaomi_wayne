@@ -19,4 +19,32 @@ struct spm_driver_data;
 void spm_set_low_power_mode(struct spm_driver_data *drv,
 			    enum pm_sleep_mode mode);
 
+enum msm_spm_avs_irq {
+	MSM_SPM_AVS_IRQ_MIN,
+	MSM_SPM_AVS_IRQ_MAX,
+};
+
+static inline int msm_spm_probe_done(void)
+{
+	return -ENODEV;
+}
+
+static inline int msm_spm_avs_enable_irq(unsigned int cpu,
+					 enum msm_spm_avs_irq irq)
+{
+	return -ENODEV;
+}
+
+static inline int msm_spm_avs_disable_irq(unsigned int cpu,
+					  enum msm_spm_avs_irq irq)
+{
+	return -ENODEV;
+}
+
+static inline int msm_spm_avs_clear_irq(unsigned int cpu,
+					enum msm_spm_avs_irq irq)
+{
+	return -ENODEV;
+}
+
 #endif /* __SPM_H__ */
