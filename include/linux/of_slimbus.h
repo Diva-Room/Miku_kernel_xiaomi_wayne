@@ -20,7 +20,7 @@
  */
 extern int of_register_slim_devices(struct slim_controller *ctrl);
 #else
-static int of_register_slim_devices(struct slim_controller *ctrl)
+static inline int of_register_slim_devices(struct slim_controller *ctrl)
 {
 	return 0;
 }

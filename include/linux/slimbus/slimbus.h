@@ -640,7 +640,7 @@ struct slim_driver {
 	struct device_driver		driver;
 	const struct slim_device_id	*id_table;
 };
-#define to_slim_driver(d) container_of(d, struct slim_driver, driver)
+#define to_slim_driver(d) container_of_const(d, struct slim_driver, driver)
 
 /*
  * struct slim_pending_ch: List of pending channels used by framework.
@@ -1175,7 +1175,7 @@ struct slim_device_id *slim_get_device_id(const struct slim_device *sdev);
  * API enumerates respective devices on corresponding controller.
  * Called from board-init function.
  */
-#ifdef CONFIG_SLIMBUS
+#if IS_ENABLED(CONFIG_SLIMBUS) || IS_ENABLED(CONFIG_SLIMBUS_LEGACY)
 extern int slim_register_board_info(struct slim_boardinfo const *info,
 					unsigned int n);
 #else

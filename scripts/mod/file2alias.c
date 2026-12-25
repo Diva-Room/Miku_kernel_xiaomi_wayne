@@ -880,10 +880,16 @@ static void do_i3c_entry(struct module *mod, void *symval)
 
 static void do_slim_entry(struct module *mod, void *symval)
 {
+#ifdef OFF_slim_device_id_name
+	DEF_FIELD_ADDR(symval, slim_device_id, name);
+
+	module_alias_printf(mod, false, SLIMBUS_MODULE_PREFIX "%s", *name);
+#else
 	DEF_FIELD(symval, slim_device_id, manf_id);
 	DEF_FIELD(symval, slim_device_id, prod_code);
 
 	module_alias_printf(mod, false, "slim:%x:%x:*", manf_id, prod_code);
+#endif
 }
 
 /* Looks like: spi:S */

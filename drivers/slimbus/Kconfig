@@ -28,3 +28,5 @@ config SLIM_QCOM_NGD_CTRL
 	  interface, and communicating with master component residing on ADSP
 	  for bandwidth and data-channel management.
 endif
+
+source "drivers/slimbus/legacy/Kconfig"

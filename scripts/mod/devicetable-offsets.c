@@ -155,8 +155,12 @@ int main(void)
 	DEVID_FIELD(i3c_device_id, extra_info);
 
 	DEVID(slim_device_id);
+#ifdef CONFIG_SLIMBUS_LEGACY
+	DEVID_FIELD(slim_device_id, name);
+#else
 	DEVID_FIELD(slim_device_id, manf_id);
 	DEVID_FIELD(slim_device_id, prod_code);
+#endif
 
 	DEVID(spi_device_id);
 	DEVID_FIELD(spi_device_id, name);

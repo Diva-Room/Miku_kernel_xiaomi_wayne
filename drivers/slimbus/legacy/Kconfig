@@ -1,33 +1,32 @@
 # SPDX-License-Identifier: GPL-2.0
 #
-# SLIMbus driver configuration
+# QCOM legacy SLIMbus driver configuration
 #
-menuconfig SLIMBUS
-	bool "SLIMbus support"
-	depends on HAS_IOMEM
+menuconfig SLIMBUS_LEGACY
+	bool "QCOM Legacy SLIMbus support"
+	depends on HAS_IOMEM && !SLIMBUS
 	help
-	  Slimbus is standard interface between baseband and
-	  application processors and peripheral components in mobile
-	  terminals.
+	  Legacy SLIMbus framework for QTI MSM8998/SDM660 audio codecs
+	  such as WCD9335 and WCD934x. Mutually exclusive with mainline SLIMBUS.
 
-if SLIMBUS
+if SLIMBUS_LEGACY
+
 config SLIMBUS_MSM_CTRL
-        tristate "QTI Slimbus Master Component"
-        default n
-        help
-          Select driver for Qualcomm Technologies Inc. (QTI) Slimbus
-          Master Component. This driver is responsible for configuring
-          SLIMbus and performing bus administration, administration of
-          components on the bus and dynamic channel allocation.
+	tristate "QTI Slimbus Master Component"
+	help
+	  Select driver for Qualcomm Technologies Inc. (QTI) Slimbus
+	  Master Component. This driver is responsible for configuring
+	  SLIMbus and performing bus administration, administration of
+	  components on the bus and dynamic channel allocation.
 
 config SLIMBUS_MSM_NGD
-        tristate "QTI Slimbus Satellite Component"
-        help
-          Select driver for Qualcomm Technologies Inc. (QTI) Slimbus
-          Satellite Component. This is light-weight slimbus controller
-          driver responsible for communicating with slave HW directly over
-          the bus using messaging interface, and communicating with master
-          component residing on ADSP for bandwidth and data-channel
-          management.
+	tristate "QTI Slimbus Satellite Component"
+	help
+	  Select driver for Qualcomm Technologies Inc. (QTI) Slimbus
+	  Satellite Component. This is light-weight slimbus controller
+	  driver responsible for communicating with slave HW directly over
+	  the bus using messaging interface, and communicating with master
+	  component residing on ADSP for bandwidth and data-channel
+	  management.
 
 endif

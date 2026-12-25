@@ -63,10 +63,10 @@ const struct slim_device_id *slim_get_device_id(const struct slim_device *sdev)
 }
 EXPORT_SYMBOL(slim_get_device_id);
 
-static int slim_device_match(struct device *dev, struct device_driver *driver)
+static int slim_device_match(struct device *dev, const struct device_driver *driver)
 {
 	struct slim_device *slim_dev;
-	struct slim_driver *drv = to_slim_driver(driver);
+	const struct slim_driver *drv = to_slim_driver(driver);
 
 	if (dev->type == &slim_dev_type)
 		slim_dev = to_slim_device(dev);
@@ -158,12 +158,15 @@ struct bus_type slimbus_type = {
 };
 EXPORT_SYMBOL(slimbus_type);
 
+static bool slimbus_registered;
+
 struct device slimbus_dev = {
 	.init_name = "slimbus",
 };
 
 static void __exit slimbus_exit(void)
 {
+	slimbus_registered = false;
 	device_unregister(&slimbus_dev);
 	bus_unregister(&slimbus_type);
 }
@@ -173,11 +176,15 @@ static int __init slimbus_init(void)
 	int retval;
 
 	retval = bus_register(&slimbus_type);
-	if (!retval)
+	if (!retval) {
+		slimbus_registered = true;
 		retval = device_register(&slimbus_dev);
+	}
 
-	if (retval)
+	if (retval) {
+		slimbus_registered = false;
 		bus_unregister(&slimbus_type);
+	}
 
 	return retval;
 }
@@ -209,9 +216,7 @@ static int slim_drv_remove(struct device *dev)
 	struct slim_device *sbdev = to_slim_device(dev);
 
 	sbdev->notified = false;
-	if (sdrv->remove)
-		return sdrv->remove(to_slim_device(dev));
-	return -ENODEV;
+	return sdrv->remove ? sdrv->remove(sbdev) : 0;
 }
 
 static void slim_drv_shutdown(struct device *dev)
@@ -467,7 +472,7 @@ static int slim_register_controller(struct slim_controller *ctrl)
 	int ret = 0;
 
 	/* Can't register until after driver model init */
-	if (WARN_ON(!slimbus_type.p)) {
+	if (WARN_ON(!slimbus_registered)) {
 		ret = -EPROBE_DEFER;
 		goto out_list;
 	}
