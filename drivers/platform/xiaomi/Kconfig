@@ -19,4 +19,8 @@ config MACH_LONGCHEER
 	bool
 	select MACH_XIAOMI_SDM660
 
+config MACH_XIAOMI_JASON
+	bool "Xiaomi Mi Note 3 (jason)"
+	select MACH_MI
+
 endmenu
