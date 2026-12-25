@@ -1423,6 +1423,7 @@ static struct snd_soc_dai_ops msm_dai_q6_auxpcm_ops = {
 static const struct snd_soc_component_driver
 	msm_dai_q6_aux_pcm_dai_component = {
 	.name		= "msm-auxpcm-dev",
+	.legacy_dai_naming = 1,
 };
 
 static struct snd_soc_dai_driver msm_dai_q6_aux_pcm_dai[] = {
@@ -2209,6 +2210,7 @@ static struct snd_soc_dai_driver msm_dai_q6_spdif_spdif_tx_dai[] = {
 
 static const struct snd_soc_component_driver msm_dai_spdif_q6_component = {
 	.name		= "msm-dai-q6-spdif",
+	.legacy_dai_naming = 1,
 };
 
 static int msm_dai_q6_prepare(struct snd_pcm_substream *substream,
@@ -6349,6 +6351,7 @@ rtn:
 
 static const struct snd_soc_component_driver msm_q6_mi2s_dai_component = {
 	.name		= "msm-dai-q6-mi2s",
+	.legacy_dai_naming = 1,
 };
 static int msm_dai_q6_mi2s_dev_probe(struct platform_device *pdev)
 {
@@ -6968,6 +6971,7 @@ rtn:
 
 static const struct snd_soc_component_driver msm_q6_meta_mi2s_dai_component = {
 	.name		= "msm-dai-q6-meta-mi2s",
+	.legacy_dai_naming = 1,
 };
 
 static int msm_dai_q6_meta_mi2s_dev_probe(struct platform_device *pdev)
@@ -7105,6 +7109,7 @@ static void msm_dai_q6_meta_mi2s_dev_remove(struct platform_device *pdev)
 
 static const struct snd_soc_component_driver msm_dai_q6_component = {
 	.name		= "msm-dai-q6-dev",
+	.legacy_dai_naming = 1,
 };
 
 static int msm_dai_q6_dev_probe(struct platform_device *pdev)
@@ -11674,6 +11679,7 @@ static struct snd_soc_dai_driver msm_dai_q6_tdm_dai[] = {
 
 static const struct snd_soc_component_driver msm_q6_tdm_dai_component = {
 	.name		= "msm-dai-q6-tdm",
+	.legacy_dai_naming = 1,
 };
 
 static int msm_dai_q6_tdm_dev_probe(struct platform_device *pdev)
@@ -12726,6 +12732,7 @@ static struct snd_soc_dai_driver msm_dai_q6_cdc_dma_dai[] = {
 
 static const struct snd_soc_component_driver msm_q6_cdc_dma_dai_component = {
 	.name = "msm-dai-cdc-dma-dev",
+	.legacy_dai_naming = 1,
 };
 
 /* DT related probe for each codec DMA interface device */

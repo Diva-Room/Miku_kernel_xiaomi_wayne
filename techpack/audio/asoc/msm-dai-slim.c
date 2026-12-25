@@ -411,6 +411,7 @@ static void msm_dai_slim_shutdown(struct snd_pcm_substream *stream,
 
 static const struct snd_soc_component_driver msm_dai_slim_component = {
 	.name		= "msm-dai-slim-cmpnt",
+	.legacy_dai_naming = 1,
 };
 
 static struct snd_soc_dai_ops msm_dai_slim_ops = {

@@ -211,6 +211,7 @@ static struct snd_soc_dai_driver msm_dai_stub_host_playback_rx_dai[] = {
 
 static const struct snd_soc_component_driver msm_dai_stub_component = {
 	.name		= "msm-dai-stub-dev",
+	.legacy_dai_naming = 1,
 };
 
 static int msm_dai_stub_dev_probe(struct platform_device *pdev)

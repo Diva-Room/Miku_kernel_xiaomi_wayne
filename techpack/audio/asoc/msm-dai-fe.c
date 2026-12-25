@@ -88,6 +88,7 @@ static struct snd_soc_dai_ops msm_fe_Multimedia_compr_dai_ops = {
 
 static const struct snd_soc_component_driver msm_fe_dai_component = {
 	.name		= "msm-dai-fe",
+	.legacy_dai_naming = 1,
 };
 
 static struct snd_soc_dai_driver msm_fe_dais[] = {
