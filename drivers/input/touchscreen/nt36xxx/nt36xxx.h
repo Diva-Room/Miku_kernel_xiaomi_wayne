@@ -164,6 +164,7 @@ struct nvt_ts_data {
 	uint8_t xbuf[1025];
 	struct mutex xbuf_lock;
 	bool irq_enabled;
+	bool gesture_irq_wake;
 	void *notifier_cookie;
 };
 

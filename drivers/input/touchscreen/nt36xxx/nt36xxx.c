@@ -43,6 +43,7 @@
 #endif
 
 #include "nt36xxx.h"
+#include <linux/mdss_io_util.h>
 #ifdef CONFIG_TOUCHSCREEN_COMMON
 #include <linux/input/tp_common.h>
 #endif
@@ -1854,6 +1855,7 @@ static int32_t nvt_ts_suspend(struct device *dev)
 
 #if WAKEUP_GESTURE
 	gesture = READ_ONCE(enable_gesture_mode);
+	mdss_panel_gesture_keep_power(gesture);
 	if (!gesture)
 		nvt_irq_enable(false);
 #else
@@ -1880,7 +1882,10 @@ static int32_t nvt_ts_suspend(struct device *dev)
 		buf[1] = 0x13;
 		CTP_I2C_WRITE(ts->client, I2C_FW_Address, buf, 2);
 
-		enable_irq_wake(ts->client->irq);
+		if (!ts->gesture_irq_wake) {
+			enable_irq_wake(ts->client->irq);
+			ts->gesture_irq_wake = true;
+		}
 
 		NVT_LOG("Enabled touch wakeup gesture\n");
 	} else {
@@ -1951,7 +1956,6 @@ static int32_t nvt_ts_resume(struct device *dev)
 #endif
 
 	// NT36772 IC due to no boot-load when RESX/TP_RESX
-	// nvt_bootloader_reset();
 	if (nvt_check_fw_reset_state(RESET_STATE_REK)) {
 		NVT_ERR("FW is not ready! Try to bootloader reset...\n");
 		nvt_bootloader_reset();
@@ -1960,15 +1964,14 @@ static int32_t nvt_ts_resume(struct device *dev)
 	}
 
 #if WAKEUP_GESTURE
-	if (gesture_mode_suspended) {
+	mdss_panel_gesture_keep_power(false);
+	if (ts->gesture_irq_wake) {
 		disable_irq_wake(ts->client->irq);
-		gesture_mode_suspended = false;
-	} else {
-		nvt_irq_enable(true);
+		ts->gesture_irq_wake = false;
 	}
-#else
-	nvt_irq_enable(true);
+	gesture_mode_suspended = false;
 #endif
+	nvt_irq_enable(true);
 
 #if NVT_TOUCH_ESD_PROTECT
 	nvt_esd_check_enable(false);
