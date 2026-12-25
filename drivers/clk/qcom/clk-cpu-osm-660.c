@@ -1996,16 +1996,17 @@ static void clk_osm_program_apm_regs(struct clk_osm *c)
 	clk_osm_write_reg(c, APM_APC_MODE_VAL, SEQ_REG(81));
 }
 
-static void clk_osm_program_mem_acc_regs(struct clk_osm *c)
+static int clk_osm_program_mem_acc_regs(struct clk_osm *c)
 {
 	struct osm_entry *table = c->osm_table;
-	int i, curr_level, j = 0;
+	int i, curr_level, j = 0, rc;
 	int mem_acc_level_map[MAX_MEM_ACC_LEVELS] = {0, 0, 0};
 	int threshold_vc[4];
 
 	curr_level = c->osm_table[0].spare_data;
 	for (i = 0; i < c->num_entries; i++) {
-		if (curr_level == MAX_MEM_ACC_LEVELS)
+		if (curr_level == MAX_MEM_ACC_LEVELS ||
+		    j >= MAX_MEM_ACC_LEVELS)
 			break;
 
 		if (c->osm_table[i].spare_data != curr_level) {
@@ -2015,10 +2016,22 @@ static void clk_osm_program_mem_acc_regs(struct clk_osm *c)
 		}
 	}
 
-	threshold_vc[0] = mem_acc_level_map[0];
-	threshold_vc[1] = mem_acc_level_map[0] + 1;
-	threshold_vc[2] = mem_acc_level_map[1];
-	threshold_vc[3] = mem_acc_level_map[1] + 1;
+	if (j == 0) {
+		threshold_vc[0] = MAX_VIRTUAL_CORNER;
+		threshold_vc[1] = MAX_VIRTUAL_CORNER;
+		threshold_vc[2] = MAX_VIRTUAL_CORNER;
+		threshold_vc[3] = MAX_VIRTUAL_CORNER;
+	} else if (j == 1) {
+		threshold_vc[0] = mem_acc_level_map[0];
+		threshold_vc[1] = mem_acc_level_map[0] + 1;
+		threshold_vc[2] = MAX_VIRTUAL_CORNER;
+		threshold_vc[3] = MAX_VIRTUAL_CORNER;
+	} else {
+		threshold_vc[0] = mem_acc_level_map[0];
+		threshold_vc[1] = mem_acc_level_map[0] + 1;
+		threshold_vc[2] = mem_acc_level_map[1];
+		threshold_vc[3] = mem_acc_level_map[1] + 1;
+	}
 
 	if (c->secure_init) {
 		clk_osm_write_reg(c, MEM_ACC_SEQ_CONST(1), SEQ_REG(51));
@@ -2041,9 +2054,12 @@ static void clk_osm_program_mem_acc_regs(struct clk_osm *c)
 			clk_osm_write_reg(c, c->apcs_mem_acc_cfg[i],
 					  MEM_ACC_SEQ_REG_CFG_START(i));
 	} else {
-		if (c->mem_acc_crossover_vc)
-			scm_io_write(c->pbases[OSM_BASE] + SEQ_REG(88),
-					c->mem_acc_crossover_vc);
+		if (c->mem_acc_crossover_vc) {
+			rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(88),
+						c->mem_acc_crossover_vc);
+			if (rc)
+				return rc;
+		}
 
 		/*
 		 * Use dynamic MEM ACC threshold voltage based value for the
@@ -2066,28 +2082,45 @@ static void clk_osm_program_mem_acc_regs(struct clk_osm *c)
 			}
 		}
 
-		scm_io_write(c->pbases[OSM_BASE] + SEQ_REG(55),
-						threshold_vc[0]);
-		scm_io_write(c->pbases[OSM_BASE] + SEQ_REG(56),
-						threshold_vc[1]);
-		scm_io_write(c->pbases[OSM_BASE] + SEQ_REG(57),
-						threshold_vc[2]);
-		scm_io_write(c->pbases[OSM_BASE] + SEQ_REG(58),
-						threshold_vc[3]);
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(55),
+					threshold_vc[0]);
+		if (rc)
+			return rc;
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(56),
+					threshold_vc[1]);
+		if (rc)
+			return rc;
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(57),
+					threshold_vc[2]);
+		if (rc)
+			return rc;
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(58),
+					threshold_vc[3]);
+		if (rc)
+			return rc;
 		/* SEQ_REG(49) = SEQ_REG(28) init by TZ */
 	}
 
 	/*
 	 * Program L_VAL corresponding to the first virtual
-	 * corner with MEM ACC level 3.
+	 * corner with MEM ACC level 3 when present in the LUT.
 	 */
-	for (i = 0; i < c->num_entries; i++)
-		if (threshold_vc[3] == table[i].virtual_corner)
-			scm_io_write(c->pbases[OSM_BASE] + SEQ_REG(32),
+	if (threshold_vc[3] < MAX_VIRTUAL_CORNER) {
+		for (i = 0; i < c->num_entries; i++) {
+			if (threshold_vc[3] == table[i].virtual_corner) {
+				rc = qcom_scm_io_writel(
+					c->pbases[OSM_BASE] + SEQ_REG(32),
 					L_VAL(table[i].freq_data));
+				if (rc)
+					return rc;
+			}
+		}
+	}
+
+	return 0;
 }
 
-void clk_osm_setup_sequencer(struct clk_osm *c)
+static void clk_osm_setup_sequencer(struct clk_osm *c)
 {
 	u32 i;
 
@@ -2303,8 +2336,10 @@ static void clk_osm_do_additional_setup(struct clk_osm *c,
 	clk_osm_setup_sequencer(&perfcl_clk);
 }
 
-static void clk_osm_apm_vc_setup(struct clk_osm *c)
+static int clk_osm_apm_vc_setup(struct clk_osm *c)
 {
+	int rc;
+
 	/*
 	 * APM crossover virtual corner corresponds to switching
 	 * voltage during APM transition. APM threshold virtual
@@ -2330,15 +2365,25 @@ static void clk_osm_apm_vc_setup(struct clk_osm *c)
 		if (c->apm_threshold_vc)
 			clk_osm_write_reg(c, c->apm_threshold_vc,
 						  SEQ_REG1_OFFSET);
-		scm_io_write(c->pbases[OSM_BASE] + SEQ_REG(72),
-					     c->apm_crossover_vc);
-		scm_io_write(c->pbases[OSM_BASE] + SEQ_REG(15),
-					     c->apm_threshold_vc);
-		scm_io_write(c->pbases[OSM_BASE] + SEQ_REG(31),
-				     c->apm_threshold_pre_vc);
-		scm_io_write(c->pbases[OSM_BASE] + SEQ_REG(76),
-				     0x39 | c->apm_threshold_vc << 6);
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(72),
+					c->apm_crossover_vc);
+		if (rc)
+			return rc;
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(15),
+					c->apm_threshold_vc);
+		if (rc)
+			return rc;
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(31),
+					c->apm_threshold_pre_vc);
+		if (rc)
+			return rc;
+		rc = qcom_scm_io_writel(c->pbases[OSM_BASE] + SEQ_REG(76),
+					0x39 | c->apm_threshold_vc << 6);
+		if (rc)
+			return rc;
 	}
+
+	return 0;
 }
 
 static irqreturn_t clk_osm_debug_irq_cb(int irq, void *data)
@@ -3296,12 +3341,28 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 	clk_osm_do_additional_setup(&perfcl_clk, pdev);
 
 	/* MEM-ACC Programming */
-	clk_osm_program_mem_acc_regs(&pwrcl_clk);
-	clk_osm_program_mem_acc_regs(&perfcl_clk);
+	rc = clk_osm_program_mem_acc_regs(&pwrcl_clk);
+	if (rc) {
+		dev_err(&pdev->dev, "Failed to program pwrcl MEM-ACC (%d)\n", rc);
+		goto exit;
+	}
+	rc = clk_osm_program_mem_acc_regs(&perfcl_clk);
+	if (rc) {
+		dev_err(&pdev->dev, "Failed to program perfcl MEM-ACC (%d)\n", rc);
+		goto exit;
+	}
 
 	/* Program APM crossover corners */
-	clk_osm_apm_vc_setup(&pwrcl_clk);
-	clk_osm_apm_vc_setup(&perfcl_clk);
+	rc = clk_osm_apm_vc_setup(&pwrcl_clk);
+	if (rc) {
+		dev_err(&pdev->dev, "Failed to setup pwrcl APM VCs (%d)\n", rc);
+		goto exit;
+	}
+	rc = clk_osm_apm_vc_setup(&perfcl_clk);
+	if (rc) {
+		dev_err(&pdev->dev, "Failed to setup perfcl APM VCs (%d)\n", rc);
+		goto exit;
+	}
 
 	rc = clk_osm_setup_irq(pdev, &pwrcl_clk, "pwrcl-irq");
 	if (rc)
