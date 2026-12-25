@@ -1115,15 +1115,14 @@ static const struct smb_init_register smb_init_seq[] = {
 	 * AUTO_RECHG_BIT - Enable automatic recharge when battery is full
 	 *                  0 = enabled
 	 * EN_ANALOG_DROP_IN_VBATT_BIT
-	 * CHARGER_INHIBIT_BIT - Inhibit charging based on battery voltage
-	 *                       instead of ??
+	 * CHARGER_INHIBIT_BIT - 0 = disabled (no inhibit threshold configured)
 	 */
 	{ .addr = CHGR_CFG2,
 	  .mask = CHG_EN_SRC_BIT | CHG_EN_POLARITY_BIT |
 		  PRETOFAST_TRANSITION_CFG_BIT | BAT_OV_ECC_BIT | I_TERM_BIT |
 		  AUTO_RECHG_BIT | EN_ANALOG_DROP_IN_VBATT_BIT |
 		  CHARGER_INHIBIT_BIT,
-	  .val = CHARGER_INHIBIT_BIT },
+	  .val = 0 },
 	/*
 	 * Set the enable command only once CHGR_CFG2 has selected software
 	 * control, or a charger its watchdog has disabled stays disabled.
