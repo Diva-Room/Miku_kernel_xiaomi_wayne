@@ -7,6 +7,26 @@
 #include <linux/delay.h>
 #include <linux/mdss_io_util.h>
 
+static bool mdss_gesture_keep_power;
+
+void mdss_panel_gesture_keep_power(bool enable)
+{
+	WRITE_ONCE(mdss_gesture_keep_power, enable);
+}
+EXPORT_SYMBOL_GPL(mdss_panel_gesture_keep_power);
+
+bool mdss_panel_gesture_keep_power_enabled(void)
+{
+	return READ_ONCE(mdss_gesture_keep_power);
+}
+EXPORT_SYMBOL_GPL(mdss_panel_gesture_keep_power_enabled);
+
+static bool dss_vreg_is_tddi_rail(const char *name)
+{
+	return !strcmp(name, "lab") || !strcmp(name, "ibb") ||
+	       !strcmp(name, "wqhd-vddio");
+}
+
 #define MAX_I2C_CMDS  16
 void dss_reg_w(struct dss_io_data *io, u32 offset, u32 value, u32 debug)
 {
@@ -179,6 +199,7 @@ int msm_dss_config_vreg(struct device *dev, struct dss_vreg *in_vreg,
 				}
 				regulator_put(curr_vreg->vreg);
 				curr_vreg->vreg = NULL;
+				curr_vreg->kept_on = false;
 			}
 		}
 	}
@@ -256,6 +277,8 @@ int msm_dss_enable_vreg(struct dss_vreg *in_vreg, int num_vreg, int enable)
 
 	if (enable) {
 		for (i = 0; i < num_vreg; i++) {
+			if (in_vreg[i].kept_on)
+				continue;
 			rc = PTR_ERR_OR_ZERO(in_vreg[i].vreg);
 			if (rc) {
 				DEV_ERR("%pS->%s: %s regulator error. rc=%d\n",
@@ -286,8 +309,16 @@ int msm_dss_enable_vreg(struct dss_vreg *in_vreg, int num_vreg, int enable)
 				goto disable_vreg;
 			}
 		}
+		for (i = 0; i < num_vreg; i++)
+			in_vreg[i].kept_on = false;
 	} else {
 		for (i = num_vreg-1; i >= 0; i--) {
+			if (READ_ONCE(mdss_gesture_keep_power) &&
+			    dss_vreg_is_tddi_rail(in_vreg[i].vreg_name)) {
+				in_vreg[i].kept_on = true;
+				continue;
+			}
+			in_vreg[i].kept_on = false;
 			if (in_vreg[i].pre_off_sleep)
 				usleep_range(in_vreg[i].pre_off_sleep * 1000,
 					in_vreg[i].pre_off_sleep * 1000);
@@ -310,6 +341,8 @@ disable_vreg:
 
 vreg_set_opt_mode_fail:
 	for (i--; i >= 0; i--) {
+		if (in_vreg[i].kept_on)
+			continue;
 		if (in_vreg[i].pre_off_sleep)
 			usleep_range(in_vreg[i].pre_off_sleep * 1000,
 				in_vreg[i].pre_off_sleep * 1000);

@@ -60,6 +60,7 @@ struct dss_vreg {
 	int post_off_sleep;
 	bool lp_disable_allowed;
 	bool disabled;
+	bool kept_on;
 };
 
 struct dss_gpio {
@@ -95,6 +96,8 @@ int mdss_prim_panel_fb_unblank(int timeout);
 bool mdss_panel_is_prim(void *fbinfo);
 bool mdss_prim_panel_is_dead(void);
 void mdss_panel_reset_skip_enable(bool enable);
+void mdss_panel_gesture_keep_power(bool enable);
+bool mdss_panel_gesture_keep_power_enabled(void);
 void mdss_dsi_ulps_enable(bool enable);
 void mdss_dsi_ulps_suspend_enable(bool enable);
 #else
@@ -112,6 +115,13 @@ static inline bool mdss_prim_panel_is_dead(void)
 }
 static inline void mdss_panel_reset_skip_enable(bool enable)
 {
+}
+static inline void mdss_panel_gesture_keep_power(bool enable)
+{
+}
+static inline bool mdss_panel_gesture_keep_power_enabled(void)
+{
+	return false;
 }
 static inline void mdss_dsi_ulps_enable(bool enable)
 {
