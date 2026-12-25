@@ -1368,6 +1368,8 @@ static int rpm_smd_clk_probe(struct platform_device *pdev)
 	}
 
 	for (i = 0; i < num_clks; i++) {
+		bool ce1_keep_on;
+
 		if (!rpm_smd_clks[i])
 			continue;
 
@@ -1375,8 +1377,17 @@ static int rpm_smd_clk_probe(struct platform_device *pdev)
 		if (ret)
 			goto err;
 
-		/* During handoff we force all clocks on */
-		rpm_smd_clks[i]->enabled = true;
+		ce1_keep_on = (desc == &rpm_clk_sdm660 ||
+			       desc == &rpm_clk_msm8998) &&
+			      rpm_smd_clks[i]->rpm_res_type == QCOM_SMD_RPM_CE_CLK;
+
+		/*
+		 * During handoff we force all clocks on. Keep CE1 out of
+		 * clk_disable_unused() on SDM660/MSM8998 so ACTIVE and SLEEP
+		 * handoff votes remain intact.
+		 */
+		if (!ce1_keep_on)
+			rpm_smd_clks[i]->enabled = true;
 	}
 
 	for (i = 0; i < desc->num_icc_clks; i++) {
