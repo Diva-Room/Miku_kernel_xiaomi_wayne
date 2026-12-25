@@ -295,7 +295,7 @@ static void ft5x46_noise_filter_delayed_work(struct work_struct *work)
 	struct delayed_work *delayed_work = to_delayed_work(work);
 	struct ft5x46_data *ft5x46 = container_of(delayed_work, struct ft5x46_data, noise_filter_delayed_work);
 
-	dev_info(ft5x46->dev, "ft5x46_noise_filter_delayed_work called\n");
+	dev_dbg(ft5x46->dev, "ft5x46_noise_filter_delayed_work called\n");
 	ft5x46_charger_state_changed(ft5x46);
 }
 
@@ -781,28 +781,6 @@ static int ft5x46_load_firmware(struct ft5x46_data *ft5x46,
 
 		ft5x46_wait_for_ready(ft5x46, (u8)((0x1000 + i) >> 8), (u8)((0x1000 + i) & 0xFF), 30, 1);
 	}
-#if 0
-	for (i = 0; i < firmware->size; i += length) {
-		length = min(FT5X0X_PACKET_LENGTH,
-				firmware->size - i);
-
-		packet.offset = cpu_to_be16(i);
-		packet.length = cpu_to_be16(length);
-
-		for (j = 0; j < length; j++) {
-			packet.payload[j] = firmware->data[i + j];
-			ecc ^= firmware->data[i + j];
-		}
-
-		error = ft5x46_send_block(ft5x46, &packet,
-					FT5X0X_PACKET_HEADER + length);
-		if (error)
-			return error;
-
-		ft5x46_wait_for_ready(ft5x46, (u8)((0x1000 + packet_num) >> 8), (u8)((0x1000 + packet_num) & 0xFF), 30, 1);
-		packet_num ++;
-	}
-#endif
 	dev_info(ft5x46->dev, "[FTS] step6a: Send data in 128 bytes chunk each time.\n");
 
 	/* step 6b: send the last bytes */
