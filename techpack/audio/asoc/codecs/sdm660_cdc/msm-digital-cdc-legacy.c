@@ -112,10 +112,15 @@ static int msm_digcdc_clock_control(bool flag)
 {
 	int ret = -EINVAL;
 	struct msm_asoc_mach_data *pdata = NULL;
-	struct msm_dig_priv *msm_dig_cdc =
-			snd_soc_component_get_drvdata(registered_digcodec);
+	struct msm_dig_priv *msm_dig_cdc;
 
+	if (!registered_digcodec || !registered_digcodec->card)
+		return 0;
+
+	msm_dig_cdc = snd_soc_component_get_drvdata(registered_digcodec);
 	pdata = snd_soc_card_get_drvdata(registered_digcodec->card);
+	if (!msm_dig_cdc || !pdata)
+		return 0;
 
 	if (flag) {
 		mutex_lock(&pdata->cdc_int_mclk0_mutex);
@@ -1086,13 +1091,17 @@ static int msm_dig_cdc_event_notify(struct notifier_block *block,
 {
 	enum dig_cdc_notify_event event = (enum dig_cdc_notify_event)val;
 	struct snd_soc_component *component = registered_digcodec;
-	struct msm_dig_priv *msm_dig_cdc =
-				snd_soc_component_get_drvdata(component);
+	struct msm_dig_priv *msm_dig_cdc;
 	struct msm_asoc_mach_data *pdata = NULL;
 	int ret = -EINVAL;
 	struct msm_cap_mode *capmode = NULL;
 
+	if (!component || !component->card)
+		return -EINVAL;
+	msm_dig_cdc = snd_soc_component_get_drvdata(component);
 	pdata = snd_soc_card_get_drvdata(component->card);
+	if (!msm_dig_cdc || !pdata)
+		return -EINVAL;
 
 	switch (event) {
 	case DIG_CDC_EVENT_CLK_ON:
@@ -1540,6 +1549,7 @@ static void msm_dig_cdc_soc_remove(struct snd_soc_component *component)
 		msm_dig_cdc->register_notifier(msm_dig_cdc->handle,
 					       &msm_dig_cdc->nblock,
 					       false);
+	registered_digcodec = NULL;
 	iounmap(msm_dig_cdc->dig_base);
 }
 
