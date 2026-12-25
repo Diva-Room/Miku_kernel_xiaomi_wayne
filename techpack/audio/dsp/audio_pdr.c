@@ -17,6 +17,7 @@ static struct pd_qmi_client_data audio_pdr_services[AUDIO_PDR_DOMAIN_MAX] = {
 };
 
 struct srcu_notifier_head audio_pdr_cb_list;
+static int audio_pdr_init_ret;
 
 static int audio_pdr_locator_callback(struct notifier_block *this,
 				      unsigned long opcode, void *data)
@@ -70,6 +71,8 @@ int audio_pdr_register(struct notifier_block *nb)
 		pr_err("%s: Notifier block is NULL\n", __func__);
 		return -EINVAL;
 	}
+	if (audio_pdr_init_ret < 0)
+		return audio_pdr_init_ret;
 	return srcu_notifier_chain_register(&audio_pdr_cb_list, nb);
 }
 EXPORT_SYMBOL(audio_pdr_register);
@@ -155,6 +158,7 @@ static int __init audio_pdr_late_init(void)
 		audio_pdr_services[AUDIO_PDR_DOMAIN_ADSP].client_name,
 		audio_pdr_services[AUDIO_PDR_DOMAIN_ADSP].service_name,
 		&audio_pdr_locator_nb);
+	audio_pdr_init_ret = ret;
 	if (ret < 0) {
 		pr_err("%s get_service_location failed ret %d\n",
 			__func__, ret);
