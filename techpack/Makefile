@@ -7,3 +7,4 @@ obj-$(CONFIG_ARCH_QCOM) += audio/
 obj-$(CONFIG_ARCH_QCOM) += display/
 obj-$(CONFIG_QCOM_KGSL) += graphics/
 obj-$(CONFIG_MSM_VIDC_3X_V4L2) += video/
+obj-$(CONFIG_MSMB_CAMERA) += camera/

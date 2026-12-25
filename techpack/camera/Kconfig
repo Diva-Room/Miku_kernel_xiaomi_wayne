@@ -1,4 +1,19 @@
 # SPDX-License-Identifier: GPL-2.0-only
+
+menuconfig MSMB_CAMERA
+	bool "Qualcomm MSM camera and video capture support"
+	depends on ARCH_QCOM && VIDEO_DEV && I2C
+	help
+	  Say Y here to enable selecting the video4linux camera and
+	  image signal processor driver for MSM platforms.
+
+config MSMB_CAMERA_DEBUG
+	bool "Qualcomm MSM camera debugging with printk"
+	depends on MSMB_CAMERA
+	help
+	  Enable printk debug messages for the legacy camera_v2 stack.
+
+if MSMB_CAMERA
 config MSM_CAMERA_SENSOR
 	    bool "QTI MSM camera sensor support"
 	    depends on MSMB_CAMERA
@@ -278,3 +293,5 @@ config MSM_SEC_CCI_DEBUG
 	help
 	  Enables simulation of secure camera for Secure CCI Realy
 	  debugging.
+
+endif # MSMB_CAMERA
