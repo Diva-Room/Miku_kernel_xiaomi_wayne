@@ -607,7 +607,7 @@ static void msm_isp_calculate_bandwidth(
 	}
 }
 
-#ifdef CONFIG_MSM_AVTIMER
+#if IS_ENABLED(CONFIG_MSM_AVTIMER)
 void msm_isp_start_avtimer(void)
 {
 	avcs_core_open();

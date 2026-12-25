@@ -1865,7 +1865,7 @@ int msm_isp_open_node(struct v4l2_subdev *sd, struct v4l2_subdev_fh *fh)
 	return 0;
 }
 
-#ifdef CONFIG_MSM_AVTIMER
+#if IS_ENABLED(CONFIG_MSM_AVTIMER)
 static void msm_isp_end_avtimer(void)
 {
 	avcs_core_disable_power_collapse(0);

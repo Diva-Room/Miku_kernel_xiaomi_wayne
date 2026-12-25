@@ -23,7 +23,7 @@
 #define ISP_SOF_DEBUG_COUNT 0
 #define OTHER_VFE(vfe_id) (vfe_id == ISP_VFE0 ? ISP_VFE1 : ISP_VFE0)
 
-#ifdef CONFIG_MSM_AVTIMER
+#if IS_ENABLED(CONFIG_MSM_AVTIMER)
 static struct avtimer_fptr_t avtimer_func;
 #endif
 static void msm_isp_reload_ping_pong_offset(
@@ -1263,7 +1263,7 @@ static void msm_isp_calculate_bandwidth(
 	}
 }
 
-#ifdef CONFIG_MSM_AVTIMER
+#if IS_ENABLED(CONFIG_MSM_AVTIMER)
 /**
  * msm_isp_set_avtimer_fptr() - Set avtimer function pointer
  * @avtimer: struct of type avtimer_fptr_t to hold function pointer.

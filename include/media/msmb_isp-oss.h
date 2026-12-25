@@ -44,7 +44,7 @@ struct msm_isp32_event_data32 {
 };
 
 #endif
-#ifdef CONFIG_MSM_AVTIMER
+#if IS_ENABLED(CONFIG_MSM_AVTIMER)
 struct avtimer_fptr_t {
 	int (*fptr_avtimer_open)(void);
 	int (*fptr_avtimer_enable)(int enable);
