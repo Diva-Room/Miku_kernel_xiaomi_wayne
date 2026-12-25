@@ -1571,14 +1571,19 @@ static int clk_osm_setup_hw_table(struct clk_osm *c)
 static int clk_osm_resolve_open_loop_voltages(struct clk_osm *c)
 {
 	struct regulator *regulator = c->vdd_reg;
-	u32 vc, mv;
-	int i;
+	u32 vc;
+	int uv, i;
 
 	for (i = 0; i < OSM_TABLE_SIZE; i++) {
 		vc = c->osm_table[i].virtual_corner + 1;
-		/* Voltage is in uv. Convert to mv */
-		mv = regulator_list_corner_voltage(regulator, vc) / 1000;
-		c->osm_table[i].open_loop_volt = mv;
+		uv = regulator_list_corner_voltage(regulator, vc);
+		if (uv < 0) {
+			pr_err("Failed to resolve voltage for virtual corner %u (%d)\n",
+			       vc, uv);
+			return uv;
+		}
+		/* Voltage is in uV. Convert to mV. */
+		c->osm_table[i].open_loop_volt = uv / 1000;
 	}
 
 	return 0;
@@ -1592,7 +1597,7 @@ static int clk_osm_resolve_crossover_corners(struct clk_osm *c,
 	int count, vc, i, apm_threshold;
 	int mem_acc_threshold = 0;
 	int rc = 0;
-	u32 corner_volt;
+	int corner_volt;
 
 	rc = of_property_read_u32(pdev->dev.of_node,
 				  "qcom,apm-threshold-voltage",
@@ -1634,6 +1639,8 @@ static int clk_osm_resolve_crossover_corners(struct clk_osm *c,
 	for (i = 0; i < OSM_TABLE_SIZE; i++) {
 		vc = c->osm_table[i].virtual_corner + 1;
 		corner_volt = regulator_list_corner_voltage(regulator, vc);
+		if (corner_volt < 0)
+			return corner_volt;
 
 		if (corner_volt >= apm_threshold) {
 			c->apm_threshold_vc = c->osm_table[i].virtual_corner;
@@ -1663,6 +1670,8 @@ static int clk_osm_resolve_crossover_corners(struct clk_osm *c,
 			vc = c->osm_table[i].virtual_corner + 1;
 			corner_volt =
 				regulator_list_corner_voltage(regulator, vc);
+			if (corner_volt < 0)
+				return corner_volt;
 
 			if (corner_volt >= mem_acc_threshold) {
 				c->mem_acc_threshold_vc
