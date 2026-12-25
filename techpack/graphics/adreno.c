@@ -765,8 +765,13 @@ _get_gpu_core_standard(struct platform_device *pdev, u32 *chipid)
 		return NULL;
 
 	for (i = 0; i < ARRAY_SIZE(adreno_gpulist); i++) {
-		if (adreno_gpulist[i]->chipid == lookup_chipid) {
-			*chipid = adreno_gpulist[i]->chipid;
+		if (adreno_gpulist[i]->chipid == lookup_chipid ||
+		    (!adreno_gpulist[i]->chipid &&
+		     core == adreno_gpulist[i]->core &&
+		     _rev_match(major, adreno_gpulist[i]->major) &&
+		     _rev_match(minor, adreno_gpulist[i]->minor) &&
+		     _rev_match(patchid, adreno_gpulist[i]->patchid))) {
+			*chipid = lookup_chipid;
 			return adreno_gpulist[i];
 		}
 	}
@@ -985,8 +990,7 @@ static int adreno_setup_speedbin(struct kgsl_device *device)
 
 			gpudev->read_speedbin(adreno_dev, &speedbin);
 		} else {
-			device->speed_bin = 0;
-			return 0;
+			speedbin = 0;
 		}
 	} else if (ret)
 		return ret;
@@ -997,7 +1001,10 @@ static int adreno_setup_speedbin(struct kgsl_device *device)
 	if (!node)
 		return 0;
 
-	supp_hw = fuse_to_supp_hw(gpucore, device->speed_bin);
+	if (!gpucore->speedbins)
+		supp_hw = BIT(0);
+	else
+		supp_hw = fuse_to_supp_hw(gpucore, device->speed_bin);
 
 	if (supp_hw == UINT_MAX) {
 		dev_err(&pdev->dev,
@@ -1217,6 +1224,7 @@ static int adreno_parse_ib_votes(struct kgsl_device *device,
 		if (i == pwr->ddr_table_count) {
 			dev_err(device->dev, "%pOF: bus_freq %u not found in ddr_table\n",
 				child, bus_freq);
+			of_node_put(child);
 			return -EINVAL;
 		}
 
@@ -1224,6 +1232,14 @@ static int adreno_parse_ib_votes(struct kgsl_device *device,
 		level->bus_min = i;
 		level->bus_max = i;
 
+		of_node_put(child);
+		return 0;
+	}
+
+	if (!of_property_present(device->pdev->dev.of_node, "interconnects")) {
+		level->bus_freq = 0;
+		level->bus_min = 0;
+		level->bus_max = 0;
 		of_node_put(child);
 		return 0;
 	}
@@ -1272,7 +1288,8 @@ static int adreno_of_parse_pwrlevels(struct adreno_device *adreno_dev)
 	int ret;
 
 	/* Only handle the core clock for no GMU and RGMU targets */
-	if (is_gmu_wrapper_available() || ADRENO_GPUREV(adreno_dev) == ADRENO_REV_A612) {
+	if (is_gmu_wrapper_available() || adreno_is_a5xx(adreno_dev) ||
+	    ADRENO_GPUREV(adreno_dev) == ADRENO_REV_A612) {
 		/*
 		 * This can only be done before devm_pm_opp_of_add_table(), or
 		 * dev_pm_opp_set_config() will WARN_ON()
@@ -1488,62 +1505,6 @@ static int adreno_of_get_power(struct adreno_device *adreno_dev,
 	return 0;
 }
 
-/* Read the fuse through the new and fancy nvmem method */
-static int adreno_read_fuse(struct platform_device *pdev, const char *fuse)
-{
-	struct nvmem_cell *cell = nvmem_cell_get(&pdev->dev, fuse);
-	int ret = PTR_ERR_OR_ZERO(cell);
-	void *buf;
-	int val = 0;
-	size_t len;
-
-	if (ret) {
-		if (ret == -ENOENT)
-			return 0;
-
-		return ret;
-	}
-
-	buf = nvmem_cell_read(cell, &len);
-	nvmem_cell_put(cell);
-
-	if (IS_ERR(buf))
-		return PTR_ERR(buf);
-
-	memcpy(&val, buf, min(len, sizeof(val)));
-	kfree(buf);
-
-	return val;
-}
-
-static void adreno_read_soc_code(struct kgsl_device *device)
-{
-	int feature_code, pcode;
-	bool internal_sku;
-
-	feature_code = max_t(int, socinfo_get_feature_code(), SOCINFO_FC_UNKNOWN);
-	internal_sku = (((feature_code >= SOCINFO_FC_W0) &&
-			(feature_code < SOCINFO_FC_SUBPART_RESERVE)) ||
-			((feature_code >= SOCINFO_FC_Y0) &&
-			(feature_code < SOCINFO_FC_INT_RESERVE)));
-
-	/* Pcode is significant only for internal SKUs */
-	pcode = internal_sku ? max_t(int, socinfo_get_pcode(), SOCINFO_PCODE_UNKNOWN) :
-			SOCINFO_PCODE_UNKNOWN;
-
-	device->soc_code = FIELD_PREP(GENMASK(31, 16), pcode) |
-				FIELD_PREP(GENMASK(15, 0), feature_code);
-
-	/* Override soc_code and speed_bin for internal feature codes only */
-	if (internal_sku) {
-		if (kgsl_gpu_sku_override != U32_MAX)
-			device->soc_code = kgsl_gpu_sku_override;
-
-		if (kgsl_gpu_speed_bin_override != U32_MAX)
-			device->speed_bin = kgsl_gpu_speed_bin_override;
-	}
-}
-
 static int adreno_read_gpu_model_fuse(struct platform_device *pdev)
 {
 	struct nvmem_cell *cell = nvmem_cell_get(&pdev->dev, "gpu_model");
@@ -1662,7 +1623,7 @@ static u32 adreno_get_vk_device_id(struct kgsl_device *device)
 	return device_id;
 }
 
-#if IS_ENABLED(CONFIG_QCOM_LLCC)
+#if IS_REACHABLE(CONFIG_QCOM_LLCC)
 static int adreno_probe_llcc(struct adreno_device *adreno_dev,
 		struct platform_device *pdev)
 {
@@ -2054,13 +2015,21 @@ static void adreno_init_mal(struct adreno_device *adreno_dev)
 #if (KERNEL_VERSION(6, 17, 0) <= LINUX_VERSION_CODE)
 static int adreno_init_ubwc(struct adreno_device *adreno_dev)
 {
-	struct qcom_ubwc_cfg_data *cfg = qcom_ubwc_config_get_data();
+	const struct qcom_ubwc_cfg_data *cfg = qcom_ubwc_config_get_data();
 	struct kgsl_device *device = KGSL_DEVICE(adreno_dev);
+	u32 ubwc_mode;
+	int ret = 0;
+
+	if (IS_ERR(cfg)) {
+		if (PTR_ERR(cfg) == -EPROBE_DEFER)
+			return -EPROBE_DEFER;
+		cfg = NULL;
+	}
+
 	/* Extract the UBWC major version from ubwc_enc_version[31:28].
 	 * If cfg is NULL, default to KGSL_UBWC_NONE.
 	 */
-	u32 ubwc_mode = cfg ? cfg->ubwc_enc_version >> 28 : KGSL_UBWC_NONE;
-	int ret = 0;
+	ubwc_mode = cfg ? cfg->ubwc_enc_version >> 28 : KGSL_UBWC_NONE;
 
 	if (ubwc_mode != KGSL_UBWC_NONE) {
 		adreno_dev->ubwc_cfg_data = cfg;
@@ -2094,6 +2063,12 @@ static int adreno_init_ubwc(struct adreno_device *adreno_dev)
 }
 #endif
 
+static bool adreno_use_direct_probe(struct device_node *node)
+{
+	return is_gmu_wrapper_available() ||
+		of_device_is_compatible(node, "qcom,adreno");
+}
+
 static int adreno_bind_components(struct device *dev)
 {
 	/*
@@ -2101,7 +2076,7 @@ static int adreno_bind_components(struct device *dev)
 	 * Note: with standard DT bindings, there are no components to bind
 	 * for no GMU targets, so skip invoking component_bind_all in this case.
 	 */
-	if (!is_gmu_wrapper_available())
+	if (!adreno_use_direct_probe(dev->of_node))
 		return component_bind_all(dev, NULL);
 
 	return 0;
@@ -2340,14 +2315,17 @@ int adreno_device_probe(struct platform_device *pdev,
 	return 0;
 
 err_unbind:
-	component_unbind_all(dev, NULL);
+	if (!adreno_use_direct_probe(dev->of_node))
+		component_unbind_all(dev, NULL);
 
 err_remove_llcc:
+#if IS_REACHABLE(CONFIG_QCOM_LLCC)
 	if (!IS_ERR_OR_NULL(adreno_dev->gpu_llc_slice))
 		llcc_slice_putd(adreno_dev->gpu_llc_slice);
 
 	if (!IS_ERR_OR_NULL(adreno_dev->gpuhtw_llc_slice))
 		llcc_slice_putd(adreno_dev->gpuhtw_llc_slice);
+#endif
 
 err_bus_close:
 	kgsl_bus_close(device);
@@ -2424,6 +2402,7 @@ static void adreno_unbind(struct device *dev)
 	adreno_profile_close(adreno_dev);
 
 	/* Release the system cache slice descriptor */
+#if IS_REACHABLE(CONFIG_QCOM_LLCC)
 	if (!IS_ERR_OR_NULL(adreno_dev->gpu_llc_slice))
 		llcc_slice_putd(adreno_dev->gpu_llc_slice);
 
@@ -2432,6 +2411,7 @@ static void adreno_unbind(struct device *dev)
 
 	if (!IS_ERR_OR_NULL(adreno_dev->gpumv_llc_slice))
 		llcc_slice_putd(adreno_dev->gpumv_llc_slice);
+#endif
 
 	kgsl_pwrscale_close(device);
 
@@ -2440,7 +2420,8 @@ static void adreno_unbind(struct device *dev)
 
 	kgsl_device_platform_remove(device);
 
-	component_unbind_all(dev, NULL);
+	if (!adreno_use_direct_probe(dev->of_node))
+		component_unbind_all(dev, NULL);
 
 	kgsl_bus_close(device);
 	device->pdev = NULL;
@@ -2779,39 +2760,11 @@ void adreno_get_bus_counters(struct adreno_device *adreno_dev)
 		KGSL_PERFCOUNTER_GROUP_VBIF_PWR, 0,
 		&adreno_dev->starved_ram_lo, NULL);
 
-	/* Target has GBIF */
-	if (adreno_is_gen8(adreno_dev) || adreno_is_gen7(adreno_dev) ||
-		(adreno_is_a6xx(adreno_dev) && !adreno_is_a630(adreno_dev))) {
-		ret |= adreno_perfcounter_kernel_get(adreno_dev,
-			KGSL_PERFCOUNTER_GROUP_VBIF_PWR, 1,
-			&adreno_dev->starved_ram_lo_ch1, NULL);
-
-		ret |= adreno_perfcounter_kernel_get(adreno_dev,
-			KGSL_PERFCOUNTER_GROUP_VBIF,
-			GBIF_AXI0_READ_DATA_TOTAL_BEATS,
-			&adreno_dev->ram_cycles_lo, NULL);
-
-		ret |= adreno_perfcounter_kernel_get(adreno_dev,
-			KGSL_PERFCOUNTER_GROUP_VBIF,
-			GBIF_AXI1_READ_DATA_TOTAL_BEATS,
-			&adreno_dev->ram_cycles_lo_ch1_read, NULL);
-
-		ret |= adreno_perfcounter_kernel_get(adreno_dev,
-			KGSL_PERFCOUNTER_GROUP_VBIF,
-			GBIF_AXI0_WRITE_DATA_TOTAL_BEATS,
-			&adreno_dev->ram_cycles_lo_ch0_write, NULL);
-
-		ret |= adreno_perfcounter_kernel_get(adreno_dev,
-			KGSL_PERFCOUNTER_GROUP_VBIF,
-			GBIF_AXI1_WRITE_DATA_TOTAL_BEATS,
-			&adreno_dev->ram_cycles_lo_ch1_write, NULL);
-	} else {
-		/* VBIF DDR cycles */
-		ret |= adreno_perfcounter_kernel_get(adreno_dev,
-			KGSL_PERFCOUNTER_GROUP_VBIF,
-			VBIF_AXI_TOTAL_BEATS,
-			&adreno_dev->ram_cycles_lo, NULL);
-	}
+	/* VBIF DDR cycles */
+	ret |= adreno_perfcounter_kernel_get(adreno_dev,
+		KGSL_PERFCOUNTER_GROUP_VBIF,
+		VBIF_AXI_TOTAL_BEATS,
+		&adreno_dev->ram_cycles_lo, NULL);
 
 	if (ret)
 		dev_err(KGSL_DEVICE(adreno_dev)->dev,
@@ -3855,7 +3808,10 @@ bool adreno_gx_is_on(struct adreno_device *adreno_dev)
 {
 	const struct adreno_gpudev *gpudev  = ADRENO_GPU_DEVICE(adreno_dev);
 
-	return gpudev->gx_is_on(adreno_dev);
+	if (gpudev->gx_is_on)
+		return gpudev->gx_is_on(adreno_dev);
+
+	return true;
 }
 
 void adreno_profile_submit_time(struct adreno_submit_time *time)
@@ -4482,6 +4438,9 @@ static int adreno_interconnect_bus_set(struct adreno_device *adreno_dev,
 	struct kgsl_device *device = KGSL_DEVICE(adreno_dev);
 	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
 
+	if (!pwr->icc_path || !pwr->ddr_table)
+		return 0;
+
 	if ((level == pwr->cur_buslevel) && (ab == pwr->cur_ab))
 		return 0;
 
@@ -4822,7 +4781,7 @@ static int adreno_probe(struct platform_device *pdev)
 	 * from adreno_component_match list for no GMU targets. Invoke
 	 * adreno_bind directly in this case.
 	 */
-	if (is_gmu_wrapper_available())
+	if (adreno_use_direct_probe(pdev->dev.of_node))
 		return adreno_bind(&pdev->dev);
 
 	adreno_add_components(&pdev->dev, &match, matches);
@@ -4837,7 +4796,7 @@ static int adreno_probe(struct platform_device *pdev)
 #if (KERNEL_VERSION(6, 10, 0) <= LINUX_VERSION_CODE)
 static void adreno_remove(struct platform_device *pdev)
 {
-	if (is_gmu_wrapper_available())
+	if (adreno_use_direct_probe(pdev->dev.of_node))
 		adreno_unbind(&pdev->dev);
 	else
 		component_master_del(&pdev->dev, &adreno_ops);
@@ -4845,7 +4804,7 @@ static void adreno_remove(struct platform_device *pdev)
 #else
 static int adreno_remove(struct platform_device *pdev)
 {
-	if (is_gmu_wrapper_available())
+	if (adreno_use_direct_probe(pdev->dev.of_node))
 		adreno_unbind(&pdev->dev);
 	else
 		component_master_del(&pdev->dev, &adreno_ops);

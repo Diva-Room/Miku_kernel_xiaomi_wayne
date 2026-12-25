@@ -15,7 +15,7 @@
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
 #include <linux/thermal.h>
-#include <linux/msm_kgsl.h>
+#include "include/linux/msm_kgsl.h"
 #include <linux/units.h>
 #include <linux/version.h>
 #include <soc/qcom/dcvs.h>
@@ -1463,10 +1463,23 @@ int kgsl_pwrctrl_enable_cx_gdsc(struct kgsl_device *device)
 int kgsl_pwrctrl_enable_gx_gdsc(struct kgsl_device *device)
 {
 	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
+	struct kgsl_iommu *iommu = KGSL_IOMMU(device);
 	int ret;
 
-	if (!pwr->gx_regulator && !pwr->gx_pd)
+	if (!pwr->gx_regulator && !pwr->gx_pd) {
+		if (iommu->smmu_vir_cx_pd) {
+			ret = pm_runtime_resume_and_get(&device->pdev->dev);
+			if (ret < 0)
+				return ret;
+
+			ret = pm_runtime_resume_and_get(iommu->smmu_vir_cx_pd);
+			if (ret < 0) {
+				pm_runtime_put_sync(&device->pdev->dev);
+				return ret;
+			}
+		}
 		return 0;
+	}
 
 	if (pwr->gx_regulator)
 		ret = regulator_enable(pwr->gx_regulator);
@@ -1499,10 +1512,16 @@ void kgsl_pwrctrl_disable_cx_gdsc(struct kgsl_device *device)
 void kgsl_pwrctrl_disable_gx_gdsc(struct kgsl_device *device)
 {
 	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
+	struct kgsl_iommu *iommu = KGSL_IOMMU(device);
 	int ret;
 
-	if (!pwr->gx_regulator && !pwr->gx_pd)
+	if (!pwr->gx_regulator && !pwr->gx_pd) {
+		if (iommu->smmu_vir_cx_pd) {
+			pm_runtime_put_sync(iommu->smmu_vir_cx_pd);
+			pm_runtime_put_sync(&device->pdev->dev);
+		}
 		return;
+	}
 
 	if (pwr->gx_regulator)
 		ret = kgsl_regulator_disable_wait(pwr->gx_regulator, GX_GDSC_TIMEOUT_MS);

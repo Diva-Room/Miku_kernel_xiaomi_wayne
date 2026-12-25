@@ -7,6 +7,7 @@
 #include <linux/bitfield.h>
 #include <linux/compat.h>
 #include <linux/io.h>
+#include <linux/of_address.h>
 #include <linux/of_device.h>
 #include <linux/of_platform.h>
 #include <linux/scatterlist.h>
@@ -1456,12 +1457,12 @@ static bool _kgsl_smmu_aperture_scm_available(void)
 #else
 static int _kgsl_set_smmu_aperture(u32 num_context_bank)
 {
-	return qcom_scm_kgsl_set_smmu_aperture(num_context_bank);
+	return -EOPNOTSUPP;
 }
 
 static bool _kgsl_smmu_aperture_scm_available(void)
 {
-	return true;
+	return false;
 }
 #endif
 
@@ -1763,10 +1764,11 @@ static void kgsl_iommu_close(struct kgsl_mmu *mmu)
 		kgsl_guard_page = NULL;
 	}
 
-	if (iommu->smmu_vir_cx_pd && pm_runtime_enabled(iommu->smmu_vir_cx_pd)) {
-		pm_runtime_disable(iommu->smmu_vir_cx_pd);
+	if (iommu->smmu_vir_cx_pd) {
+		if (pm_runtime_enabled(iommu->smmu_vir_cx_pd))
+			pm_runtime_disable(iommu->smmu_vir_cx_pd);
 		dev_pm_domain_detach(iommu->smmu_vir_cx_pd, false);
-		kfree(iommu->smmu_vir_cx_pd);
+		device_unregister(iommu->smmu_vir_cx_pd);
 		iommu->smmu_vir_cx_pd = NULL;
 	} else if (pm_runtime_enabled(&iommu->pdev->dev))
 		pm_runtime_disable(&iommu->pdev->dev);
@@ -2662,9 +2664,7 @@ err_domain_free:
 err_device_put:
 	platform_device_put(pdev);
 	context->pdev = NULL;
-err_node_put:
 	of_node_put(node);
-err:
 	return ret;
 }
 
@@ -2962,8 +2962,12 @@ err_device_put:
 	context->pdev = NULL;
 err_node_put:
 	of_node_put(node);
-err:
 	return ret;
+}
+
+static void kgsl_virt_dev_release(struct device *dev)
+{
+	kfree(dev);
 }
 
 int kgsl_iommu_probe_standard(struct kgsl_device *device, struct platform_device *pdev)
@@ -2974,7 +2978,7 @@ int kgsl_iommu_probe_standard(struct kgsl_device *device, struct platform_device
 	struct kgsl_mmu *mmu = &device->mmu;
 	struct kgsl_iommu_pt *pt;
 	struct of_phandle_args args;
-	u32 val[4];
+	struct resource smmu_res;
 	int ret;
 
 	node = pdev->dev.of_node;
@@ -3004,23 +3008,28 @@ int kgsl_iommu_probe_standard(struct kgsl_device *device, struct platform_device
 		goto err;
 	}
 
+	virt_dev->release = kgsl_virt_dev_release;
 	dev_set_name(virt_dev, "genpd:kgsl_cx_pd");
 	ret = device_register(virt_dev);
-	if (ret)
+	if (ret) {
+		put_device(virt_dev);
+		virt_dev = NULL;
 		goto err;
+	}
 
 	ret = of_parse_phandle_with_fixed_args(smmu_node, "power-domains", 1, 0, &args);
 	if (ret)
 		goto err;
 
 	ret = of_genpd_add_device(&args, virt_dev);
+	of_node_put(args.np);
 	if (ret)
 		goto err;
 
 	pm_runtime_enable(virt_dev);
 
 	/* Map IOMMU register range from smmu node to virtual memory */
-	ret = of_property_read_u32_array(smmu_node, "reg", val, 4);
+	ret = of_address_to_resource(smmu_node, 0, &smmu_res);
 	if (ret) {
 		dev_err(&device->pdev->dev,
 			"%pOF: Unable to read KGSL IOMMU register range\n",
@@ -3028,7 +3037,8 @@ int kgsl_iommu_probe_standard(struct kgsl_device *device, struct platform_device
 		goto err;
 	}
 
-	iommu->regbase = devm_ioremap(&device->pdev->dev, val[1], val[3]);
+	iommu->regbase = devm_ioremap(&device->pdev->dev, smmu_res.start,
+				      resource_size(&smmu_res));
 	if (!iommu->regbase) {
 		dev_err(&device->pdev->dev, "Couldn't map IOMMU registers\n");
 		ret = -ENOMEM;
@@ -3040,13 +3050,6 @@ int kgsl_iommu_probe_standard(struct kgsl_device *device, struct platform_device
 	iommu->smmu_vir_cx_pd = virt_dev;
 
 	/* Retrieve and initialize IOMMU clocks from smmu node. */
-	iommu->clks = devm_kcalloc(&pdev->dev, ARRAY_SIZE(kgsl_iommu_clocks),
-				sizeof(*iommu->clks), GFP_KERNEL);
-	if (!iommu->clks) {
-		ret = -ENOMEM;
-		goto err;
-	}
-
 	if (!of_parse_phandle_with_args(node, "iommus", "#iommu-cells", 0, &args)) {
 		struct device_node *iommu_np = args.np;
 		struct platform_device *iommu_pdev = of_find_device_by_node(iommu_np);
@@ -3081,6 +3084,7 @@ int kgsl_iommu_probe_standard(struct kgsl_device *device, struct platform_device
 		set_bit(KGSL_MMU_IOPGTABLE, &mmu->features);
 
 	/* Setup iommu default non secure context */
+	of_node_get(node);
 	ret = kgsl_iommu_setup_context_standard(mmu, node, &iommu->user_context,
 		"gfx3d_user", kgsl_iommu_default_fault_handler);
 	if (ret)
@@ -3094,8 +3098,10 @@ int kgsl_iommu_probe_standard(struct kgsl_device *device, struct platform_device
 	}
 
 	/* If IOPGTABLE isn't enabled then we are done */
-	if (!test_bit(KGSL_MMU_IOPGTABLE, &mmu->features))
+	if (!test_bit(KGSL_MMU_IOPGTABLE, &mmu->features)) {
+		of_node_put(smmu_node);
 		return 0;
+	}
 
 	pt = to_iommu_pt(mmu->defaultpagetable);
 
@@ -3125,8 +3131,9 @@ err:
 	if (virt_dev) {
 		if (pm_runtime_enabled(virt_dev))
 			pm_runtime_disable(virt_dev);
+		dev_pm_domain_detach(virt_dev, false);
 		device_unregister(virt_dev);
-		kfree(virt_dev);
+		iommu->smmu_vir_cx_pd = NULL;
 	}
 
 	kmem_cache_destroy(addr_entry_cache);
