@@ -35,6 +35,7 @@
 #include <linux/interrupt.h>
 #include <linux/pinctrl/consumer.h>
 #include <linux/regulator/consumer.h>
+#include <linux/mdss_io_util.h>
 #include "synaptics_tcm_core.h"
 
 /* #define RESET_ON_RESUME */
@@ -2997,6 +2998,7 @@ mod_resume:
 	retval = 0;
 
 exit:
+	mdss_panel_gesture_keep_power(false);
 	tcm_hcd->gesture_suspended = false;
 	tcm_hcd->in_suspend = false;
 
@@ -3171,6 +3173,7 @@ static int syna_tcm_early_suspend(struct device *dev)
 		return 0;
 
 	tcm_hcd->gesture_suspended = READ_ONCE(tcm_hcd->wakeup_gesture_enabled);
+	mdss_panel_gesture_keep_power(tcm_hcd->gesture_suspended);
 
 	tcm_hcd->update_watchdog(tcm_hcd, false);
 
@@ -3218,7 +3221,8 @@ static int syna_tcm_fb_notifier_cb(struct notifier_block *nb,
 	struct syna_tcm_hcd *tcm_hcd =
 			container_of(nb, struct syna_tcm_hcd, fb_notifier);
 
-	if (!evdata || !evdata->data || !tcm_hcd)
+	if (!evdata || !evdata->data || !tcm_hcd ||
+			!mdss_panel_is_prim(evdata->info))
 		return 0;
 
 	transition = (int *)evdata->data;
