@@ -259,8 +259,22 @@ static int __acquire_regulator(struct regulator_info *rinfo)
 {
 	int rc = 0;
 
-	if (rinfo->pd_dev)
-		return 0;
+	if (rinfo->pd_dev) {
+		if (rinfo->has_hw_power_collapse) {
+			rc = dev_pm_genpd_set_hwmode(rinfo->pd_dev, false);
+			if (rc == -EOPNOTSUPP)
+				rc = 0;
+			else if (rc)
+				dprintk(VIDC_WARN,
+					"Failed to acquire domain control: %s (%d)\n",
+					rinfo->name, rc);
+			else
+				dprintk(VIDC_DBG,
+					"Acquire domain control from HW: %s\n",
+					rinfo->name);
+		}
+		return rc;
+	}
 
 	if (rinfo->has_hw_power_collapse) {
 		rc = regulator_set_mode(rinfo->regulator,
@@ -296,8 +310,22 @@ static int __hand_off_regulator(struct regulator_info *rinfo)
 {
 	int rc = 0;
 
-	if (rinfo->pd_dev)
-		return 0;
+	if (rinfo->pd_dev) {
+		if (rinfo->has_hw_power_collapse) {
+			rc = dev_pm_genpd_set_hwmode(rinfo->pd_dev, true);
+			if (rc == -EOPNOTSUPP)
+				rc = 0;
+			else if (rc)
+				dprintk(VIDC_WARN,
+					"Failed to hand off domain control: %s (%d)\n",
+					rinfo->name, rc);
+			else
+				dprintk(VIDC_DBG,
+					"Hand off domain control to HW: %s\n",
+					rinfo->name);
+		}
+		return rc;
+	}
 
 	if (rinfo->has_hw_power_collapse) {
 		rc = regulator_set_mode(rinfo->regulator,
@@ -4196,6 +4224,8 @@ fail_enable_gdsc:
 
 static void __venus_power_off(struct venus_hfi_device *device, bool halt_axi)
 {
+	struct regulator_info *rinfo;
+
 	if (!device->power_enabled)
 		return;
 
@@ -4208,6 +4238,11 @@ static void __venus_power_off(struct venus_hfi_device *device, bool halt_axi)
 	 */
 	if (halt_axi && __halt_axi(device))
 		dprintk(VIDC_WARN, "Failed to halt AXI\n");
+
+	venus_hfi_for_each_regulator_reverse(device, rinfo) {
+		if (rinfo->pd_dev && rinfo->has_hw_power_collapse)
+			__acquire_regulator(rinfo);
+	}
 
 	__disable_unprepare_clks(device);
 	if (__disable_regulators(device))

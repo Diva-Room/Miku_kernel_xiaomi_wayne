@@ -981,8 +981,11 @@ static int msm_vidc_load_regulator_table(
 			rc = -ENOMEM;
 			goto err_reg_name_alloc;
 		}
-		rinfo->has_hw_power_collapse = false;
-		dprintk(VIDC_DBG, "Found power-domain %s\n", rinfo->name);
+		rinfo->has_hw_power_collapse = !strncmp(rinfo->name,
+				"venus-core", strlen("venus-core"));
+		dprintk(VIDC_DBG, "Found power-domain %s: h/w collapse = %s\n",
+				rinfo->name,
+				rinfo->has_hw_power_collapse ? "yes" : "no");
 	}
 
 	for_each_property_of_node(domains_parent_node, domains_property) {
