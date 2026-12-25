@@ -201,6 +201,7 @@ int kgsl_bus_init(struct kgsl_device *device, struct platform_device *pdev)
 	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
 	int count;
 	int ddr = kgsl_get_ddrtype();
+	bool from_opp = false;
 
 	if (!of_property_present(pdev->dev.of_node, "interconnects")) {
 		pwr->ddr_table = NULL;
@@ -237,8 +238,20 @@ int kgsl_bus_init(struct kgsl_device *device, struct platform_device *pdev)
 		pwr->ddr_table = NULL;
 		return ret;
 	}
+	from_opp = true;
 done:
 	pwr->ddr_table_count = count;
+
+	/*
+	 * When OPPs provide bandwidth and dev_pm_opp_set_opp() handles
+	 * interconnect voting, skip acquiring a duplicate KGSL icc_path on
+	 * non-GMU targets.
+	 */
+	if (IS_ENABLED(CONFIG_QCOM_KGSL_UPSTREAM) && from_opp &&
+	    !gmu_core_gpmu_isenabled(device)) {
+		pwr->icc_path = NULL;
+		return 0;
+	}
 
 	/*
 	 * In standard device tree bindings, the interconnect path is named "gfx-mem",

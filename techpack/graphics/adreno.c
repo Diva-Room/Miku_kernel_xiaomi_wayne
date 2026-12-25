@@ -4451,6 +4451,7 @@ static int adreno_interconnect_bus_set(struct adreno_device *adreno_dev,
 {
 	struct kgsl_device *device = KGSL_DEVICE(adreno_dev);
 	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
+	int ret;
 
 	if (!pwr->icc_path || !pwr->ddr_table)
 		return 0;
@@ -4459,11 +4460,14 @@ static int adreno_interconnect_bus_set(struct adreno_device *adreno_dev,
 		return 0;
 
 	kgsl_icc_set_tag(pwr, level);
+
+	ret = icc_set_bw(pwr->icc_path, MBps_to_icc(ab),
+		kBps_to_icc(pwr->ddr_table[level]));
+	if (ret)
+		return ret;
+
 	pwr->cur_buslevel = level;
 	pwr->cur_ab = ab;
-
-	icc_set_bw(pwr->icc_path, MBps_to_icc(ab),
-		kBps_to_icc(pwr->ddr_table[level]));
 
 	trace_kgsl_buslevel(device, pwr->active_pwrlevel, level, ab, 0);
 
