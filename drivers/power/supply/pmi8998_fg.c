@@ -60,10 +60,21 @@
 /* Gen3 FG SRAM words (common to PMI8998 v1/v2 and PM660) */
 #define FG_SRAM_KI_COEFF_FULL_SOC_WORD		12
 #define FG_SRAM_KI_COEFF_FULL_SOC_OFFSET	2
+#define FG_SRAM_BATT_SOC_WORD			91
+#define FG_SRAM_FULL_SOC_WORD			93
+#define FG_SRAM_FULL_SOC_OFFSET			2
+#define FG_SRAM_MONOTONIC_SOC_WORD		94
+#define FG_SRAM_MONOTONIC_SOC_OFFSET		2
 
 /* KI_COEFF_FULL_SOC raw encoding (244.141 / 1000 per LSB): 733 -> 0x03 */
 #define FG_KI_COEFF_FULL_SOC_CHG		3
 #define FG_KI_COEFF_FULL_SOC_DISCHG		0
+#define FG_FULL_SOC_DRIFT_TOLERANCE		0x0100
+
+/* Sanity bounds for syncing FULL_SOC on genuine charge completion */
+#define FG_FULL_SYNC_MIN_CAP		90
+#define FG_FULL_SYNC_MIN_BSOC		0xe600 /* ~90% of 0xffff */
+#define FG_FULL_SYNC_VOLT_MARGIN_UV	150000
 
 #define BATT_TEMP_LSB_MASK		GENMASK(7, 0)
 #define BATT_TEMP_MSB_MASK		GENMASK(2, 0)
@@ -78,7 +89,10 @@ struct pmi8998_fg_chip {
 	struct power_supply *batt_psy;
 	struct power_supply *chg_psy;
 	int status;
+	int voltage_max_uv;
 	int ki_coeff_full_soc;
+	bool full_synced;
+	bool was_full;
 	struct delayed_work status_changed_work;
 	struct work_struct full_soc_work;
 };
@@ -793,12 +807,108 @@ static int pmi8998_fg_set_ki_coeff_full_soc(struct pmi8998_fg_chip *chip, u8 val
 	return 0;
 }
 
+static int pmi8998_fg_anchor_full_soc(struct pmi8998_fg_chip *chip,
+				      int expected_status, bool force,
+				      u16 *out_bsoc, u16 *out_prev_full,
+				      u16 *out_rb_full, u8 *out_rb_ki)
+{
+	u8 bsoc[2], cur_full[2], rb_full[2], full[2] = { 0xff, 0xff };
+	u8 beat0, beat, start_beat, end_beat, rb_ki = 0;
+	u16 bsoc_val, cur_full_val;
+	int ret = 0, attempt, i;
+
+	for (attempt = 0; attempt < 3; attempt++) {
+		ret = pmi8998_fg_read(chip, &beat0, MEM_INTF_FG_BEAT_COUNT, 1);
+		if (ret)
+			return ret;
+		beat0 &= BEAT_COUNT_MASK;
+		beat = beat0;
+
+		for (i = 0; i < 40; i++) {
+			msleep(50);
+			ret = pmi8998_fg_read(chip, &beat, MEM_INTF_FG_BEAT_COUNT, 1);
+			if (ret)
+				return ret;
+			beat &= BEAT_COUNT_MASK;
+			if (beat != beat0)
+				break;
+		}
+		if (beat == beat0)
+			return -ETIMEDOUT;
+
+		if (READ_ONCE(chip->status) != expected_status)
+			return -ECANCELED;
+
+		start_beat = beat;
+
+		ret = pmi8998_fg_sram_read_word(chip, FG_SRAM_BATT_SOC_WORD, 2,
+						bsoc, 2);
+		if (ret)
+			continue;
+
+		ret = pmi8998_fg_sram_read_word(chip, FG_SRAM_FULL_SOC_WORD,
+						FG_SRAM_FULL_SOC_OFFSET,
+						cur_full, 2);
+		if (ret)
+			continue;
+
+		bsoc_val = bsoc[0] | (bsoc[1] << 8);
+		cur_full_val = cur_full[0] | (cur_full[1] << 8);
+		if (bsoc_val < FG_FULL_SYNC_MIN_BSOC) {
+			dev_dbg(chip->dev, "Skipping FULL_SOC sync: bsoc=0x%04x too low\n",
+				bsoc_val);
+			return -ERANGE;
+		}
+
+		if (!force && cur_full_val <= bsoc_val + FG_FULL_SOC_DRIFT_TOLERANCE) {
+			*out_bsoc = bsoc_val;
+			*out_prev_full = cur_full_val;
+			return 1;
+		}
+
+		ret = pmi8998_fg_sram_write_word(chip, FG_SRAM_FULL_SOC_WORD,
+						 FG_SRAM_FULL_SOC_OFFSET, bsoc, 2);
+		if (ret)
+			continue;
+
+		ret = pmi8998_fg_sram_write_word(chip, FG_SRAM_MONOTONIC_SOC_WORD,
+						 FG_SRAM_MONOTONIC_SOC_OFFSET, full, 2);
+		if (ret)
+			continue;
+
+		ret = pmi8998_fg_read(chip, &end_beat, MEM_INTF_FG_BEAT_COUNT, 1);
+		if (ret)
+			continue;
+		end_beat &= BEAT_COUNT_MASK;
+
+		if (end_beat == start_beat) {
+			if (pmi8998_fg_sram_read_word(chip, FG_SRAM_FULL_SOC_WORD,
+						      FG_SRAM_FULL_SOC_OFFSET,
+						      rb_full, 2))
+				memcpy(rb_full, bsoc, sizeof(rb_full));
+			pmi8998_fg_sram_read_word(chip, FG_SRAM_KI_COEFF_FULL_SOC_WORD,
+						  FG_SRAM_KI_COEFF_FULL_SOC_OFFSET,
+						  &rb_ki, 1);
+			*out_bsoc = bsoc_val;
+			*out_prev_full = cur_full_val;
+			*out_rb_full = rb_full[0] | (rb_full[1] << 8);
+			*out_rb_ki = rb_ki;
+			return 0;
+		}
+		ret = -EAGAIN;
+	}
+
+	return ret;
+}
+
 static void pmi8998_fg_sync_full_soc_work(struct work_struct *work)
 {
 	struct pmi8998_fg_chip *chip = container_of(work, struct pmi8998_fg_chip,
 						    full_soc_work);
-	int status, cap, ret;
-	u8 ki_target;
+	union power_supply_propval propval;
+	int status, cap, vbatt_uv, ret;
+	u16 bsoc_val = 0, prev_full = 0, rb_full = 0;
+	u8 ki_target, rb_ki = 0;
 
 	if (!chip->chg_psy)
 		return;
@@ -811,6 +921,63 @@ static void pmi8998_fg_sync_full_soc_work(struct work_struct *work)
 	ki_target = (status == POWER_SUPPLY_STATUS_CHARGING && cap < 98) ?
 		    FG_KI_COEFF_FULL_SOC_CHG : FG_KI_COEFF_FULL_SOC_DISCHG;
 	pmi8998_fg_set_ki_coeff_full_soc(chip, ki_target);
+
+	if (status == POWER_SUPPLY_STATUS_FULL) {
+		if (chip->full_synced)
+			return;
+
+		ret = power_supply_get_property(chip->chg_psy, POWER_SUPPLY_PROP_HEALTH,
+						&propval);
+		if (ret || propval.intval != POWER_SUPPLY_HEALTH_GOOD)
+			return;
+
+		if (cap < FG_FULL_SYNC_MIN_CAP)
+			return;
+
+		if (chip->voltage_max_uv > FG_FULL_SYNC_VOLT_MARGIN_UV) {
+			ret = pmi8998_fg_get_voltage(chip, &vbatt_uv);
+			if (ret ||
+			    vbatt_uv < chip->voltage_max_uv - FG_FULL_SYNC_VOLT_MARGIN_UV)
+				return;
+		}
+
+		ret = pmi8998_fg_anchor_full_soc(chip, POWER_SUPPLY_STATUS_FULL,
+						 cap < 100, &bsoc_val,
+						 &prev_full, &rb_full, &rb_ki);
+		if (ret >= 0) {
+			chip->full_synced = true;
+			chip->was_full = true;
+			if (ret == 0) {
+				dev_dbg(chip->dev,
+					"Synced FULL_SOC: 0x%04x -> 0x%04x (bsoc=0x%04x, ki=%u, capacity %d%% -> 100%%)\n",
+					 prev_full, rb_full, bsoc_val, rb_ki, cap);
+				power_supply_changed(chip->batt_psy);
+			}
+		} else if (ret != -ECANCELED && ret != -ERANGE) {
+			dev_warn(chip->dev, "Failed to sync FULL_SOC on full charge: %d\n", ret);
+		}
+	} else if (status == POWER_SUPPLY_STATUS_DISCHARGING && chip->was_full) {
+		chip->was_full = false;
+		chip->full_synced = false;
+		if (cap < FG_FULL_SYNC_MIN_CAP)
+			return;
+
+		ret = pmi8998_fg_anchor_full_soc(chip, POWER_SUPPLY_STATUS_DISCHARGING,
+						 false, &bsoc_val,
+						 &prev_full, &rb_full, &rb_ki);
+		if (ret == 0) {
+			dev_dbg(chip->dev,
+				"Anchored FULL_SOC on unplug: 0x%04x -> 0x%04x (bsoc=0x%04x, ki=%u, capacity=%d%%)\n",
+				 prev_full, rb_full, bsoc_val, rb_ki, cap);
+			power_supply_changed(chip->batt_psy);
+		} else if (ret < 0 && ret != -ECANCELED && ret != -ERANGE) {
+			dev_warn(chip->dev, "Failed to anchor FULL_SOC on unplug: %d\n", ret);
+		}
+	} else {
+		chip->full_synced = false;
+		if (status == POWER_SUPPLY_STATUS_CHARGING && cap < 98)
+			chip->was_full = false;
+	}
 }
 
 static irqreturn_t pmi8998_fg_handle_soc_delta(int irq, void *data)
@@ -882,6 +1049,7 @@ static void pmi8998_fg_unregister_notifier(void *data)
 static int pmi8998_fg_probe(struct platform_device *pdev)
 {
 	struct power_supply_config supply_config = {};
+	struct power_supply_battery_info *batt_info;
 	union power_supply_propval propval;
 	struct pmi8998_fg_chip *chip;
 	const __be32 *prop_addr;
@@ -968,6 +1136,12 @@ static int pmi8998_fg_probe(struct platform_device *pdev)
 		if (PTR_ERR(chip->batt_psy) != -EPROBE_DEFER)
 			dev_err(&pdev->dev, "Failed to register battery\n");
 		return PTR_ERR(chip->batt_psy);
+	}
+
+	if (!power_supply_get_battery_info(chip->batt_psy, &batt_info)) {
+		if (batt_info->voltage_max_design_uv > 0)
+			chip->voltage_max_uv = batt_info->voltage_max_design_uv;
+		power_supply_put_battery_info(chip->batt_psy, batt_info);
 	}
 
 	platform_set_drvdata(pdev, chip);
