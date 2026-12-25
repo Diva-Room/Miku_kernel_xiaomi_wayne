@@ -200,6 +200,9 @@ static void msm_cci_flush_queue(struct cci_device *cci_dev,
 			pr_err("%s:%d wait failed %d\n", __func__, __LINE__,
 				rc);
 	}
+	cci_dev->i2c_freq_mode[master] = I2C_MAX_MODES;
+	msm_camera_io_w_mb(CCI_IRQ_MASK_0_RMSK,
+		cci_dev->base + CCI_IRQ_MASK_0_ADDR);
 }
 
 static int32_t msm_cci_validate_queue(struct cci_device *cci_dev,
@@ -308,8 +311,14 @@ static uint32_t msm_cci_wait(struct cci_device *cci_dev,
 		if (CCI_DUMP_REG)
 			msm_cci_dump_registers(cci_dev, master, queue);
 
-		pr_err("%s: %d wait for queue: %d\n",
-			 __func__, __LINE__, queue);
+		pr_err("%s: %d wait for queue: %d master: %d irq=0x%x mask=0x%x scl=0x%x\n",
+			__func__, __LINE__, queue, master,
+			msm_camera_io_r_mb(cci_dev->base + CCI_IRQ_STATUS_0_ADDR),
+			msm_camera_io_r_mb(cci_dev->base + CCI_IRQ_MASK_0_ADDR),
+			msm_camera_io_r_mb(cci_dev->base +
+				(master == MASTER_0 ?
+				 CCI_I2C_M0_SCL_CTL_ADDR :
+				 CCI_I2C_M1_SCL_CTL_ADDR)));
 		if (rc == 0)
 			rc = -ETIMEDOUT;
 		msm_cci_flush_queue(cci_dev, master);
@@ -1374,6 +1383,9 @@ static int32_t msm_cci_init(struct v4l2_subdev *sd,
 			if (rc <= 0)
 				pr_err("%s:%d wait failed %d\n", __func__,
 					__LINE__, rc);
+			cci_dev->i2c_freq_mode[master] = I2C_MAX_MODES;
+			msm_camera_io_w_mb(CCI_IRQ_MASK_0_RMSK,
+				cci_dev->base + CCI_IRQ_MASK_0_ADDR);
 			mutex_unlock(&cci_dev->cci_master_info[
 					master].mutex_q[SYNC_QUEUE]);
 			mutex_unlock(&cci_dev->cci_master_info[
@@ -1809,11 +1821,13 @@ static irqreturn_t msm_cci_irq(int irq_num, void *data)
 				MASTER_1].lock_q[QUEUE_1], flags);
 	}
 	if (irq & CCI_IRQ_STATUS_0_I2C_M0_Q0Q1_HALT_ACK_BMSK) {
+		cci_dev->i2c_freq_mode[MASTER_0] = I2C_MAX_MODES;
 		cci_dev->cci_master_info[MASTER_0].reset_pending = TRUE;
 		msm_camera_io_w_mb(CCI_M0_RESET_RMSK,
 			cci_dev->base + CCI_RESET_CMD_ADDR);
 	}
 	if (irq & CCI_IRQ_STATUS_0_I2C_M1_Q0Q1_HALT_ACK_BMSK) {
+		cci_dev->i2c_freq_mode[MASTER_1] = I2C_MAX_MODES;
 		cci_dev->cci_master_info[MASTER_1].reset_pending = TRUE;
 		msm_camera_io_w_mb(CCI_M1_RESET_RMSK,
 			cci_dev->base + CCI_RESET_CMD_ADDR);
