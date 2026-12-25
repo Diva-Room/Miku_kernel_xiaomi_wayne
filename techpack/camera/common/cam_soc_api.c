@@ -29,6 +29,7 @@
 #include <linux/clk/qcom.h>
 #include <linux/pm_domain.h>
 #include <linux/pm_runtime.h>
+#include "cam_hw_ops.h"
 #include "cam_soc_api.h"
 
 struct msm_cam_bus_pscale_data {
@@ -322,6 +323,7 @@ int msm_camera_clk_enable(struct device *dev,
 						   clk_info[i].clk_name);
 					goto cam_clk_set_err;
 				}
+				cam_ahb_update_clk_vote(clk_rate);
 				rc = clk_set_rate(clk_ptr[i],
 					clk_rate);
 				if (rc < 0) {
@@ -341,6 +343,7 @@ int msm_camera_clk_enable(struct device *dev,
 						goto cam_clk_set_err;
 					}
 				}
+				cam_ahb_update_clk_vote(clk_rate);
 				rc = clk_set_rate(clk_ptr[i], clk_rate);
 				if (rc < 0) {
 					pr_err("%s set rate failed\n",
@@ -366,6 +369,7 @@ int msm_camera_clk_enable(struct device *dev,
 			if (clk_ptr[i] != NULL)
 				clk_disable_unprepare(clk_ptr[i]);
 		}
+		cam_ahb_release_idle_clk_vote();
 	}
 	return rc;
 
@@ -399,6 +403,7 @@ long msm_camera_clk_set_rate(struct device *dev,
 			return -EINVAL;
 		}
 
+		cam_ahb_update_clk_vote(rate);
 		rc = clk_set_rate(clk, rate);
 		if (rc < 0) {
 			pr_err("set rate failed\n");

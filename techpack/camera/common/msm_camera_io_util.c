@@ -21,6 +21,7 @@
 #include <linux/err.h>
 #include <soc/qcom/camera2.h>
 #include <linux/msm-bus.h>
+#include "cam_hw_ops.h"
 #include "msm_camera_io_util.h"
 
 #define BUFF_SIZE_128 128
@@ -320,6 +321,7 @@ int msm_cam_clk_enable(struct device *dev, struct msm_cam_clk_info *clk_info,
 						   clk_info[i].clk_name);
 					goto cam_clk_set_err;
 				}
+				cam_ahb_update_clk_vote(clk_rate);
 				rc = clk_set_rate(clk_ptr[i],
 					clk_rate);
 				if (rc < 0) {
@@ -338,6 +340,7 @@ int msm_cam_clk_enable(struct device *dev, struct msm_cam_clk_info *clk_info,
 							  clk_info[i].clk_name);
 						goto cam_clk_set_err;
 					}
+					cam_ahb_update_clk_vote(clk_rate);
 					rc = clk_set_rate(clk_ptr[i],
 								clk_rate);
 					if (rc < 0) {
@@ -378,6 +381,7 @@ int msm_cam_clk_enable(struct device *dev, struct msm_cam_clk_info *clk_info,
 				clk_ptr[i] = NULL;
 			}
 		}
+		cam_ahb_release_idle_clk_vote();
 	}
 	return rc;
 

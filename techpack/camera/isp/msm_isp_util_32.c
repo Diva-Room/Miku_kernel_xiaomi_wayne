@@ -20,6 +20,7 @@
 #include "msm_isp_axi_util_32.h"
 #include "msm_isp_stats_util_32.h"
 #include "msm_camera_io_util.h"
+#include "cam_hw_ops.h"
 #include "cam_smmu_api.h"
 
 #ifndef UINT16_MAX
@@ -450,6 +451,7 @@ static int msm_isp_set_clk_rate(struct vfe_device *vfe_dev, long *rate)
 		return round_rate;
 	}
 
+	cam_ahb_update_clk_vote(round_rate);
 	rc = clk_set_rate(vfe_dev->vfe_clk[clk_idx], round_rate);
 	if (rc < 0) {
 		pr_err("%s: Vfe set rate error\n", __func__);
