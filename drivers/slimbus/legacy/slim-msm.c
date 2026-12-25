@@ -1,3 +1,4 @@
+#include <linux/module.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
@@ -1826,3 +1827,31 @@ int msm_slim_qmi_deferred_status_req(struct msm_slim_ctrl *dev)
 
 	return 0;
 }
+
+EXPORT_SYMBOL(msm_slim_rx_enqueue);
+EXPORT_SYMBOL(msm_slim_rx_dequeue);
+EXPORT_SYMBOL(msm_slim_get_ctrl);
+EXPORT_SYMBOL(msm_slim_put_ctrl);
+EXPORT_SYMBOL(msm_slim_port_irq_handler);
+EXPORT_SYMBOL(msm_slim_init_endpoint);
+EXPORT_SYMBOL(msm_slim_free_endpoint);
+EXPORT_SYMBOL(msm_hw_set_port);
+EXPORT_SYMBOL(msm_alloc_port);
+EXPORT_SYMBOL(msm_dealloc_port);
+EXPORT_SYMBOL(msm_slim_connect_pipe_port);
+EXPORT_SYMBOL(msm_slim_port_xfer_status);
+EXPORT_SYMBOL(msm_slim_port_xfer);
+EXPORT_SYMBOL(msm_send_msg_buf);
+EXPORT_SYMBOL(msm_get_msg_buf);
+EXPORT_SYMBOL(msm_slim_manage_tx_msgq);
+EXPORT_SYMBOL(msm_slim_rx_msgq_get);
+EXPORT_SYMBOL(msm_slim_sps_init);
+EXPORT_SYMBOL(msm_slim_sps_exit);
+EXPORT_SYMBOL(msm_slim_connect_endp);
+EXPORT_SYMBOL(msm_slim_disconnect_endp);
+EXPORT_SYMBOL(msm_slim_deinit_ep);
+EXPORT_SYMBOL(msm_slim_qmi_exit);
+EXPORT_SYMBOL(msm_slim_qmi_init);
+EXPORT_SYMBOL(msm_slim_qmi_power_request);
+EXPORT_SYMBOL(msm_slim_qmi_check_framer_request);
+EXPORT_SYMBOL(msm_slim_qmi_deferred_status_req);

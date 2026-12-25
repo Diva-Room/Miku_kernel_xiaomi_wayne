@@ -1,3 +1,4 @@
+#include <linux/export.h>
 // SPDX-License-Identifier: GPL-2.0-only
 /*
  * Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
@@ -80,3 +81,4 @@ of_slim_ret:
 	kfree(binfo);
 	return ret;
 }
+EXPORT_SYMBOL(of_register_slim_devices);

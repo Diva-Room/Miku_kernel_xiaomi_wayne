@@ -5,6 +5,6 @@
 
 ccflags-y += -I$(srctree)/techpack/audio/include
 
-obj-$(CONFIG_SLIMBUS_LEGACY)		+= slimbus.o
-obj-$(CONFIG_SLIMBUS_MSM_CTRL)		+= slim-msm.o slim-msm-ctrl.o
-obj-$(CONFIG_SLIMBUS_MSM_NGD)		+= slim-msm.o slim-msm-ngd.o
+obj-$(CONFIG_SLIMBUS_LEGACY)		+= slimbus.o slim-msm.o
+obj-$(CONFIG_SLIMBUS_MSM_CTRL)		+= slim-msm-ctrl.o
+obj-$(CONFIG_SLIMBUS_MSM_NGD)		+= slim-msm-ngd.o
