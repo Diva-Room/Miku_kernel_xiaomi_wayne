@@ -35,6 +35,7 @@
 #include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/of_gpio.h>
+#include <linux/pinctrl/consumer.h>
 #include <linux/platform_device.h>
 #include <linux/pm_wakeup.h>
 #include <linux/regulator/consumer.h>
@@ -68,7 +69,7 @@ struct vreg_config {
 	int ua_load;
 };
 
-static const struct vreg_config const vreg_conf[] = {
+static const struct vreg_config vreg_conf[] = {
 	{ "vdd_ana", 1800000UL, 1800000UL, 6000, },
 };
 
@@ -129,12 +130,18 @@ err_input_register_handle:
 	return rc;
 }
 
+#ifdef CONFIG_TOUCHSCREEN_COMMON
 extern bool capacitive_keys_enabled;
+#endif
 
 static bool input_filter(struct input_handle *handle, unsigned int type,
 		unsigned int code, int value)
 {
+#ifdef CONFIG_TOUCHSCREEN_COMMON
 	return !capacitive_keys_enabled;
+#else
+	return false;
+#endif
 }
 
 static void input_disconnect(struct input_handle *handle)
@@ -423,9 +430,9 @@ free_irq_exit:
 		disable_irq(gpio_to_irq(fpc1020->irq_gpio));
 		devm_free_irq(dev, gpio_to_irq(fpc1020->irq_gpio), fpc1020);
 rst_gpio_exit:
-		devm_gpio_free(dev, fpc1020->rst_gpio);
+		gpio_free(fpc1020->rst_gpio);
 irq_gpio_exit:
-		devm_gpio_free(dev, fpc1020->irq_gpio);
+		gpio_free(fpc1020->irq_gpio);
 exit:
 		fpc1020->prepared = false;
 	} else {
@@ -572,7 +579,7 @@ static int fpc1020_request_named_gpio(struct fpc1020_data *fpc1020,
 	}
 	*gpio = rc;
 
-	rc = devm_gpio_request(dev, *gpio, label);
+	rc = gpio_request(*gpio, label);
 	if (rc) {
 		dev_err(dev, "failed to request gpio %d\n", *gpio);
 		return rc;
@@ -683,12 +690,15 @@ static int fpc1020_probe(struct platform_device *pdev)
 		goto exit;
 	}
 
-	devices_node = platform_dev->kobj.sd->parent;
+	devices_node = kernfs_get_parent(platform_dev->kobj.sd);
+	if (!devices_node)
+		goto exit;
 	soc_kobj = &dev->parent->kobj;
 	soc_node = soc_kobj->sd;
 	kernfs_get(soc_node);
 	soc_symlink = kernfs_create_link(devices_node, kobject_name(soc_kobj), soc_node);
 	kernfs_put(soc_node);
+	kernfs_put(devices_node);
 
 	if (IS_ERR(soc_symlink))
 		dev_warn(dev, "Unable to create soc symlink\n");
@@ -703,12 +713,12 @@ exit:
 	return rc;
 }
 
-static int fpc1020_remove(struct platform_device *pdev)
+static void fpc1020_remove(struct platform_device *pdev)
 {
 	struct fpc1020_data *fpc1020 = platform_get_drvdata(pdev);
 
-	if (!IS_ERR(soc_symlink))
-		kernfs_remove_by_name(soc_symlink->parent, soc_symlink->name);
+	if (!IS_ERR_OR_NULL(soc_symlink))
+		kernfs_remove(soc_symlink);
 	sysfs_remove_group(&pdev->dev.kobj, &attribute_group);
 	mutex_destroy(&fpc1020->lock);
 	if (fpc1020->ttw_wl) {
@@ -717,8 +727,6 @@ static int fpc1020_remove(struct platform_device *pdev)
 	}
 	(void)vreg_setup(fpc1020, "vdd_ana", false);
 	dev_info(&pdev->dev, "%s\n", __func__);
-
-	return 0;
 }
 
 static struct of_device_id fpc1020_of_match[] = {
