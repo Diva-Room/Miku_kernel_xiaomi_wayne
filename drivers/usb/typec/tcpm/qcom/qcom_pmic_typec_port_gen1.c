@@ -19,6 +19,7 @@
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
 #include <linux/usb/tcpm.h>
+#include <linux/workqueue.h>
 
 #include "qcom_pmic_typec.h"
 #include "qcom_pmic_typec_port.h"
@@ -95,6 +96,7 @@ struct gen1_typec_port {
 	bool			vbus_present;
 	bool			vbus_valid;
 	struct mutex		lock; /* serializes register RMW and VBUS state */
+	struct delayed_work	toggle_check_work;
 };
 
 const struct pmic_typec_port_resources gen1_port_res = {
@@ -309,6 +311,8 @@ static int gen1_typec_set_cc(struct tcpc_dev *tcpc,
 	unsigned int rp_current = 0;
 	int ret;
 
+	cancel_delayed_work(&port->toggle_check_work);
+
 	switch (cc) {
 	case TYPEC_CC_OPEN:
 		role = TYPEC_DISABLE_CMD;
@@ -447,42 +451,60 @@ static int gen1_typec_start_toggling(struct tcpc_dev *tcpc,
 
 out:
 	mutex_unlock(&port->lock);
+	if (!ret)
+		mod_delayed_work(system_wq, &port->toggle_check_work,
+				 msecs_to_jiffies(250));
 	return ret;
 }
 
-static irqreturn_t gen1_typec_irq(int irq, void *data)
+static void gen1_typec_notify_status(struct gen1_typec_port *port,
+				     bool require_attached)
 {
-	struct gen1_typec_port *port = data;
 	unsigned int status4;
 	bool vbus;
 	bool vbus_changed = false;
 	bool vbus_wake = false;
+	int ret;
 
 	/*
 	 * GEN1 exposes a single aggregate Type-C change interrupt. Always
-	 * notify TCPM of CC changes. Only generate a VBUS event when the
-	 * hardware VBUS state changes, or on the first observation so TCPM
-	 * can establish the initial vSafe0V state.
+	 * notify TCPM of CC changes on IRQ, or when an already-attached partner
+	 * is detected after toggling starts. Only generate a VBUS event when
+	 * the hardware VBUS state changes, or on first observation so TCPM can
+	 * establish the initial vSafe0V state.
 	 */
 	mutex_lock(&port->lock);
 
-	if (!regmap_read(port->regmap, port->base +
-			 TYPEC_STATUS_4_REG, &status4)) {
-		if (status4 & TYPEC_VBUS_ERROR)
-			dev_warn_ratelimited(port->dev, "Type-C VBUS error\n");
+	ret = regmap_read(port->regmap, port->base + TYPEC_STATUS_4_REG,
+			  &status4);
+	if (ret) {
+		mutex_unlock(&port->lock);
+		if (require_attached)
+			return;
+		goto notify;
+	}
 
-		vbus = !!(status4 & TYPEC_VBUS_STATUS);
+	if (require_attached &&
+	    (status4 & (CC_ATTACHED | TYPEC_DEBOUNCE_DONE)) !=
+	    (CC_ATTACHED | TYPEC_DEBOUNCE_DONE)) {
+		mutex_unlock(&port->lock);
+		return;
+	}
 
-		if (!port->vbus_valid || vbus != port->vbus_present) {
-			port->vbus_present = vbus;
-			port->vbus_valid = true;
-			vbus_changed = true;
-			vbus_wake = vbus;
-		}
+	if (status4 & TYPEC_VBUS_ERROR)
+		dev_warn_ratelimited(port->dev, "Type-C VBUS error\n");
+
+	vbus = !!(status4 & TYPEC_VBUS_STATUS);
+	if (!port->vbus_valid || vbus != port->vbus_present) {
+		port->vbus_present = vbus;
+		port->vbus_valid = true;
+		vbus_changed = true;
+		vbus_wake = vbus;
 	}
 
 	mutex_unlock(&port->lock);
 
+notify:
 	if (port->tcpm_port) {
 		if (vbus_changed) {
 			if (vbus_wake)
@@ -492,6 +514,22 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 
 		tcpm_cc_change(port->tcpm_port);
 	}
+}
+
+static void gen1_typec_toggle_check_work(struct work_struct *work)
+{
+	struct gen1_typec_port *port = container_of(work, struct gen1_typec_port,
+						    toggle_check_work.work);
+
+	gen1_typec_notify_status(port, true);
+}
+
+static irqreturn_t gen1_typec_irq(int irq, void *data)
+{
+	struct gen1_typec_port *port = data;
+
+	cancel_delayed_work(&port->toggle_check_work);
+	gen1_typec_notify_status(port, false);
 
 	return IRQ_HANDLED;
 }
@@ -546,6 +584,7 @@ static void gen1_typec_port_stop(struct pmic_typec *tcpm)
 	struct gen1_typec_port *port = tcpm->pmic_typec_port;
 
 	disable_irq(port->irq);
+	cancel_delayed_work_sync(&port->toggle_check_work);
 	port->tcpm_port = NULL;
 }
 
@@ -590,6 +629,8 @@ int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
 	port->regmap = regmap;
 	port->base = base;
 	mutex_init(&port->lock);
+	INIT_DELAYED_WORK(&port->toggle_check_work,
+			  gen1_typec_toggle_check_work);
 
 	ret = devm_request_threaded_irq(dev, port->irq, NULL,
 					gen1_typec_irq,
