@@ -12,6 +12,7 @@
 #include <linux/init.h>
 #include <linux/input.h>
 #include <linux/interrupt.h>
+#include <linux/jiffies.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -23,6 +24,7 @@
 #include <linux/slab.h>
 #include <linux/types.h>
 #include <linux/uaccess.h>
+#include <linux/workqueue.h>
 
 enum qti_hap_subtype {
 	HAP_PMIC_PM660,
@@ -74,8 +76,13 @@ enum haptics_custom_effect_param {
 
 /* haptics module register definitions */
 #define REG_HAP_STATUS1			0x0A
+#define HAP_AUTO_RES_ERR_BIT		BIT(4)
 #define HAP_SC_DET_BIT			BIT(3)
 #define HAP_BUSY_BIT			BIT(1)
+
+#define REG_HAP_LRA_AUTO_RES_LO		0x0B
+#define REG_HAP_LRA_AUTO_RES_HI		0x0C
+#define HAP_LRA_AUTO_RES_HI_MASK	GENMASK(7, 4)
 
 #define REG_HAP_EN_CTL1			0x46
 #define HAP_EN_BIT			BIT(7)
@@ -187,6 +194,10 @@ enum haptics_custom_effect_param {
 #define REG_HAP_TEST2			0xE3
 #define HAP_PMI8998_AUTO_RES_EN_BIT	BIT(7)
 
+#define HAP_BACK_EMF_DELAY_MS		20
+#define HAP_AUTO_RES_POLL_MS		20
+#define HAP_RATE_VAR_PCT		25
+
 struct qti_hap_effect {
 	int			id;
 	u8			*pattern;
@@ -233,6 +244,7 @@ struct qti_hap_chip {
 	struct regulator		*vdd_supply;
 	struct hrtimer			stop_timer;
 	struct hrtimer			hap_disable_timer;
+	struct delayed_work		auto_res_work;
 	struct dentry			*hap_debugfs;
 	spinlock_t			bus_lock;
 	ktime_t				last_sc_time;
@@ -242,9 +254,15 @@ struct qti_hap_chip {
 	int				effects_count;
 	int				sc_det_count;
 	u16				reg_base;
+	u16				rate_cfg;
+	u16				rate_min_limit;
+	u16				rate_max_limit;
 	bool				perm_disable;
 	bool				play_irq_en;
 	bool				vdd_enabled;
+	bool				playing;
+	bool				want_auto_res;
+	bool				auto_res_en;
 };
 
 static int wf_repeat[8] = {1, 2, 4, 8, 16, 32, 64, 128};
@@ -349,9 +367,12 @@ static int qti_haptics_masked_write(struct qti_hap_chip *chip, u8 addr,
 					rc);
 			goto unlock;
 		}
-	}
 
-	rc = regmap_update_bits(chip->regmap, chip->reg_base + addr, mask, val);
+		rc = regmap_write(chip->regmap, chip->reg_base + addr, new_val);
+	} else {
+		rc = regmap_update_bits(chip->regmap, chip->reg_base + addr,
+				mask, val);
+	}
 	if (rc < 0)
 		dev_err(chip->dev, "Update addr 0x%x to val 0x%x with mask 0x%x failed, rc=%d\n",
 				addr, val, mask, rc);
@@ -563,6 +584,8 @@ static int qti_haptics_config_play_rate_us(struct qti_hap_chip *chip,
 	rc = qti_haptics_write(chip, addr, val, 2);
 	if (rc < 0)
 		dev_err(chip->dev, "write play_rate failed, rc=%d\n", rc);
+	else
+		chip->rate_cfg = tmp;
 
 	return rc;
 }
@@ -623,8 +646,67 @@ static int qti_haptics_lra_auto_res_enable(struct qti_hap_chip *chip, bool en)
 	rc = qti_haptics_masked_write(chip, addr, mask, val);
 	if (rc < 0)
 		dev_err(chip->dev, "set auto_res failed, rc=%d\n", rc);
+	else
+		chip->auto_res_en = en;
 
 	return rc;
+}
+
+static void qti_haptics_auto_res_work(struct work_struct *work)
+{
+	struct qti_hap_chip *chip = container_of(to_delayed_work(work),
+			struct qti_hap_chip, auto_res_work);
+	u8 buf[2], status;
+	u16 rate;
+	int rc;
+
+	if (!READ_ONCE(chip->playing) || !READ_ONCE(chip->want_auto_res))
+		return;
+
+	if (!chip->auto_res_en) {
+		rc = qti_haptics_lra_auto_res_enable(chip, true);
+		if (rc < 0)
+			return;
+		if (READ_ONCE(chip->playing))
+			mod_delayed_work(system_wq, &chip->auto_res_work,
+					msecs_to_jiffies(HAP_AUTO_RES_POLL_MS));
+		return;
+	}
+
+	rc = qti_haptics_read(chip, REG_HAP_LRA_AUTO_RES_LO, buf, sizeof(buf));
+	if (rc < 0)
+		return;
+
+	rate = (FIELD_GET(HAP_LRA_AUTO_RES_HI_MASK, buf[1]) << 8) | buf[0];
+
+	rc = qti_haptics_read(chip, REG_HAP_STATUS1, &status, 1);
+	if (rc < 0)
+		return;
+
+	if ((status & HAP_AUTO_RES_ERR_BIT) ||
+	    rate <= chip->rate_min_limit || rate >= chip->rate_max_limit) {
+		dev_dbg(chip->dev,
+			"auto-res out of range (status=0x%x rate=0x%x), restoring nominal\n",
+			status, rate);
+		qti_haptics_lra_auto_res_enable(chip, false);
+		if (READ_ONCE(chip->playing))
+			qti_haptics_config_play_rate_us(chip,
+					chip->config.play_rate_us);
+		return;
+	}
+
+	if (rate != chip->rate_cfg && READ_ONCE(chip->playing)) {
+		u8 val[2] = { rate & 0xff, (rate >> 8) & 0xf };
+
+		rc = qti_haptics_write(chip, REG_HAP_RATE_CFG1, val,
+				sizeof(val));
+		if (!rc)
+			chip->rate_cfg = rate;
+	}
+
+	if (READ_ONCE(chip->playing))
+		mod_delayed_work(system_wq, &chip->auto_res_work,
+				msecs_to_jiffies(HAP_AUTO_RES_POLL_MS));
 }
 
 #define HAP_CLEAR_PLAYING_RATE_US	15
@@ -632,6 +714,10 @@ static int qti_haptics_clear_settings(struct qti_hap_chip *chip)
 {
 	int rc;
 	u8 pattern[HAP_WAVEFORM_BUFFER_MAX] = {1, 0, 0, 0, 0, 0, 0, 0};
+
+	WRITE_ONCE(chip->playing, false);
+	if (chip->subtype == HAP_PMIC_PMI8998)
+		cancel_delayed_work_sync(&chip->auto_res_work);
 
 	rc = qti_haptics_brake_enable(chip, false);
 	if (rc < 0)
@@ -683,9 +769,16 @@ static int qti_haptics_load_constant_waveform(struct qti_hap_chip *chip)
 
 		/* Enable Auto-Resonance when VMAX wf-src is selected */
 		if (config->act_type == ACT_LRA) {
-			rc = qti_haptics_lra_auto_res_enable(chip, true);
-			if (rc < 0)
-				return rc;
+			if (chip->subtype == HAP_PMIC_PMI8998) {
+				rc = qti_haptics_lra_auto_res_enable(chip, false);
+				if (rc < 0)
+					return rc;
+				WRITE_ONCE(chip->want_auto_res, true);
+			} else {
+				rc = qti_haptics_lra_auto_res_enable(chip, true);
+				if (rc < 0)
+					return rc;
+			}
 		}
 
 		/* Set WF_SOURCE to VMAX */
@@ -696,6 +789,13 @@ static int qti_haptics_load_constant_waveform(struct qti_hap_chip *chip)
 		play->playing_pattern = false;
 		play->effect = NULL;
 	} else {
+		WRITE_ONCE(chip->want_auto_res, false);
+		if (chip->subtype == HAP_PMIC_PMI8998 &&
+				config->act_type == ACT_LRA) {
+			rc = qti_haptics_lra_auto_res_enable(chip, false);
+			if (rc < 0)
+				return rc;
+		}
 		rc = qti_haptics_config_vmax(chip, config->vmax_mv);
 		if (rc < 0)
 			return rc;
@@ -744,10 +844,18 @@ static int qti_haptics_load_predefined_effect(struct qti_hap_chip *chip,
 		return rc;
 
 	if (config->act_type == ACT_LRA) {
-		rc = qti_haptics_lra_auto_res_enable(chip,
-				!play->effect->lra_auto_res_disable);
-		if (rc < 0)
-			return rc;
+		if (chip->subtype == HAP_PMIC_PMI8998) {
+			rc = qti_haptics_lra_auto_res_enable(chip, false);
+			if (rc < 0)
+				return rc;
+			WRITE_ONCE(chip->want_auto_res,
+					!play->effect->lra_auto_res_disable);
+		} else {
+			rc = qti_haptics_lra_auto_res_enable(chip,
+					!play->effect->lra_auto_res_disable);
+			if (rc < 0)
+				return rc;
+		}
 	}
 
 	/* Set brake pattern in the effect */
@@ -850,6 +958,10 @@ static irqreturn_t qti_haptics_sc_irq_handler(int irq, void *data)
 	}
 
 	if (chip->sc_det_count > HAP_SC_DET_MAX_COUNT) {
+		WRITE_ONCE(chip->playing, false);
+		if (chip->subtype == HAP_PMIC_PMI8998)
+			cancel_delayed_work_sync(&chip->auto_res_work);
+
 		rc = qti_haptics_module_en(chip, false);
 		if (rc < 0)
 			goto handled;
@@ -898,6 +1010,11 @@ static int qti_haptics_upload_effect(struct input_dev *dev,
 	s16 level, data[CUSTOM_DATA_LEN];
 	ktime_t rem;
 	s64 time_us;
+
+	if (chip->subtype == HAP_PMIC_PMI8998) {
+		WRITE_ONCE(chip->playing, false);
+		cancel_delayed_work_sync(&chip->auto_res_work);
+	}
 
 	if (hrtimer_active(&chip->hap_disable_timer)) {
 		rem = hrtimer_get_remaining(&chip->hap_disable_timer);
@@ -1008,13 +1125,24 @@ static int qti_haptics_playback(struct input_dev *dev, int effect_id, int val)
 	if (!!val) {
 		pr_debug("Vibration - on at %lu us\n",
 				(unsigned long)ktime_to_us(ktime_get()));
+		WRITE_ONCE(chip->playing, true);
 		rc = qti_haptics_module_en(chip, true);
-		if (rc < 0)
+		if (rc < 0) {
+			WRITE_ONCE(chip->playing, false);
 			return rc;
+		}
 
 		rc = qti_haptics_play(chip, true);
-		if (rc < 0)
+		if (rc < 0) {
+			WRITE_ONCE(chip->playing, false);
 			return rc;
+		}
+
+		if (chip->subtype == HAP_PMIC_PMI8998 &&
+		    chip->config.act_type == ACT_LRA &&
+		    READ_ONCE(chip->want_auto_res))
+			mod_delayed_work(system_wq, &chip->auto_res_work,
+					msecs_to_jiffies(HAP_BACK_EMF_DELAY_MS));
 
 		if (play->playing_pattern) {
 			if (!chip->play_irq_en) {
@@ -1039,6 +1167,9 @@ static int qti_haptics_playback(struct input_dev *dev, int effect_id, int val)
 	} else {
 		pr_debug("Vibration - off at %lu us\n",
 				(unsigned long)ktime_to_us(ktime_get()));
+		WRITE_ONCE(chip->playing, false);
+		if (chip->subtype == HAP_PMIC_PMI8998)
+			cancel_delayed_work(&chip->auto_res_work);
 		play->length_us = 0;
 		rc = qti_haptics_play(chip, false);
 		if (rc < 0)
@@ -1197,6 +1328,9 @@ static int qti_haptics_hw_init(struct qti_hap_chip *chip)
 		return rc;
 	}
 
+	chip->rate_min_limit = (chip->rate_cfg * (100 - HAP_RATE_VAR_PCT)) / 100;
+	chip->rate_max_limit = (chip->rate_cfg * (100 + HAP_RATE_VAR_PCT)) / 100;
+
 	addr = REG_HAP_CFG2;
 	val = config->lra_shape;
 	rc = qti_haptics_write(chip, addr, &val, 1);
@@ -1261,6 +1395,9 @@ static enum hrtimer_restart qti_hap_stop_timer(struct hrtimer *timer)
 			stop_timer);
 	int rc;
 
+	WRITE_ONCE(chip->playing, false);
+	if (chip->subtype == HAP_PMIC_PMI8998)
+		cancel_delayed_work(&chip->auto_res_work);
 	chip->play.length_us = 0;
 	rc = qti_haptics_play(chip, false);
 	if (rc < 0)
@@ -2135,6 +2272,7 @@ static int qti_haptics_probe(struct platform_device *pdev)
 	}
 
 	spin_lock_init(&chip->bus_lock);
+	INIT_DELAYED_WORK(&chip->auto_res_work, qti_haptics_auto_res_work);
 
 	rc = qti_haptics_hw_init(chip);
 	if (rc < 0) {
@@ -2220,6 +2358,8 @@ static void qti_haptics_remove(struct platform_device *pdev)
 #ifdef CONFIG_DEBUG_FS
 	debugfs_remove_recursive(chip->hap_debugfs);
 #endif
+	WRITE_ONCE(chip->playing, false);
+	cancel_delayed_work_sync(&chip->auto_res_work);
 	hrtimer_cancel(&chip->stop_timer);
 	hrtimer_cancel(&chip->hap_disable_timer);
 	qti_haptics_module_en(chip, false);
@@ -2234,6 +2374,8 @@ static void qti_haptics_shutdown(struct platform_device *pdev)
 
 	dev_dbg(chip->dev, "Shutdown!\n");
 
+	WRITE_ONCE(chip->playing, false);
+	cancel_delayed_work_sync(&chip->auto_res_work);
 	hrtimer_cancel(&chip->stop_timer);
 	hrtimer_cancel(&chip->hap_disable_timer);
 	qti_haptics_module_en(chip, false);
