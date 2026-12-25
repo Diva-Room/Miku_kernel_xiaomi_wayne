@@ -118,49 +118,49 @@
 
 &cpu0 {
 	compatible = "qcom,kryo260";
-	capacity-dmips-mhz = <1024>;
+	capacity-dmips-mhz = <640>;
 	/delete-property/ operating-points-v2;
 };
 
 &cpu1 {
 	compatible = "qcom,kryo260";
-	capacity-dmips-mhz = <1024>;
+	capacity-dmips-mhz = <640>;
 	/delete-property/ operating-points-v2;
 };
 
 &cpu2 {
 	compatible = "qcom,kryo260";
-	capacity-dmips-mhz = <1024>;
+	capacity-dmips-mhz = <640>;
 	/delete-property/ operating-points-v2;
 };
 
 &cpu3 {
 	compatible = "qcom,kryo260";
-	capacity-dmips-mhz = <1024>;
+	capacity-dmips-mhz = <640>;
 	/delete-property/ operating-points-v2;
 };
 
 &cpu4 {
 	compatible = "qcom,kryo260";
-	capacity-dmips-mhz = <640>;
+	capacity-dmips-mhz = <1024>;
 	/delete-property/ operating-points-v2;
 };
 
 &cpu5 {
 	compatible = "qcom,kryo260";
-	capacity-dmips-mhz = <640>;
+	capacity-dmips-mhz = <1024>;
 	/delete-property/ operating-points-v2;
 };
 
 &cpu6 {
 	compatible = "qcom,kryo260";
-	capacity-dmips-mhz = <640>;
+	capacity-dmips-mhz = <1024>;
 	/delete-property/ operating-points-v2;
 };
 
 &cpu7 {
 	compatible = "qcom,kryo260";
-	capacity-dmips-mhz = <640>;
+	capacity-dmips-mhz = <1024>;
 	/delete-property/ operating-points-v2;
 };
 
