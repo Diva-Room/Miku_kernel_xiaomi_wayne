@@ -393,7 +393,7 @@ static int pmi8998_fg_get_property(struct power_supply *psy,
 }
 
 static const struct power_supply_desc batt_psy_desc = {
-	.name = "qcom-battery",
+	.name = IS_ENABLED(CONFIG_MACH_XIAOMI) ? "battery" : "qcom-battery",
 	.type = POWER_SUPPLY_TYPE_BATTERY,
 	.properties = pmi8998_fg_props,
 	.num_properties = ARRAY_SIZE(pmi8998_fg_props),
