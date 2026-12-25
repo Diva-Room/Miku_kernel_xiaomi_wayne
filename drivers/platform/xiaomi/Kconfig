@@ -31,4 +31,8 @@ config MACH_XIAOMI_LAVENDER
 	bool "Xiaomi Redmi Note 7 (lavender)"
 	select MACH_LONGCHEER
 
+config MACH_XIAOMI_WHYRED
+	bool "Xiaomi Redmi Note 5 Pro (whyred)"
+	select MACH_LONGCHEER
+
 endmenu
