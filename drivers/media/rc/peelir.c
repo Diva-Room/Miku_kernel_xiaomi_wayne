@@ -39,7 +39,6 @@
 #define LR_EN		73
 #endif
 
-#define TRACE printk("@@@@ %s, %d\n", __func__, __LINE__);
 
 /*uncoment below defintion to use map
 for write*/
@@ -80,7 +79,7 @@ peelir_read(struct peelir_data *peelir, size_t len)
 	t.rx_buf	= peelir->buffer;
 	t.len		= len;
 	t.tx_buf 	= NULL;
-	memset(peelir->buffer, 0, len); TRACE
+	memset(peelir->buffer, 0, len);
 	spi_message_init(&m);
 	spi_message_add_tail(&t, &m);
 	return spi_sync(peelir->spi, &m);
@@ -93,7 +92,7 @@ static int peelir_read_message(struct peelir_data *peelir,
 
 	memset(peelir->buffer, 0, bufsiz);	/*Receive Buffer*/
 
-	buf = peelir->buffer; TRACE
+	buf = peelir->buffer;
 	if (u_xfers->len > bufsiz) {
 		printk("%s: Requested too large data\n", __func__);
 		return -EMSGSIZE;
@@ -101,14 +100,11 @@ static int peelir_read_message(struct peelir_data *peelir,
 
 	/* Receiving IR input */
 
-	pr_info("\n Waiting for IR data.... \n");
-	pr_info("\n Press the Key\n");
 
-	peelir_read(peelir, bufsiz); TRACE
+	peelir_read(peelir, bufsiz);
 
 	/* copy any rx data to user space */
 	if (u_xfers->rx_buf) {
-		pr_info("\n%s:Copying data to user space\n", __func__);
 		if (__copy_to_user((u8 __user *)
 			(uintptr_t) u_xfers->rx_buf, buf, u_xfers->len)) {
 			pr_info("\n%s:Copy to user space failed !!!\n", __func__);
@@ -127,7 +123,7 @@ peelir_write(struct peelir_data *peelir, size_t len)
 	t.tx_buf		= peelir->buffer;
 	t.len			= len;
 	t.bits_per_word		= peelir->spi->bits_per_word;
-	spi_message_init(&m); TRACE
+	spi_message_init(&m);
 	spi_message_add_tail(&t, &m);
 	return spi_sync(peelir->spi, &m);
 }
@@ -138,7 +134,7 @@ static int peelir_write_message(struct peelir_data *peelir,
 	u8 *buf;
 	int status = -EFAULT;
 
-	buf = peelir->buffer; TRACE
+	buf = peelir->buffer;
 
 	if (u_xfers->len > bufsiz)
 		status = -EMSGSIZE;
@@ -150,7 +146,7 @@ static int peelir_write_message(struct peelir_data *peelir,
 
 	peelir->spi->bits_per_word = u_xfers->bits_per_word;
 
-	status = peelir_write(peelir, u_xfers->len); TRACE
+	status = peelir_write(peelir, u_xfers->len);
 	return status;
 }
 
@@ -162,8 +158,7 @@ peelir_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 	struct spi_ioc_transfer	*ioc;
 	struct strIds *id;
 
-	printk("%s:Invoked. cmd = %d\n", __func__, cmd);
-	peelir = filp->private_data; TRACE
+	peelir = filp->private_data;
 
 	mutex_lock(&peelir->buf_lock);
 
@@ -195,7 +190,6 @@ peelir_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		break;
 
 	case SPI_IOC_RD_MSG:
-		printk("%s: READ Invoked\n", __func__);
 		if (is_gpio_used)
 			gpio_set_value(lr_en, 1);	/* LR Enable high for Rx*/
 		/* copy into scratch area */
@@ -213,7 +207,6 @@ peelir_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 			retval = -EFAULT;
 			break;
 		}
-		printk("%s: Starting hw read\n", __func__);
 		retval = peelir_read_message(peelir, ioc);
 		if (is_gpio_used)
 			gpio_set_value(lr_en, 0);	/* LR Enable default state*/
@@ -247,7 +240,7 @@ static int peelir_open(struct inode *inode, struct file *filp)
 	struct peelir_data	*peelir;
 	int			status = 0;
 
-	peelir = peel_data_g; TRACE
+	peelir = peel_data_g;
 	if (in_use) {
 		dev_err(&peelir->spi->dev, "%s: Device in use. users = %d\n",
 			__func__, in_use);
@@ -274,7 +267,7 @@ static int peelir_open(struct inode *inode, struct file *filp)
 static int peelir_release(struct inode *inode, struct file *filp)
 {
 	int			status = 0;
-	in_use = 0; TRACE
+	in_use = 0;
 	peel_data_g->users = 0;
 	filp->private_data = NULL;
 	rcount = 0;
@@ -288,8 +281,7 @@ int peelir_mmap(struct file *filp, struct vm_area_struct *vma)
 	struct peelir_data *peelir;
 	long length = vma->vm_end - vma->vm_start;
 
-	printk(KERN_INFO "mmap is invoked\n");
-	peelir = (struct peelir_data *)filp->private_data; TRACE
+	peelir = (struct peelir_data *)filp->private_data;
 	/* check length - do not allow larger mappings than the number of
 	pages allocated */
 	if (length > bufsiz)
@@ -310,19 +302,19 @@ int peelir_mmap(struct file *filp, struct vm_area_struct *vma)
 
 static ssize_t ir_tx_status(struct device *dev,
 			struct device_attribute *attr, char *buf)
-{TRACE
+{
 	return snprintf(buf, strlen(buf) + 1, "%d\n", prev_tx_status);
 }
 
 static ssize_t field_show(struct device *dev,
 			struct device_attribute *attr, char *buf)
-{TRACE
+{
 	return snprintf(buf, strlen(buf) + 1, "%x\n", field);
 }
 
 static ssize_t field_store(struct device *dev,
 			struct device_attribute *attr, const char *buf, size_t count)
-{TRACE
+{
 	sscanf(buf, "%x", &field);
 	return count;
 }
@@ -367,7 +359,7 @@ static int peelir_probe(struct spi_device *spi)
 
 	struct device_node *np = spi->dev.of_node;
 	#ifdef CONFIG_OF
-	u32 bpw, mode; TRACE
+	u32 bpw, mode;
 	#endif
 	/* Allocate driver data */
 	peelir = kzalloc(sizeof(*peelir), GFP_DMA);
@@ -382,22 +374,20 @@ static int peelir_probe(struct spi_device *spi)
 	peel_data_g = peelir;
 	in_use = 0;
 	#ifdef CONFIG_OF
-	of_property_read_u32(np, "peel_ir,spi-bpw", &bpw); TRACE
+	of_property_read_u32(np, "peel_ir,spi-bpw", &bpw);
 	of_property_read_u32(np, "peel_ir,spi-clk-speed", &spi->max_speed_hz);
 	of_property_read_u32(np, "peel_ir,spi-mode", &mode);
 	of_property_read_u32(np, "peel_ir,lr-gpio-valid", &is_gpio_used);
 	of_property_read_u32(np, "peel_ir,peel-field", &field);
 	of_property_read_u32(np, "peel_ir,lr-gpio", &lr_en);
-	printk("%s: lr-gpio-valid = %d\n", __func__, is_gpio_used);
 	spi->bits_per_word = (u8)bpw;
 	spi->mode = (u8)mode;
 	#else
-	lr_en = LR_EN; TRACE
+	lr_en = LR_EN;
 	spi->bits_per_word = bpw;
 	spi->max_speed_hz = spi_clk_freq;
 	is_gpio_used = 1;
 	#endif
-	printk("%s:lr_en = %d\n", __func__, lr_en);
 	if (is_gpio_used) {
 		if (gpio_is_valid(lr_en)) {
 			/* configure LR enable gpio */
@@ -428,7 +418,7 @@ static int peelir_remove(struct spi_device *spi)
 {
 	struct peelir_data	*peelir = spi_get_drvdata(spi);
 
-	sysfs_remove_group(&spi->dev.kobj, &attr_group); TRACE
+	sysfs_remove_group(&spi->dev.kobj, &attr_group);
 
 	/* make sure ops on existing fds can abort cleanly */
 	spin_lock_irq(&peelir->spi_lock);
@@ -478,7 +468,6 @@ static struct spi_driver peelir_spi_driver = {
 static int __init peelir_init(void)
 {
 	int status;
-	printk("%s:npages = %u\n", __func__, npages);
 	bufsiz = npages * PAGE_SIZE;
 	if (bufsiz % PAGE_SIZE) {
 		printk("%s:buffer size not aligned to page\n", __func__);
