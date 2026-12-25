@@ -20,6 +20,7 @@ properties:
     oneOf:
       - enum:
           - qcom,sc8180x-lmh
+          - qcom,sdm660-lmh
           - qcom,sdm845-lmh
           - qcom,sm8150-lmh
       - items:
