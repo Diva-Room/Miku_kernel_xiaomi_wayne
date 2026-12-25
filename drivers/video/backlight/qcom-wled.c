@@ -1013,7 +1013,7 @@ static int wled4_setup(struct wled *wled)
 		sink_en |= 1 << temp;
 	}
 
-	if (sink_cfg == sink_en) {
+	if ((sink_cfg & WLED4_SINK_REG_CURR_SINK_MASK) == sink_en) {
 		rc = wled_auto_detection_at_init(wled);
 		return rc;
 	}
