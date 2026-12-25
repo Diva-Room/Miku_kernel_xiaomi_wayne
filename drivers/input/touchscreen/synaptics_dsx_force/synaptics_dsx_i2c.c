@@ -71,8 +71,8 @@ static int parse_dt(struct device *dev, struct synaptics_dsx_board_data *bdata)
 	struct property *prop;
 	struct device_node *temp, *np = dev->of_node;
 
-	bdata->irq_gpio = of_get_named_gpio_flags(np,
-			"synaptics,irq-gpio", 0, NULL);
+	bdata->irq_gpio = of_get_named_gpio(np,
+			"synaptics,irq-gpio", 0);
 	if (bdata->irq_gpio < 0)
 		return -EINVAL;
 
@@ -161,8 +161,8 @@ static int parse_dt(struct device *dev, struct synaptics_dsx_board_data *bdata)
 
 	bdata->cut_off_power = of_property_read_bool(np, "synaptics,cut-off-power");
 
-	bdata->power_gpio = of_get_named_gpio_flags(np,
-			"synaptics,power-gpio", 0, NULL);
+	bdata->power_gpio = of_get_named_gpio(np,
+			"synaptics,power-gpio", 0);
 	if (bdata->power_gpio >= 0) {
 		retval = of_property_read_u32(np, "synaptics,power-on-state",
 				&value);
@@ -180,8 +180,8 @@ static int parse_dt(struct device *dev, struct synaptics_dsx_board_data *bdata)
 	else
 		bdata->power_delay_ms = value;
 
-	bdata->mdss_reset = of_get_named_gpio_flags(np,
-			"synaptics,mdss-dsi-reset", 0, NULL);
+	bdata->mdss_reset = of_get_named_gpio(np,
+			"synaptics,mdss-dsi-reset", 0);
 	if (bdata->mdss_reset >= 0) {
 		retval = of_property_read_u32(np, "synaptics,mdss-reset-state",
 				&value);
@@ -192,8 +192,8 @@ static int parse_dt(struct device *dev, struct synaptics_dsx_board_data *bdata)
 	} else
 		bdata->mdss_reset = -1;
 
-	bdata->reset_gpio = of_get_named_gpio_flags(np,
-			"synaptics,reset-gpio", 0, NULL);
+	bdata->reset_gpio = of_get_named_gpio(np,
+			"synaptics,reset-gpio", 0);
 	if (bdata->reset_gpio >= 0) {
 		retval = of_property_read_u32(np, "synaptics,reset-on-state",
 				&value);
@@ -977,8 +977,7 @@ static void synaptics_rmi4_i2c_dev_release(struct device *dev)
 	return;
 }
 
-static int synaptics_rmi4_i2c_probe(struct i2c_client *client,
-		const struct i2c_device_id *dev_id)
+static int synaptics_rmi4_i2c_probe(struct i2c_client *client)
 {
 	int retval;
 
@@ -1056,11 +1055,9 @@ static int synaptics_rmi4_i2c_probe(struct i2c_client *client,
 	return 0;
 }
 
-static int synaptics_rmi4_i2c_remove(struct i2c_client *client)
+static void synaptics_rmi4_i2c_remove(struct i2c_client *client)
 {
 	platform_device_unregister(synaptics_dsx_i2c_device);
-
-	return 0;
 }
 
 static const struct i2c_device_id synaptics_rmi4_id_table[] = {

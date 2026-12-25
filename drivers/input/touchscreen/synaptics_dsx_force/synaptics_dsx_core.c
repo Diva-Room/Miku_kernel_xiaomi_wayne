@@ -42,6 +42,7 @@
 #include <linux/gpio.h>
 #include <linux/platform_device.h>
 #include <linux/regulator/consumer.h>
+#include <linux/pinctrl/consumer.h>
 #include "synaptics_dsx_force.h"
 #include "synaptics_dsx_core.h"
 #ifdef CONFIG_TOUCHSCREEN_COMMON
@@ -5343,7 +5344,7 @@ err_get_reg:
 	return retval;
 }
 
-static int synaptics_rmi4_remove(struct platform_device *pdev)
+static void synaptics_rmi4_remove(struct platform_device *pdev)
 {
 	unsigned char attr_count;
 	struct synaptics_rmi4_data *rmi4_data = platform_get_drvdata(pdev);
@@ -5417,8 +5418,6 @@ static int synaptics_rmi4_remove(struct platform_device *pdev)
 	synaptics_rmi4_get_reg(rmi4_data, false);
 
 	kfree(rmi4_data);
-
-	return 0;
 }
 
 static void synaptics_rmi4_f11_wg(struct synaptics_rmi4_data *rmi4_data,
