@@ -27,8 +27,12 @@
 #define NUM_MASTERS 2
 #define NUM_QUEUES 2
 
+#ifndef TRUE
 #define TRUE  1
+#endif
+#ifndef FALSE
 #define FALSE 0
+#endif
 
 #define CCI_PINCTRL_STATE_DEFAULT "cci_default"
 #define CCI_PINCTRL_STATE_SLEEP "cci_suspend"
@@ -168,7 +172,7 @@ struct cci_device {
 	struct msm_camera_cci_master_info cci_master_info[NUM_MASTERS];
 	enum i2c_freq_mode_t i2c_freq_mode[NUM_MASTERS];
 	struct msm_cci_clk_params_t cci_clk_params[I2C_MAX_MODES];
-	struct gpio *cci_gpio_tbl;
+	struct msm_cam_gpio *cci_gpio_tbl;
 	uint8_t cci_gpio_tbl_size;
 	struct msm_pinctrl_info cci_pinctrl;
 	uint8_t cci_pinctrl_status;

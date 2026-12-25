@@ -11,6 +11,7 @@
  * GNU General Public License for more details.
  */
 
+#include <linux/pinctrl/consumer.h>
 #include "msm_camera_dt_util.h"
 #include "msm_camera_io_util.h"
 #include "msm_camera_i2c_mux.h"
@@ -710,7 +711,7 @@ int msm_camera_get_dt_gpio_req_tbl(struct device_node *of_node,
 	if (!val_array)
 		return -ENOMEM;
 
-	gconf->cam_gpio_req_tbl = kcalloc(count, sizeof(struct gpio),
+	gconf->cam_gpio_req_tbl = kcalloc(count, sizeof(struct msm_cam_gpio),
 		GFP_KERNEL);
 	if (!gconf->cam_gpio_req_tbl) {
 		rc = -ENOMEM;
@@ -1373,7 +1374,8 @@ int32_t msm_sensor_driver_get_gpio_data(
 		return -EINVAL;
 	}
 
-	gpio_array_size = of_gpio_count(of_node);
+	gpio_array_size = of_count_phandle_with_args(of_node, "gpios",
+						     "#gpio-cells");
 	CDBG("gpio count %d\n", gpio_array_size);
 	if (gpio_array_size <= 0)
 		return 0;
@@ -1390,7 +1392,7 @@ int32_t msm_sensor_driver_get_gpio_data(
 		goto FREE_GPIO_CONF;
 
 	for (i = 0; i < gpio_array_size; i++) {
-		gpio_array[i] = of_get_gpio(of_node, i);
+		gpio_array[i] = of_get_named_gpio(of_node, "gpios", i);
 		CDBG("gpio_array[%d] = %d", i, gpio_array[i]);
 	}
 	rc = msm_camera_get_dt_gpio_req_tbl(of_node, gconf, gpio_array,

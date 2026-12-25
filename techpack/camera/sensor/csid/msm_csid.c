@@ -15,7 +15,7 @@
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/irqreturn.h>
-#include <soc/qcom/scm.h>
+#include <linux/firmware/qcom/qcom_scm.h>
 #include "msm_csid.h"
 #include "msm_sd.h"
 #include "msm_camera_io_util.h"
@@ -65,8 +65,12 @@
 #define SCM_SVC_CAMERASS                     0x18
 #define SECURE_SYSCALL_ID                    0x6
 
+#ifndef TRUE
 #define TRUE   1
+#endif
+#ifndef FALSE
 #define FALSE  0
+#endif
 
 #define MAX_LANE_COUNT 4
 #ifdef CONFIG_MACH_LONGCHEER
@@ -1194,8 +1198,11 @@ static int csid_probe(struct platform_device *pdev)
 	rc = msm_camera_get_clk_info(pdev, &new_csid_dev->csid_clk_info,
 		&new_csid_dev->csid_clk, &new_csid_dev->num_clk);
 	if (rc < 0) {
-		pr_err("%s: msm_camera_get_clk_info failed\n", __func__);
-		rc = -EFAULT;
+		if (rc != -EPROBE_DEFER) {
+			pr_err("%s: msm_camera_get_clk_info failed\n",
+				__func__);
+			rc = -EFAULT;
+		}
 		goto csid_no_resource;
 	}
 
@@ -1356,7 +1363,7 @@ csid_no_resource:
 	return rc;
 }
 
-static int msm_csid_exit(struct platform_device *pdev)
+static void msm_csid_exit(struct platform_device *pdev)
 {
 	struct v4l2_subdev *subdev = platform_get_drvdata(pdev);
 	struct csid_device *csid_dev =
@@ -1366,7 +1373,6 @@ static int msm_csid_exit(struct platform_device *pdev)
 		&csid_dev->csid_clk, csid_dev->num_clk);
 	msm_camera_put_reg_base(pdev, csid_dev->base, "csid", true);
 	kfree(csid_dev);
-	return 0;
 }
 
 static const struct of_device_id msm_csid_dt_match[] = {

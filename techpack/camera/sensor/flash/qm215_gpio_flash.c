@@ -27,7 +27,7 @@ static const struct of_device_id msm_gpio_flash_dt_match[] = {
 	{}
 };
 static struct msm_flash_table qm215_gpio_flash_table;
-MODULE_DEVICE_TABLE(of, msm_flash_dt_match);
+MODULE_DEVICE_TABLE(of, msm_gpio_flash_dt_match);
 
 static int32_t qm215_flash_low(
 	struct msm_flash_ctrl_t *flash_ctrl,

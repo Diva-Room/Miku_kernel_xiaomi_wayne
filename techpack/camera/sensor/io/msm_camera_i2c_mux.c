@@ -141,20 +141,20 @@ ctl_base_failed:
 	return 0;
 }
 
-static int i2c_mux_remove(struct platform_device *pdev)
+static void i2c_mux_remove(struct platform_device *pdev)
 {
 	struct v4l2_subdev *sub_dev = platform_get_drvdata(pdev);
 	struct i2c_mux_device *mux_device;
 
 	if (!sub_dev) {
 		pr_err("%s: sub device is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	mux_device = (struct mux_device *)v4l2_get_subdevdata(sub_dev);
 	if (!mux_device) {
 		pr_err("%s: sub device is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	msm_camera_put_reg_base(pdev, mux_device->rw_base, "i2c_mux_ctl", true);

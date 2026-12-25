@@ -162,7 +162,7 @@ static long msm_sensor_init_subdev_do_ioctl(
 			return rc;
 		}
 		u32->probed_info = sensor_init_data.probed_info;
-		strlcpy(u32->entity_name, sensor_init_data.entity_name,
+		strscpy(u32->entity_name, sensor_init_data.entity_name,
 			sizeof(sensor_init_data.entity_name));
 		return 0;
 	default:

@@ -36,7 +36,7 @@ static int32_t msm_sensor_driver_platform_probe(struct platform_device *pdev);
 /* Static declaration */
 static struct msm_sensor_ctrl_t *g_sctrl[MAX_CAMERAS];
 
-static int msm_sensor_platform_remove(struct platform_device *pdev)
+static void msm_sensor_platform_remove(struct platform_device *pdev)
 {
 	struct msm_sensor_ctrl_t  *s_ctrl;
 
@@ -45,7 +45,7 @@ static int msm_sensor_platform_remove(struct platform_device *pdev)
 	s_ctrl = g_sctrl[pdev->id];
 	if (!s_ctrl) {
 		pr_err("%s: sensor device is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	msm_sensor_free_sensor_data(s_ctrl);
@@ -53,8 +53,6 @@ static int msm_sensor_platform_remove(struct platform_device *pdev)
 	kfree(s_ctrl->sensor_i2c_client);
 	kfree(s_ctrl);
 	g_sctrl[pdev->id] = NULL;
-
-	return 0;
 }
 
 
@@ -729,7 +727,7 @@ static void msm_sensor_fill_sensor_info(struct msm_sensor_ctrl_t *s_ctrl,
 		return;
 	}
 
-	strlcpy(sensor_info->sensor_name, s_ctrl->sensordata->sensor_name,
+	strscpy(sensor_info->sensor_name, s_ctrl->sensordata->sensor_name,
 		MAX_SENSOR_NAME);
 
 	sensor_info->session_id = s_ctrl->sensordata->sensor_info->session_id;
@@ -752,7 +750,7 @@ static void msm_sensor_fill_sensor_info(struct msm_sensor_ctrl_t *s_ctrl,
 	sensor_info->position =
 		s_ctrl->sensordata->sensor_info->position;
 
-	strlcpy(entity_name, s_ctrl->msm_sd.sd.entity.name, MAX_SENSOR_NAME);
+	strscpy(entity_name, s_ctrl->msm_sd.sd.entity.name, MAX_SENSOR_NAME);
 }
 
 /* static function definition */
@@ -1445,19 +1443,19 @@ int32_t msm_sensor_driver_probe(void *setting,
 			goto free_slave_info;
 		}
 
-		strlcpy(slave_info->actuator_name, slave_info32->actuator_name,
+		strscpy(slave_info->actuator_name, slave_info32->actuator_name,
 			sizeof(slave_info->actuator_name));
 
-		strlcpy(slave_info->eeprom_name, slave_info32->eeprom_name,
+		strscpy(slave_info->eeprom_name, slave_info32->eeprom_name,
 			sizeof(slave_info->eeprom_name));
 
-		strlcpy(slave_info->sensor_name, slave_info32->sensor_name,
+		strscpy(slave_info->sensor_name, slave_info32->sensor_name,
 			sizeof(slave_info->sensor_name));
 
-		strlcpy(slave_info->ois_name, slave_info32->ois_name,
+		strscpy(slave_info->ois_name, slave_info32->ois_name,
 			sizeof(slave_info->ois_name));
 
-		strlcpy(slave_info->flash_name, slave_info32->flash_name,
+		strscpy(slave_info->flash_name, slave_info32->flash_name,
 			sizeof(slave_info->flash_name));
 
 		slave_info->addr_type = slave_info32->addr_type;
@@ -1530,7 +1528,7 @@ int32_t msm_sensor_driver_probe(void *setting,
 	    (strcmp(slave_info->eeprom_name, "lavender_ov02a10_ofilm_i") == 0) ||
 	    (strcmp(slave_info->eeprom_name, "lavender_ov02a10_sunny_ii") == 0)) {
 		for (i = 0; i < CAMERA_VENDOR_EEPROM_COUNT_MAX; i++) {
-			if (s_vendor_eeprom[i].eeprom_name != NULL) {
+			if (s_vendor_eeprom[i].eeprom_name[0] != '\0') {
 				printk(" slave_info->eeprom_name=%s, s_vendor_eeprom[%d]=%s, module_id=%d,\n",
 					slave_info->eeprom_name, i, s_vendor_eeprom[i].eeprom_name, s_vendor_eeprom[i].module_id);
 				if (strcmp(slave_info->eeprom_name, s_vendor_eeprom[i].eeprom_name) == 0) {
@@ -1563,7 +1561,7 @@ int32_t msm_sensor_driver_probe(void *setting,
 	    (strcmp(slave_info->eeprom_name,"tulip_ov02a10_ofilm_ii") == 0) ||
 	    (strcmp(slave_info->eeprom_name,"tulip_ov02a10_sunny_i") == 0)) {
 		for (i = 0; i < CAMERA_VENDOR_EEPROM_COUNT_MAX; i++) {
-			if (s_vendor_eeprom[i].eeprom_name != NULL) {
+			if (s_vendor_eeprom[i].eeprom_name[0] != '\0') {
 				printk(" slave_info->eeprom_name=%s, s_vendor_eeprom[%d]=%s, module_id=%d\n",
 					slave_info->eeprom_name, i, s_vendor_eeprom[i].eeprom_name, s_vendor_eeprom[i].module_id);
 				if (strcmp(slave_info->eeprom_name, s_vendor_eeprom[i].eeprom_name) == 0) {
@@ -1594,7 +1592,7 @@ int32_t msm_sensor_driver_probe(void *setting,
 	if ((strcmp(slave_info->eeprom_name,"whyred_s5k5e8_ofilm_i") == 0) ||
 	    (strcmp(slave_info->eeprom_name,"whyred_s5k5e8_qtech_ii") == 0)) {
 		for (i = 0; i < CAMERA_VENDOR_EEPROM_COUNT_MAX; i++) {
-			if (s_vendor_eeprom[i].eeprom_name != NULL) {
+			if (s_vendor_eeprom[i].eeprom_name[0] != '\0') {
 				printk(" slave_info->eeprom_name=%s, s_vendor_eeprom[%d]=%s, module_id=%d\n",
 					slave_info->eeprom_name, i, s_vendor_eeprom[i].eeprom_name, s_vendor_eeprom[i].module_id);
 				if (strcmp(slave_info->eeprom_name, s_vendor_eeprom[i].eeprom_name) == 0) {
@@ -2175,8 +2173,7 @@ FREE_S_CTRL:
 	return rc;
 }
 
-static int32_t msm_sensor_driver_i2c_probe(struct i2c_client *client,
-	const struct i2c_device_id *id)
+static int32_t msm_sensor_driver_i2c_probe(struct i2c_client *client)
 {
 	int32_t rc = 0;
 	struct msm_sensor_ctrl_t *s_ctrl;
@@ -2228,7 +2225,7 @@ FREE_S_CTRL:
 	return rc;
 }
 
-static int msm_sensor_driver_i2c_remove(struct i2c_client *client)
+static void msm_sensor_driver_i2c_remove(struct i2c_client *client)
 {
 	struct msm_sensor_ctrl_t  *s_ctrl = i2c_get_clientdata(client);
 
@@ -2236,7 +2233,7 @@ static int msm_sensor_driver_i2c_remove(struct i2c_client *client)
 
 	if (!s_ctrl) {
 		pr_err("%s: sensor device is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	g_sctrl[s_ctrl->id] = NULL;
@@ -2244,8 +2241,6 @@ static int msm_sensor_driver_i2c_remove(struct i2c_client *client)
 	kfree(s_ctrl->msm_sensor_mutex);
 	kfree(s_ctrl->sensor_i2c_client);
 	kfree(s_ctrl);
-
-	return 0;
 }
 
 static const struct i2c_device_id i2c_id[] = {

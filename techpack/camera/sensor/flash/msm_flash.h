@@ -108,8 +108,7 @@ struct msm_flash_ctrl_t {
 		struct msm_flash_cfg_data_t *flash_data);
 };
 
-int msm_flash_i2c_probe(struct i2c_client *client,
-	const struct i2c_device_id *id);
+int msm_flash_i2c_probe(struct i2c_client *client);
 
 int msm_flash_probe(struct platform_device *pdev, const void *data);
 

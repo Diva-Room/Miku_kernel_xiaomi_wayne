@@ -18,6 +18,7 @@
 #include <linux/of.h>
 #include <linux/of_gpio.h>
 #include <linux/of_platform.h>
+#include <linux/pinctrl/consumer.h>
 #include "msm_sd.h"
 #include "msm_cci.h"
 #include "msm_cam_cci_hwreg.h"
@@ -1899,9 +1900,11 @@ static int32_t msm_cci_init_gpio_params(struct cci_device *cci_dev)
 	uint32_t *val_array = NULL;
 	uint8_t tbl_size = 0;
 	struct device_node *of_node = cci_dev->pdev->dev.of_node;
-	struct gpio *gpio_tbl = NULL;
+	struct msm_cam_gpio *gpio_tbl = NULL;
 
-	cci_dev->cci_gpio_tbl_size = tbl_size = of_gpio_count(of_node);
+	int cnt = of_count_phandle_with_args(of_node, "gpios", "#gpio-cells");
+
+	cci_dev->cci_gpio_tbl_size = tbl_size = (cnt > 0) ? cnt : 0;
 	CDBG("%s gpio count %d\n", __func__, tbl_size);
 	if (!tbl_size) {
 		pr_err("%s:%d gpio count 0\n", __func__, __LINE__);
@@ -1909,14 +1912,14 @@ static int32_t msm_cci_init_gpio_params(struct cci_device *cci_dev)
 	}
 
 	gpio_tbl = cci_dev->cci_gpio_tbl =
-		kzalloc(sizeof(struct gpio) * tbl_size, GFP_KERNEL);
+		kzalloc(sizeof(struct msm_cam_gpio) * tbl_size, GFP_KERNEL);
 	if (!gpio_tbl) {
 		pr_err("%s failed %d\n", __func__, __LINE__);
 		return 0;
 	}
 
 	for (i = 0; i < tbl_size; i++) {
-		gpio_tbl[i].gpio = of_get_gpio(of_node, i);
+		gpio_tbl[i].gpio = of_get_named_gpio(of_node, "gpios", i);
 		CDBG("%s gpio_tbl[%d].gpio = %d\n", __func__, i,
 			gpio_tbl[i].gpio);
 	}
@@ -2113,9 +2116,10 @@ static int msm_cci_probe(struct platform_device *pdev)
 		&new_cci_dev->cci_clk_rates, &new_cci_dev->num_clk_cases,
 		&new_cci_dev->num_clk);
 	if (rc < 0) {
-		pr_err("%s: msm_cci_get_clk_info() failed\n", __func__);
+		if (rc != -EPROBE_DEFER)
+			pr_err("%s: msm_cci_get_clk_info() failed\n", __func__);
 		kfree(new_cci_dev);
-		return -EFAULT;
+		return rc == -EPROBE_DEFER ? rc : -EFAULT;
 	}
 
 	new_cci_dev->ref_count = 0;
@@ -2174,17 +2178,18 @@ static int msm_cci_probe(struct platform_device *pdev)
 		goto cci_invalid_vreg_data;
 	}
 
-	rc = of_platform_populate(pdev->dev.of_node, NULL, NULL, &pdev->dev);
-	if (rc)
-		pr_err("%s: failed to add child nodes, rc=%d\n", __func__, rc);
 	new_cci_dev->cci_state = CCI_STATE_DISABLED;
-	g_cci_subdev = &new_cci_dev->msm_sd.sd;
 	for (i = 0; i < MASTER_MAX; i++) {
 		new_cci_dev->write_wq[i] = create_singlethread_workqueue(
 								"msm_cci_wq");
 		if (!new_cci_dev->write_wq[i])
 			pr_err("Failed to create write wq\n");
 	}
+	g_cci_subdev = &new_cci_dev->msm_sd.sd;
+
+	rc = of_platform_populate(pdev->dev.of_node, NULL, NULL, &pdev->dev);
+	if (rc)
+		pr_err("%s: failed to add child nodes, rc=%d\n", __func__, rc);
 	CDBG("%s cci subdev %pK\n", __func__, &new_cci_dev->msm_sd.sd);
 	CDBG("%s line %d\n", __func__, __LINE__);
 	return 0;
@@ -2198,7 +2203,7 @@ cci_no_resource:
 	return rc;
 }
 
-static int msm_cci_exit(struct platform_device *pdev)
+static void msm_cci_exit(struct platform_device *pdev)
 {
 	struct v4l2_subdev *subdev = platform_get_drvdata(pdev);
 	struct cci_device *cci_dev =
@@ -2211,7 +2216,6 @@ static int msm_cci_exit(struct platform_device *pdev)
 
 	msm_camera_put_reg_base(pdev, cci_dev->base, "cci", true);
 	kfree(cci_dev);
-	return 0;
 }
 
 static const struct of_device_id msm_cci_dt_match[] = {

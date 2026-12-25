@@ -886,7 +886,8 @@ static int msm_eeprom_get_dt_data(struct msm_eeprom_ctrl_t *e_ctrl)
 		goto ERROR2;
 	}
 	gconf = power_info->gpio_conf;
-	gpio_array_size = of_gpio_count(of_node);
+	gpio_array_size = of_count_phandle_with_args(of_node, "gpios",
+						     "#gpio-cells");
 	CDBG("%s gpio count %d\n", __func__, gpio_array_size);
 
 	if (gpio_array_size > 0) {
@@ -895,7 +896,7 @@ static int msm_eeprom_get_dt_data(struct msm_eeprom_ctrl_t *e_ctrl)
 		if (!gpio_array)
 			goto ERROR3;
 		for (i = 0; i < gpio_array_size; i++) {
-			gpio_array[i] = of_get_gpio(of_node, i);
+			gpio_array[i] = of_get_named_gpio(of_node, "gpios", i);
 			CDBG("%s gpio_array[%d] = %d\n", __func__, i,
 				gpio_array[i]);
 		}
@@ -928,8 +929,7 @@ ERROR1:
 	return rc;
 }
 
-static int msm_eeprom_i2c_probe(struct i2c_client *client,
-			 const struct i2c_device_id *id)
+static int msm_eeprom_i2c_probe(struct i2c_client *client)
 {
 	int rc = 0;
 	uint32_t temp = 0;
@@ -1095,25 +1095,25 @@ probe_failure:
 	return rc;
 }
 
-static int msm_eeprom_i2c_remove(struct i2c_client *client)
+static void msm_eeprom_i2c_remove(struct i2c_client *client)
 {
 	struct v4l2_subdev *sd = i2c_get_clientdata(client);
 	struct msm_eeprom_ctrl_t  *e_ctrl;
 
 	if (!sd) {
 		pr_err("%s: Subdevice is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	e_ctrl = (struct msm_eeprom_ctrl_t *)v4l2_get_subdevdata(sd);
 	if (!e_ctrl) {
 		pr_err("%s: eeprom device is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	if (!e_ctrl->eboard_info) {
 		pr_err("%s: eboard_info is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	msm_camera_i2c_dev_put_clk_info(&e_ctrl->i2c_client.client->dev,
@@ -1130,8 +1130,6 @@ static int msm_eeprom_i2c_remove(struct i2c_client *client)
 	e_ctrl->cal_data.mapdata = NULL;
 	kfree(e_ctrl);
 	e_ctrl = NULL;
-
-	return 0;
 }
 
 static int msm_eeprom_spi_parse_of(struct msm_camera_spi_client *spic)
@@ -1405,7 +1403,7 @@ static int msm_eeprom_spi_probe(struct spi_device *spi)
 	spi_setup(spi);
 
 	irq = spi->irq;
-	cs = spi->chip_select;
+	cs = spi_get_chipselect(spi, 0);
 	cpha = (spi->mode & SPI_CPHA) ? 1 : 0;
 	cpol = (spi->mode & SPI_CPOL) ? 1 : 0;
 	cs_high = (spi->mode & SPI_CS_HIGH) ? 1 : 0;
@@ -1416,25 +1414,25 @@ static int msm_eeprom_spi_probe(struct spi_device *spi)
 	return msm_eeprom_spi_setup(spi);
 }
 
-static int msm_eeprom_spi_remove(struct spi_device *sdev)
+static void msm_eeprom_spi_remove(struct spi_device *sdev)
 {
 	struct v4l2_subdev *sd = spi_get_drvdata(sdev);
 	struct msm_eeprom_ctrl_t  *e_ctrl;
 
 	if (!sd) {
 		pr_err("%s: Subdevice is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	e_ctrl = (struct msm_eeprom_ctrl_t *)v4l2_get_subdevdata(sd);
 	if (!e_ctrl) {
 		pr_err("%s: eeprom device is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	if (!e_ctrl->eboard_info) {
 		pr_err("%s: board info is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	msm_camera_i2c_dev_put_clk_info(
@@ -1453,8 +1451,6 @@ static int msm_eeprom_spi_remove(struct spi_device *sdev)
 	e_ctrl->cal_data.mapdata = NULL;
 	kfree(e_ctrl);
 	e_ctrl = NULL;
-
-	return 0;
 }
 
 #ifdef CONFIG_COMPAT
@@ -2125,11 +2121,19 @@ static uint8_t get_otp_vendor_module_id(struct msm_eeprom_ctrl_t *e_ctrl, const 
 }
 #endif
 
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+uint8_t g_cal_fadj_data[128];
+EXPORT_SYMBOL(g_cal_fadj_data);
+#endif
+
 static int msm_eeprom_platform_probe(struct platform_device *pdev)
 {
 	int rc = 0;
 	int j = 0;
 	uint32_t temp;
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+	int eeprom_ois_info_off = 0;
+#endif
 
 	struct msm_camera_cci_client *cci_client = NULL;
 	struct msm_eeprom_ctrl_t *e_ctrl = NULL;
@@ -2281,6 +2285,21 @@ static int msm_eeprom_platform_probe(struct platform_device *pdev)
 		}
 #endif
 
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+		if (eb_info->eeprom_name &&
+		    ((strcmp(eb_info->eeprom_name, "sagit_imx386_semco") == 0) ||
+		     (strcmp(eb_info->eeprom_name, "chiron_imx386_semco") == 0))) {
+			if (strcmp(eb_info->eeprom_name, "sagit_imx386_semco") == 0)
+				eeprom_ois_info_off = 4910;
+			else
+				eeprom_ois_info_off = 2095;
+			if (e_ctrl->cal_data.num_data >= eeprom_ois_info_off + 43)
+				memcpy(g_cal_fadj_data,
+				       e_ctrl->cal_data.mapdata + eeprom_ois_info_off,
+				       43);
+		}
+#endif
+
 		e_ctrl->is_supported |= msm_eeprom_match_crc(&e_ctrl->cal_data);
 
 		rc = msm_camera_power_down(power_info,
@@ -2330,25 +2349,25 @@ ectrl_free:
 	return rc;
 }
 
-static int msm_eeprom_platform_remove(struct platform_device *pdev)
+static void msm_eeprom_platform_remove(struct platform_device *pdev)
 {
 	struct v4l2_subdev *sd = platform_get_drvdata(pdev);
 	struct msm_eeprom_ctrl_t  *e_ctrl;
 
 	if (!sd) {
 		pr_err("%s: Subdevice is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	e_ctrl = (struct msm_eeprom_ctrl_t *)v4l2_get_subdevdata(sd);
 	if (!e_ctrl) {
 		pr_err("%s: eeprom device is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	if (!e_ctrl->eboard_info) {
 		pr_err("%s: board info is NULL\n", __func__);
-		return 0;
+		return;
 	}
 
 	msm_camera_put_clk_info(e_ctrl->pdev,
@@ -2364,7 +2383,6 @@ static int msm_eeprom_platform_remove(struct platform_device *pdev)
 		kfree(e_ctrl->eboard_info);
 	}
 	kfree(e_ctrl);
-	return 0;
 }
 
 static const struct of_device_id msm_eeprom_dt_match[] = {
