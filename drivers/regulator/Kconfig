@@ -1953,4 +1953,11 @@ config REGULATOR_CPRH_KBSS
 	  for Kryo/KBSS CPU clusters on Qualcomm SoCs such as SDM630, SDM660,
 	  and MSM8998.
 
+config REGULATOR_MSM_GFX_LDO
+	tristate "MSM GFX LDO Regulator"
+	depends on OF
+	help
+	  This driver supports the MSM GFX (Graphics) LDO regulator used on
+	  Qualcomm SoCs to switch VDD_GFX between LDO and BHS modes.
+
 endif

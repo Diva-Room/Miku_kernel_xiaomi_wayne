@@ -665,7 +665,6 @@ static int msm_gfx_ldo_set_corner(struct regulator_dev *rdev,
 	enum direction dir = NO_CHANGE;
 
 	corner -= MIN_CORNER_OFFSET;
-	corner_max -= MIN_CORNER_OFFSET;
 
 	mutex_lock(&ldo_vreg->ldo_mutex);
 
@@ -1063,7 +1062,7 @@ static int msm_gfx_ldo_mem_acc_init(struct msm_gfx_ldo *ldo_vreg)
 		ldo_vreg->mem_acc_vreg = devm_regulator_get(ldo_vreg->dev,
 							"mem-acc");
 		if (IS_ERR_OR_NULL(ldo_vreg->mem_acc_vreg)) {
-			rc = PTR_RET(ldo_vreg->mem_acc_vreg);
+			rc = PTR_ERR_OR_ZERO(ldo_vreg->mem_acc_vreg);
 			if (rc != -EPROBE_DEFER)
 				pr_err("devm_regulator_get: mem-acc: rc=%d\n",
 					rc);
@@ -1153,7 +1152,7 @@ static int ldo_parse_cx_parameters(struct msm_gfx_ldo *ldo_vreg)
 	if (of_find_property(of_node, "vdd-cx-supply", NULL)) {
 		ldo_vreg->vdd_cx = devm_regulator_get(ldo_vreg->dev, "vdd-cx");
 		if (IS_ERR_OR_NULL(ldo_vreg->vdd_cx)) {
-			rc = PTR_RET(ldo_vreg->vdd_cx);
+			rc = PTR_ERR_OR_ZERO(ldo_vreg->vdd_cx);
 			if (rc != -EPROBE_DEFER)
 				pr_err("devm_regulator_get: vdd-cx: rc=%d\n",
 					rc);
@@ -1424,7 +1423,7 @@ static void msm_gfx_ldo_debugfs_init(struct msm_gfx_ldo *ldo_vreg)
 	struct dentry *temp;
 
 	ldo_vreg->debugfs = debugfs_create_dir("msm_gfx_ldo", NULL);
-	if (!ldo_vreg->debugfs) {
+	if (IS_ERR_OR_NULL(ldo_vreg->debugfs)) {
 		pr_err("Couldn't create debug dir\n");
 		return;
 	}
@@ -1588,7 +1587,7 @@ static int msm_gfx_ldo_probe(struct platform_device *pdev)
 	reg_config.init_data = init_data;
 	reg_config.driver_data = ldo_vreg;
 	reg_config.of_node = pdev->dev.of_node;
-	ldo_vreg->rdev = regulator_register(rdesc, &reg_config);
+	ldo_vreg->rdev = regulator_register(&pdev->dev, rdesc, &reg_config);
 	if (IS_ERR(ldo_vreg->rdev)) {
 		rc = PTR_ERR(ldo_vreg->rdev);
 		pr_err("regulator_register failed: rc=%d\n", rc);
@@ -1600,15 +1599,13 @@ static int msm_gfx_ldo_probe(struct platform_device *pdev)
 	return 0;
 }
 
-static int msm_gfx_ldo_remove(struct platform_device *pdev)
+static void msm_gfx_ldo_remove(struct platform_device *pdev)
 {
 	struct msm_gfx_ldo *ldo_vreg = platform_get_drvdata(pdev);
 
 	regulator_unregister(ldo_vreg->rdev);
 
 	msm_gfx_ldo_debugfs_remove(ldo_vreg);
-
-	return 0;
 }
 
 static struct platform_driver msm_gfx_ldo_driver = {
