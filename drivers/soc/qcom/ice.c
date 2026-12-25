@@ -110,6 +110,7 @@ struct qcom_ice {
 
 	struct clk *core_clk;
 	struct clk *iface_clk;
+	bool clocks_enabled;
 	bool use_hwkm;
 	bool hwkm_init_complete;
 	u8 hwkm_version;
@@ -310,31 +311,59 @@ int qcom_ice_enable(struct qcom_ice *ice)
 }
 EXPORT_SYMBOL_GPL(qcom_ice_enable);
 
+static void qcom_ice_disable_clks(void *data)
+{
+	struct qcom_ice *ice = data;
+
+	if (!ice->clocks_enabled)
+		return;
+
+	clk_disable_unprepare(ice->iface_clk);
+	clk_disable_unprepare(ice->core_clk);
+	ice->clocks_enabled = false;
+}
+
 int qcom_ice_resume(struct qcom_ice *ice)
 {
 	struct device *dev = ice->dev;
 	int err;
 
-	err = clk_prepare_enable(ice->core_clk);
-	if (err) {
-		dev_err(dev, "Failed to enable core clock: %d\n", err);
-		return err;
+	if (!ice->clocks_enabled) {
+		err = clk_prepare_enable(ice->core_clk);
+		if (err) {
+			dev_err(dev, "Failed to enable core clock: %d\n", err);
+			return err;
+		}
+
+		err = clk_prepare_enable(ice->iface_clk);
+		if (err) {
+			dev_err(dev, "Failed to enable iface clock: %d\n", err);
+			goto disable_core;
+		}
+		ice->clocks_enabled = true;
 	}
 
-	err = clk_prepare_enable(ice->iface_clk);
-	if (err) {
-		dev_err(dev, "Failed to enable iface clock: %d\n", err);
-		return err;
-	}
 	qcom_ice_hwkm_init(ice);
-	return qcom_ice_wait_bist_status(ice);
+	err = qcom_ice_wait_bist_status(ice);
+	if (!err)
+		return 0;
+
+	ice->hwkm_init_complete = false;
+	ice->clocks_enabled = false;
+	clk_disable_unprepare(ice->iface_clk);
+disable_core:
+	clk_disable_unprepare(ice->core_clk);
+	return err;
 }
 EXPORT_SYMBOL_GPL(qcom_ice_resume);
 
 int qcom_ice_suspend(struct qcom_ice *ice)
 {
-	clk_disable_unprepare(ice->iface_clk);
-	clk_disable_unprepare(ice->core_clk);
+	if (ice->clocks_enabled) {
+		clk_disable_unprepare(ice->iface_clk);
+		clk_disable_unprepare(ice->core_clk);
+		ice->clocks_enabled = false;
+	}
 	ice->hwkm_init_complete = false;
 
 	return 0;
@@ -564,6 +593,7 @@ static struct qcom_ice *qcom_ice_create(struct device *dev,
 					void __iomem *base)
 {
 	struct qcom_ice *engine;
+	int err;
 
 	if (!qcom_scm_is_available())
 		return ERR_PTR(-EPROBE_DEFER);
@@ -587,19 +617,34 @@ static struct qcom_ice *qcom_ice_create(struct device *dev,
 	 * Also, enable the clock before we check what HW version the driver
 	 * supports.
 	 */
-	engine->core_clk = devm_clk_get_optional_enabled(dev, "ice_core_clk");
+	engine->core_clk = devm_clk_get_optional(dev, "ice_core_clk");
 	if (!engine->core_clk)
-		engine->core_clk = devm_clk_get_optional_enabled(dev, "ice");
+		engine->core_clk = devm_clk_get_optional(dev, "ice");
 	if (!engine->core_clk)
-		engine->core_clk = devm_clk_get_optional_enabled(dev, "core");
+		engine->core_clk = devm_clk_get_optional(dev, "core");
 	if (!engine->core_clk)
-		engine->core_clk = devm_clk_get_enabled(dev, NULL);
+		engine->core_clk = devm_clk_get(dev, NULL);
 	if (IS_ERR(engine->core_clk))
 		return ERR_CAST(engine->core_clk);
 
-	engine->iface_clk = devm_clk_get_optional_enabled(dev, "iface");
+	engine->iface_clk = devm_clk_get_optional(dev, "iface");
 	if (IS_ERR(engine->iface_clk))
 		return ERR_CAST(engine->iface_clk);
+
+	err = clk_prepare_enable(engine->core_clk);
+	if (err)
+		return ERR_PTR(err);
+
+	err = clk_prepare_enable(engine->iface_clk);
+	if (err) {
+		clk_disable_unprepare(engine->core_clk);
+		return ERR_PTR(err);
+	}
+	engine->clocks_enabled = true;
+
+	err = devm_add_action_or_reset(dev, qcom_ice_disable_clks, engine);
+	if (err)
+		return ERR_PTR(err);
 
 	if (!qcom_ice_check_supported(engine))
 		return ERR_PTR(-EOPNOTSUPP);
