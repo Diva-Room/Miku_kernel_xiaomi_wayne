@@ -759,7 +759,8 @@ static int tas2557_i2c_probe(struct i2c_client *pClient)
 		tas2557_parse_dt(&pClient->dev, pTAS2557);
 
 	if (gpio_is_valid(pTAS2557->mnResetGPIO)) {
-		nResult = gpio_request(pTAS2557->mnResetGPIO, "TAS2557-RESET");
+		nResult = devm_gpio_request_one(&pClient->dev, pTAS2557->mnResetGPIO,
+						  GPIOF_OUT_INIT_LOW, "TAS2557-RESET");
 		if (nResult < 0) {
 			dev_err(pTAS2557->dev, "%s: GPIO %d request error\n",
 				__func__, pTAS2557->mnResetGPIO);
@@ -805,8 +806,11 @@ static int tas2557_i2c_probe(struct i2c_client *pClient)
 		goto err;
 	}
 
+	INIT_DELAYED_WORK(&pTAS2557->irq_work, irq_work_routine);
+
 	if (gpio_is_valid(pTAS2557->mnGpioINT)) {
-		nResult = gpio_request(pTAS2557->mnGpioINT, "TAS2557-IRQ");
+		nResult = devm_gpio_request_one(&pClient->dev, pTAS2557->mnGpioINT,
+						  GPIOF_IN, "TAS2557-IRQ");
 		if (nResult < 0) {
 			dev_err(pTAS2557->dev,
 				"%s: GPIO %d request INT error\n",
@@ -814,13 +818,12 @@ static int tas2557_i2c_probe(struct i2c_client *pClient)
 			goto err;
 		}
 
-		gpio_direction_input(pTAS2557->mnGpioINT);
 		pTAS2557->mnIRQ = gpio_to_irq(pTAS2557->mnGpioINT);
 		dev_dbg(pTAS2557->dev, "irq = %d\n", pTAS2557->mnIRQ);
-		INIT_DELAYED_WORK(&pTAS2557->irq_work, irq_work_routine);
-		nResult = request_threaded_irq(pTAS2557->mnIRQ, tas2557_irq_handler,
-					NULL, IRQF_TRIGGER_HIGH | IRQF_ONESHOT,
-				pClient->name, pTAS2557);
+		nResult = devm_request_threaded_irq(&pClient->dev, pTAS2557->mnIRQ,
+						    tas2557_irq_handler, NULL,
+						    IRQF_TRIGGER_HIGH,
+						    pClient->name, pTAS2557);
 		if (nResult < 0) {
 			dev_err(pTAS2557->dev,
 				"request_irq failed, %d\n", nResult);
@@ -872,6 +875,12 @@ static void tas2557_i2c_remove(struct i2c_client *pClient)
 	struct tas2557_priv *pTAS2557 = i2c_get_clientdata(pClient);
 
 	dev_info(pTAS2557->dev, "%s\n", __func__);
+
+	if (pTAS2557->mnIRQ > 0)
+		devm_free_irq(&pClient->dev, pTAS2557->mnIRQ, pTAS2557);
+	cancel_delayed_work_sync(&pTAS2557->irq_work);
+	hrtimer_cancel(&pTAS2557->mtimer);
+	cancel_work_sync(&pTAS2557->mtimerwork);
 
 #ifdef CONFIG_TAS2557_CODEC
 	tas2557_deregister_codec(pTAS2557);
