@@ -2101,6 +2101,36 @@ static int nvt_fb_notifier_callback(struct notifier_block *self, unsigned long e
 }
 #endif
 
+#ifdef CONFIG_PM_SLEEP
+static int nvt_ts_pm_suspend(struct device *dev)
+{
+	if (!ts || !ts->client || !ts->client->irq)
+		return 0;
+
+#if WAKEUP_GESTURE
+	if (gesture_mode_suspended && ts->irq_enabled) {
+		disable_irq(ts->client->irq);
+		ts->pm_irq_disabled = true;
+	}
+#endif
+	return 0;
+}
+
+static int nvt_ts_pm_resume(struct device *dev)
+{
+	if (!ts || !ts->client || !ts->client->irq)
+		return 0;
+
+	if (ts->pm_irq_disabled) {
+		ts->pm_irq_disabled = false;
+		enable_irq(ts->client->irq);
+	}
+	return 0;
+}
+#endif
+
+static SIMPLE_DEV_PM_OPS(nvt_ts_pm_ops, nvt_ts_pm_suspend, nvt_ts_pm_resume);
+
 static const struct i2c_device_id nvt_ts_id[] = {
 	{ NVT_I2C_NAME, 0 },
 	{ }
@@ -2120,6 +2150,7 @@ static struct i2c_driver nvt_i2c_driver = {
 	.id_table	= nvt_ts_id,
 	.driver = {
 		.name	= NVT_I2C_NAME,
+		.pm	= &nvt_ts_pm_ops,
 #ifdef CONFIG_OF
 		.of_match_table = nvt_match_table,
 #endif
