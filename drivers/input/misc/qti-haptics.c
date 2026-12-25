@@ -16,7 +16,6 @@
 #include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/platform_device.h>
-#include <linux/pwm.h>
 #include <linux/regmap.h>
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
@@ -226,7 +225,7 @@ struct qti_hap_chip {
 
 static int wf_repeat[8] = {1, 2, 4, 8, 16, 32, 64, 128};
 static int wf_s_repeat[4] = {1, 2, 4, 8};
-const static char * const wf_src_str[] = {"vmax", "buffer", "audio", "pwm"};
+static const char * const wf_src_str[] = {"vmax", "buffer", "audio", "pwm"};
 
 static inline bool is_secure(u8 addr)
 {
@@ -1211,6 +1210,7 @@ static int qti_haptics_parse_dt_per_effect(struct qti_hap_chip *chip)
 		if (rc < 0) {
 			dev_err(chip->dev, "Read qcom,effect-id failed, rc=%d\n",
 					rc);
+			of_node_put(child_node);
 			return rc;
 		}
 
@@ -1242,25 +1242,27 @@ static int qti_haptics_parse_dt_per_effect(struct qti_hap_chip *chip)
 		effect->lra_auto_res_disable = of_property_read_bool(child_node,
 				"qcom,lra-auto-resonance-disable");
 
-		tmp = of_property_count_elems_of_size(child_node,
+		cnt = of_property_count_elems_of_size(child_node,
 				"qcom,wf-brake-pattern", sizeof(u8));
-		if (tmp > 0) {
-			if (tmp > HAP_BRAKE_PATTERN_MAX) {
+		if (cnt > 0) {
+			if (cnt > HAP_BRAKE_PATTERN_MAX) {
 				dev_err(chip->dev, "wf-brake-pattern shouldn't be more than %d bytes\n",
 						HAP_BRAKE_PATTERN_MAX);
+				of_node_put(child_node);
 				return -EINVAL;
 			}
 
 			rc = of_property_read_u8_array(child_node,
 					"qcom,wf-brake-pattern",
-					effect->brake, tmp);
+					effect->brake, cnt);
 			if (rc < 0) {
 				dev_err(chip->dev, "Failed to get wf-brake-pattern, rc=%d\n",
 						rc);
+				of_node_put(child_node);
 				return rc;
 			}
 
-			effect->brake_pattern_length = tmp;
+			effect->brake_pattern_length = cnt;
 			verify_brake_setting(effect);
 		}
 
@@ -1278,28 +1280,33 @@ static int qti_haptics_parse_dt_per_effect(struct qti_hap_chip *chip)
 		if (effect->wf_src != INT_WF_BUFFER)
 			continue;
 
-		rc = of_property_count_elems_of_size(child_node,
+		cnt = of_property_count_elems_of_size(child_node,
 				"qcom,wf-pattern", sizeof(u8));
-		if (rc < 0) {
+		if (cnt < 0) {
 			dev_err(chip->dev, "Count qcom,wf-pattern property failed, rc=%d\n",
-					rc);
-			return rc;
-		} else if (rc == 0) {
+					cnt);
+			of_node_put(child_node);
+			return cnt;
+		} else if (cnt == 0) {
 			dev_dbg(chip->dev, "qcom,wf-pattern has no data\n");
+			of_node_put(child_node);
 			return -EINVAL;
 		}
 
-		effect->pattern_length = rc;
+		effect->pattern_length = cnt;
 		effect->pattern = devm_kcalloc(chip->dev,
 				effect->pattern_length, sizeof(u8), GFP_KERNEL);
-		if (!effect->pattern)
+		if (!effect->pattern) {
+			of_node_put(child_node);
 			return -ENOMEM;
+		}
 
 		rc = of_property_read_u8_array(child_node, "qcom,wf-pattern",
 				effect->pattern, effect->pattern_length);
 		if (rc < 0) {
 			dev_err(chip->dev, "Read qcom,wf-pattern property failed, rc=%d\n",
 					rc);
+			of_node_put(child_node);
 			return rc;
 		}
 
@@ -1411,7 +1418,8 @@ static int qti_haptics_parse_dt(struct qti_hap_chip *chip)
 	struct qti_hap_config *config = &chip->config;
 	const struct device_node *node = chip->dev->of_node;
 	const char *str;
-	int rc = 0, tmp;
+	int rc = 0, child_cnt;
+	u32 tmp;
 
 	rc = of_property_read_u32(node, "reg", &tmp);
 	if (rc < 0) {
@@ -1420,15 +1428,19 @@ static int qti_haptics_parse_dt(struct qti_hap_chip *chip)
 	}
 	chip->reg_base = (u16)tmp;
 
-	chip->sc_irq = platform_get_irq_byname(chip->pdev, "hap-sc-irq");
+	chip->sc_irq = platform_get_irq_byname_optional(chip->pdev, "hap-sc-irq");
+	if (chip->sc_irq < 0 && chip->sc_irq != -EPROBE_DEFER)
+		chip->sc_irq = platform_get_irq_byname(chip->pdev, "short");
 	if (chip->sc_irq < 0) {
-		dev_err(chip->dev, "Failed to get hap-sc-irq\n");
+		dev_err(chip->dev, "Failed to get hap-sc-irq/short\n");
 		return chip->sc_irq;
 	}
 
-	chip->play_irq = platform_get_irq_byname(chip->pdev, "hap-play-irq");
+	chip->play_irq = platform_get_irq_byname_optional(chip->pdev, "hap-play-irq");
+	if (chip->play_irq < 0 && chip->play_irq != -EPROBE_DEFER)
+		chip->play_irq = platform_get_irq_byname(chip->pdev, "play");
 	if (chip->play_irq < 0) {
-		dev_err(chip->dev, "Failed to get hap-play-irq\n");
+		dev_err(chip->dev, "Failed to get hap-play-irq/play\n");
 		return chip->play_irq;
 	}
 
@@ -1478,11 +1490,11 @@ static int qti_haptics_parse_dt(struct qti_hap_chip *chip)
 	if (!chip->constant.pattern)
 		return -ENOMEM;
 
-	tmp = of_get_available_child_count(node);
-	if (tmp == 0)
+	child_cnt = of_get_available_child_count(node);
+	if (child_cnt == 0)
 		return 0;
 
-	chip->predefined = devm_kcalloc(chip->dev, tmp,
+	chip->predefined = devm_kcalloc(chip->dev, child_cnt,
 			sizeof(*chip->predefined), GFP_KERNEL);
 	if (!chip->predefined)
 		return -ENOMEM;
@@ -1491,7 +1503,7 @@ static int qti_haptics_parse_dt(struct qti_hap_chip *chip)
 	if (rc < 0)
 		return rc;
 
-	chip->effects_count = tmp;
+	chip->effects_count = child_cnt;
 
 	return 0;
 }
