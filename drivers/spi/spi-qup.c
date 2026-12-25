@@ -1257,25 +1257,34 @@ static int spi_qup_suspend(struct device *device)
 {
 	struct spi_controller *host = dev_get_drvdata(device);
 	struct spi_qup *controller = spi_controller_get_devdata(host);
+	bool was_suspended = pm_runtime_suspended(device);
 	int ret;
 
-	if (pm_runtime_suspended(device)) {
+	if (was_suspended) {
 		ret = spi_qup_pm_resume_runtime(device);
 		if (ret)
 			return ret;
 	}
+
 	ret = spi_controller_suspend(host);
 	if (ret)
-		return ret;
+		goto err_suspend_runtime;
 
 	ret = spi_qup_set_state(controller, QUP_STATE_RESET);
 	if (ret)
-		return ret;
+		goto err_resume_host;
 
 	clk_disable_unprepare(controller->cclk);
 	spi_qup_vote_bw(controller, 0);
 	clk_disable_unprepare(controller->iclk);
 	return 0;
+
+err_resume_host:
+	spi_controller_resume(host);
+err_suspend_runtime:
+	if (was_suspended)
+		spi_qup_pm_suspend_runtime(device);
+	return ret;
 }
 
 static int spi_qup_resume(struct device *device)
