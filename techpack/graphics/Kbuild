@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
+UBSAN_SANITIZE := n
+
 KDIR := $(TOP)/kernel_platform/common
 
 ifeq ($(KGSL_PATH),)

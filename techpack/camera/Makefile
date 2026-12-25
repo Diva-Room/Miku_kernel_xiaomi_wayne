@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
+export UBSAN_SANITIZE := n
 subdir-ccflags-y += -Wno-missing-prototypes -Wno-implicit-fallthrough
 ccflags-y += -I$(srctree)/techpack/camera
 ccflags-y += -I$(srctree)/techpack/camera/sensor

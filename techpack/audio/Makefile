@@ -1,3 +1,4 @@
+export UBSAN_SANITIZE := n
 subdir-ccflags-y += -Wno-missing-prototypes -Wno-implicit-fallthrough -Wno-array-bounds -Wno-missing-braces -Wno-implicit-enum-enum-cast
 
 # Use USERINCLUDE when you must reference the UAPI directories only.

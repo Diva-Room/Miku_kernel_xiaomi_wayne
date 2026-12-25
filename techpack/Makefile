@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
+export UBSAN_SANITIZE := n
+
 obj-$(CONFIG_ARCH_QCOM) += dataipa/
 obj-$(CONFIG_ARCH_QCOM) += wlan/platform/
 obj-$(CONFIG_QCA_CLD_WLAN) += wlan/qcacld-3.0/
