@@ -48,6 +48,7 @@
 #define FTS_SUSPEND_LEVEL 1     /* Early-suspend level */
 #endif
 #include "focaltech_core.h"
+#include <linux/mdss_io_util.h>
 
 /*****************************************************************************
 * Private constant and macro definitions using #define
@@ -1319,6 +1320,9 @@ static int fb_notifier_callback(struct notifier_block *self,
 		return 0;
 	}
 
+	if (!evdata || !evdata->data || !mdss_panel_is_prim(evdata->info))
+		return 0;
+
 	blank = evdata->data;
 	FTS_INFO("FB event:%lu,blank:%d", event, *blank);
 	switch (*blank) {
@@ -1624,7 +1628,11 @@ static int fts_ts_suspend(struct device *dev)
 	fts_esdcheck_suspend();
 #endif
 
-	if (ts_data->gesture_mode) {
+	ts_data->gesture_suspended = ts_data->gesture_mode;
+	if (ts_data->ic_info.is_incell)
+		mdss_panel_gesture_keep_power(ts_data->gesture_suspended);
+
+	if (ts_data->gesture_suspended) {
 		fts_gesture_suspend(ts_data);
 	} else {
 		fts_irq_disable();
@@ -1667,6 +1675,8 @@ static int fts_ts_resume(struct device *dev)
 		fts_power_source_resume(ts_data);
 #endif
 		fts_reset_proc(200);
+	} else {
+		mdss_panel_gesture_keep_power(false);
 	}
 
 	fts_wait_tp_to_valid();
@@ -1676,8 +1686,9 @@ static int fts_ts_resume(struct device *dev)
 	fts_esdcheck_resume();
 #endif
 
-	if (ts_data->gesture_mode) {
+	if (ts_data->gesture_suspended) {
 		fts_gesture_resume(ts_data);
+		ts_data->gesture_suspended = false;
 	} else {
 		fts_irq_enable();
 	}
