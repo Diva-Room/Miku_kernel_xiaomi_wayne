@@ -2099,7 +2099,11 @@ static int q6v5_probe(struct platform_device *pdev)
 		return ret;
 	}
 
-	rproc = devm_rproc_alloc(&pdev->dev, pdev->name, &q6v5_ops,
+	rproc = devm_rproc_alloc(&pdev->dev,
+				 (IS_ENABLED(CONFIG_MACH_XIAOMI) &&
+				  (of_device_is_compatible(pdev->dev.of_node, "qcom,sdm660-mss-pil") ||
+				   of_device_is_compatible(pdev->dev.of_node, "qcom,msm8998-mss-pil")))
+				 ? "modem" : pdev->name, &q6v5_ops,
 				 mba_image, sizeof(*qproc));
 	if (!rproc) {
 		dev_err(&pdev->dev, "failed to allocate rproc\n");
