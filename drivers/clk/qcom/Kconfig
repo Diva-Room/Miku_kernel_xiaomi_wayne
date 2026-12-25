@@ -2051,4 +2051,13 @@ config SM_VIDEOCC_8450
 	  SM8450 or SM8475 devices.
 	  Say Y if you want to support video devices and functionality such as
 	  video encode/decode.
+
+config CLOCK_CPU_OSM_660
+	tristate "OSM CPU Clock Controller for SDM660"
+	depends on COMMON_CLK_QCOM
+	help
+	  Support for the OSM clock controller for SDM660.
+	  Operating State Manager (OSM) is a hardware engine used by some
+	  Qualcomm Technologies, Inc. (QTI) SoCs to manage frequency and
+	  voltage scaling in hardware.
 endif

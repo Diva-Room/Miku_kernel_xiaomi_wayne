@@ -25,14 +25,14 @@
 #include <linux/regmap.h>
 #include <linux/uaccess.h>
 #include <linux/sched.h>
+#include <linux/panic_notifier.h>
 #include <linux/slab.h>
-#include <soc/qcom/scm.h>
+#include <linux/firmware/qcom/qcom_scm.h>
 #include <dt-bindings/clock/qcom,cpu-osm.h>
 
 #include "common.h"
 #include "clk-regmap.h"
 #include "clk-rcg.h"
-#include "clk-debug.h"
 
 enum {
 	LMH_LITE_CLK_SRC,
@@ -337,6 +337,8 @@ static const struct regmap_config osm_qcom_regmap_config = {
 struct clk_osm {
 	struct clk_hw hw;
 	struct osm_entry osm_table[OSM_TABLE_SIZE];
+	unsigned long *rate_max;
+	int num_rate_max;
 	struct dentry *debugfs;
 	struct regulator *vdd_reg;
 	struct platform_device *vdd_dev;
@@ -423,17 +425,17 @@ static inline int clk_osm_read_reg(struct clk_osm *c, u32 offset)
 
 static inline int clk_osm_read_reg_no_log(struct clk_osm *c, u32 offset)
 {
-	return readl_relaxed_no_log((char *)c->vbases[OSM_BASE] + offset);
+	return readl_relaxed((char *)c->vbases[OSM_BASE] + offset);
 }
 
 static inline int clk_osm_mb(struct clk_osm *c, int base)
 {
-	return readl_relaxed_no_log((char *)c->vbases[base] + VERSION_REG);
+	return readl_relaxed((char *)c->vbases[base] + VERSION_REG);
 }
 
 static inline int clk_osm_acd_mb(struct clk_osm *c)
 {
-	return readl_relaxed_no_log((char *)c->vbases[ACD_BASE] +
+	return readl_relaxed((char *)c->vbases[ACD_BASE] +
 				    ACD_HW_VERSION);
 }
 
@@ -601,13 +603,6 @@ static inline struct clk_osm *to_clk_osm(struct clk_hw *_hw)
 	return container_of(_hw, struct clk_osm, hw);
 }
 
-static long clk_osm_list_rate(struct clk_hw *hw, unsigned int n,
-					unsigned long rate_max)
-{
-	if (n >= hw->init->num_rate_max)
-		return -ENXIO;
-	return hw->init->rate_max[n];
-}
 
 static inline bool is_better_rate(unsigned long req, unsigned long best,
 			unsigned long new)
@@ -621,6 +616,7 @@ static inline bool is_better_rate(unsigned long req, unsigned long best,
 static int clk_osm_determine_rate(struct clk_hw *hw,
 					struct clk_rate_request *req)
 {
+	struct clk_osm *c = to_clk_osm(hw);
 	int i;
 	unsigned long rrate = 0;
 	unsigned long rate = req->rate;
@@ -630,13 +626,13 @@ static int clk_osm_determine_rate(struct clk_hw *hw,
 	 * FMAX table.
 	 */
 	if (!rate) {
-		req->rate = hw->init->rate_max[0];
+		req->rate = c->rate_max[0];
 		return 0;
 	}
 
-	for (i = 0; i < hw->init->num_rate_max; i++) {
-		if (is_better_rate(rate, rrate, hw->init->rate_max[i])) {
-			rrate = hw->init->rate_max[i];
+	for (i = 0; i < c->num_rate_max; i++) {
+		if (is_better_rate(rate, rrate, c->rate_max[i])) {
+			rrate = c->rate_max[i];
 			if (rate == rrate)
 				break;
 		}
@@ -645,7 +641,7 @@ static int clk_osm_determine_rate(struct clk_hw *hw,
 	req->rate = rrate;
 
 	pr_debug("%s: rate %lu, rrate %ld, Rate max %ld\n", __func__, rate,
-						rrate, hw->init->rate_max[i]);
+		rrate, c->rate_max[i < c->num_rate_max ? i : c->num_rate_max - 1]);
 
 	return 0;
 }
@@ -771,13 +767,11 @@ static unsigned long clk_osm_recalc_rate(struct clk_hw *hw,
 	return cpuclk->osm_table[index].frequency;
 }
 
-const struct clk_ops clk_ops_cpu_osm_660 = {
+static const struct clk_ops clk_ops_cpu_osm_660 = {
 	.enable = clk_osm_enable,
 	.set_rate = clk_osm_set_rate,
 	.determine_rate = clk_osm_determine_rate,
-	.list_rate = clk_osm_list_rate,
 	.recalc_rate = clk_osm_recalc_rate,
-	.debug_init = clk_debug_measure_add,
 };
 
 static const struct parent_map gcc_parent_map_1[] = {
@@ -786,7 +780,7 @@ static const struct parent_map gcc_parent_map_1[] = {
 };
 
 static const char * const gcc_parent_names_1[] = {
-	"xo",
+	"bi_tcxo_a",
 	"hmss_gpll0_clk_src",
 };
 
@@ -824,13 +818,13 @@ static struct clk_fixed_factor sys_apcsaux_clk_gcc = {
 static struct clk_init_data osm_clks_init[] = {
 	[0] = {
 		.name = "pwrcl_clk",
-		.parent_names = (const char *[]){ "cxo_a" },
+		.parent_names = (const char *[]){ "bi_tcxo_a" },
 		.num_parents = 1,
 		.ops = &clk_ops_cpu_osm_660,
 	},
 	[1] = {
 		.name = "perfcl_clk",
-		.parent_names = (const char *[]){ "cxo_a" },
+		.parent_names = (const char *[]){ "bi_tcxo_a" },
 		.num_parents = 1,
 		.ops = &clk_ops_cpu_osm_660,
 	},
@@ -962,18 +956,18 @@ static int clk_osm_get_lut(struct platform_device *pdev,
 	}
 	fmax_temp[k] = abs_fmax;
 
-	osm_clks_init[c->cluster_num].rate_max = devm_kzalloc(&pdev->dev,
+	c->rate_max = devm_kzalloc(&pdev->dev,
 						 k * sizeof(unsigned long),
 						       GFP_KERNEL);
-	if (!osm_clks_init[c->cluster_num].rate_max) {
+	if (!c->rate_max) {
 		rc = -ENOMEM;
 		goto exit;
 	}
 
 	for (i = 0; i < k; i++)
-		osm_clks_init[c->cluster_num].rate_max[i] = fmax_temp[i];
+		c->rate_max[i] = fmax_temp[i];
 
-	osm_clks_init[c->cluster_num].num_rate_max = k;
+	c->num_rate_max = k;
 exit:
 	kfree(fmax_temp);
 	kfree(array);
@@ -2426,12 +2420,12 @@ static int add_opp(struct clk_osm *c, struct device *dev)
 	u32 uv;
 	long rc;
 	int j = 0;
-	unsigned long min_rate = c->hw.init->rate_max[0];
+	unsigned long min_rate = c->rate_max[0];
 	unsigned long max_rate =
-			c->hw.init->rate_max[c->hw.init->num_rate_max - 1];
+			c->rate_max[c->num_rate_max - 1];
 
 	while (1) {
-		rate = c->hw.init->rate_max[j++];
+		rate = c->rate_max[j++];
 		uv = find_voltage(c, rate);
 		if (uv <= 0) {
 			pr_warn("No voltage for %lu.\n", rate);
@@ -2501,7 +2495,7 @@ fail:
 	return NULL;
 }
 
-static u64 clk_osm_get_cpu_cycle_counter(int cpu)
+static u64 __maybe_unused clk_osm_get_cpu_cycle_counter(int cpu)
 {
 	struct clk_osm *c;
 	u32 val;
@@ -2665,7 +2659,7 @@ static ssize_t debugfs_trace_method_get(struct file *file, char __user *buf,
 					size_t count, loff_t *ppos)
 {
 	struct clk_osm *c;
-	int len, rc;
+	int len = 0, rc;
 
 	if (IS_ERR(file) || file == NULL) {
 		pr_err("input error %ld\n", PTR_ERR(file));
@@ -2918,7 +2912,7 @@ static void populate_debugfs_dir(struct clk_osm *c)
 		}
 	}
 
-	c->debugfs = debugfs_create_dir(c->hw.init->name, osm_debugfs_base);
+	c->debugfs = debugfs_create_dir(clk_hw_get_name(&c->hw), osm_debugfs_base);
 	if (IS_ERR_OR_NULL(c->debugfs)) {
 		pr_err("osm debugfs directory creation failed\n");
 		return;
@@ -3131,9 +3125,9 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 	struct clk_onecell_data *clk_data;
 	char perfclspeedbinstr[] = "qcom,perfcl-speedbin0-v0";
 	char pwrclspeedbinstr[] = "qcom,pwrcl-speedbin0-v0";
-	struct cpu_cycle_counter_cb cb = {
-		.get_cpu_cycle_counter = clk_osm_get_cpu_cycle_counter,
-	};
+
+	if (!qcom_scm_is_available() || !get_cpu_device(0))
+		return -EPROBE_DEFER;
 
 	/*
 	 * Require the RPM-XO clock and GCC-HMSS-GPLL0 clocks to be registererd
@@ -3376,7 +3370,7 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 		goto exit2;
 	}
 
-	get_online_cpus();
+	cpus_read_lock();
 
 	/* Enable OSM */
 	for_each_online_cpu(cpu) {
@@ -3396,14 +3390,14 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 	if (rc) {
 		dev_err(&pdev->dev, "Unable to set boot rate on pwr cluster, rc=%d\n",
 			rc);
-		goto exit2;
+		goto exit_unlock;
 	}
 
 	rc = clk_set_rate(perfcl_clk.hw.clk, perfcl_boot_rate);
 	if (rc) {
 		dev_err(&pdev->dev, "Unable to set boot rate on perf cluster, rc=%d\n",
 			rc);
-		goto exit2;
+		goto exit_unlock;
 	}
 
 	populate_opp_table(pdev);
@@ -3412,13 +3406,13 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 
 	of_platform_populate(pdev->dev.of_node, NULL, NULL, &pdev->dev);
 
-	register_cpu_cycle_counter_cb(&cb);
-
 	pr_info("OSM driver initialize\n");
-	put_online_cpus();
+	cpus_read_unlock();
 
 	return 0;
 
+exit_unlock:
+	cpus_read_unlock();
 exit2:
 	clk_disable_unprepare(sys_apcsaux_clk_gcc.hw.clk);
 exit:
@@ -3435,7 +3429,7 @@ static const struct of_device_id match_table[] = {
 static struct platform_driver clk_cpu_osm_driver = {
 	.probe = clk_cpu_osm_driver_probe,
 	.driver = {
-		.name = "clk-cpu-osm",
+		.name = "clk-cpu-osm-660",
 		.of_match_table = match_table,
 	},
 };
