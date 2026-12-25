@@ -26,12 +26,10 @@
 #include <linux/input.h>
 #include <linux/regulator/consumer.h>
 #include <linux/uaccess.h>
-#include <linux/gunyah/gh_irq_lend.h>
-#include <linux/gunyah/gh_mem_notifier.h>
 
 #include "nt36xxx_mem_map.h"
 
-#define NVT_DEBUG 1
+#define NVT_DEBUG 0
 
 //---GPIO number---
 #define NVTTOUCH_RST_PIN 980
@@ -129,36 +127,6 @@ enum trusted_touch_tvm_states {
 	TRUSTED_TOUCH_TVM_STATE_MAX
 };
 
-#ifdef CONFIG_NOVATEK_TRUSTED_TOUCH
-#define TRUSTED_TOUCH_MEM_LABEL 0x7
-
-#define TRUSTED_TOUCH_EVENT_LEND_FAILURE -1
-#define TRUSTED_TOUCH_EVENT_LEND_NOTIFICATION_FAILURE -2
-#define TRUSTED_TOUCH_EVENT_ACCEPT_FAILURE -3
-#define	TRUSTED_TOUCH_EVENT_FUNCTIONAL_FAILURE -4
-#define	TRUSTED_TOUCH_EVENT_RELEASE_FAILURE -5
-#define	TRUSTED_TOUCH_EVENT_RECLAIM_FAILURE -6
-#define	TRUSTED_TOUCH_EVENT_NOTIFICATIONS_PENDING 5
-
-struct trusted_touch_vm_info {
-	enum gh_irq_label irq_label;
-	enum gh_vm_names vm_name;
-	enum gh_mem_notifier_tag mem_tag;
-	u32 hw_irq;
-	gh_memparcel_handle_t vm_mem_handle;
-	u32 *iomem_bases;
-	u32 *iomem_sizes;
-	u32 iomem_list_size;
-	void *mem_cookie;
-#ifdef CONFIG_ARCH_QTI_VM
-	struct mutex tvm_state_mutex;
-	atomic_t tvm_state;
-#else
-	struct mutex pvm_state_mutex;
-	atomic_t pvm_state;
-#endif
-};
-#endif
 
 struct nvt_ts_data {
 	struct i2c_client *client;
@@ -197,25 +165,6 @@ struct nvt_ts_data {
 	struct mutex xbuf_lock;
 	bool irq_enabled;
 	void *notifier_cookie;
-#ifdef CONFIG_NOVATEK_TRUSTED_TOUCH
-	struct trusted_touch_vm_info *vm_info;
-	struct mutex nvt_clk_io_ctrl_mutex;
-	const char *touch_environment;
-	struct completion trusted_touch_powerdown;
-	struct completion touch_suspend_resume;
-	struct completion trusted_touch_interrupt;
-	struct clk *core_clk;
-	struct clk *iface_clk;
-	atomic_t trusted_touch_initialized;
-	atomic_t trusted_touch_enabled;
-	atomic_t trusted_touch_underway;
-	atomic_t suspend_resume_underway;
-	atomic_t trusted_touch_event;
-	atomic_t trusted_touch_abort_status;
-	atomic_t delayed_vm_probe_pending;
-	atomic_t trusted_touch_mode;
-	atomic_t pvm_interrupt_underway;
-#endif
 };
 
 #if NVT_TOUCH_PROC
