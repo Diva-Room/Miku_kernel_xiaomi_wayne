@@ -9,6 +9,7 @@
 
 #define MDSS_SYNC_NAME_SIZE             64
 struct mdss_fence;
+struct file;
 
 /**
  * struct mdss_timeline - sync timeline context
@@ -57,6 +58,7 @@ int mdss_wait_sync_fence(struct mdss_fence *fence,
 
 struct mdss_fence *mdss_get_fd_sync_fence(int fd);
 
+int mdss_get_sync_fence_file(struct mdss_fence *fence, struct file **out_file);
 int mdss_get_sync_fence_fd(struct mdss_fence *fence);
 const char *mdss_get_sync_fence_name(struct mdss_fence *fence);
 #else
@@ -118,6 +120,12 @@ static inline
 struct mdss_fence *mdss_get_fd_sync_fence(int fd)
 {
 	return NULL;
+}
+
+static inline
+int mdss_get_sync_fence_file(struct mdss_fence *fence, struct file **out_file)
+{
+	return -EBADF;
 }
 
 static inline

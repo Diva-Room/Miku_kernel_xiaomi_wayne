@@ -1364,7 +1364,7 @@ end:
 
 static struct mdss_fence *__create_fence(struct msm_fb_data_type *mfd,
 	struct msm_sync_pt_data *sync_pt_data, u32 fence_type,
-	int *fence_fd, int value)
+	int *fence_fd, struct file **fence_file, int value)
 {
 	struct mdss_overlay_private *mdp5_data;
 	struct mdss_mdp_ctl *ctl;
@@ -1423,21 +1423,21 @@ static struct mdss_fence *__create_fence(struct msm_fb_data_type *mfd,
 
 	if (IS_ERR_OR_NULL(sync_fence)) {
 		pr_err("%s: unable to retrieve release fence\n", fence_name);
-		goto end;
+		return sync_fence ? sync_fence : ERR_PTR(-ENOMEM);
 	}
 
-	/* get fence fd */
-	*fence_fd = mdss_get_sync_fence_fd(sync_fence);
+	/* Reserve fd and sync file; caller installs after all fences succeed */
+	*fence_fd = mdss_get_sync_fence_file(sync_fence, fence_file);
 	if (*fence_fd < 0) {
+		int err = *fence_fd;
+
 		pr_err("%s: get_unused_fd_flags failed error:0x%x\n",
-			fence_name, *fence_fd);
+			fence_name, err);
 		mdss_put_sync_fence(sync_fence);
-		sync_fence = NULL;
-		goto end;
+		return ERR_PTR(err);
 	}
 	pr_debug("%s:val=%d\n", mdss_get_sync_fence_name(sync_fence), value);
 
-end:
 	return sync_fence;
 }
 
@@ -1452,6 +1452,7 @@ static int __handle_buffer_fences(struct msm_fb_data_type *mfd,
 	struct mdp_layer_commit_v1 *commit, struct mdp_input_layer *layer_list)
 {
 	struct mdss_fence *fence, *release_fence, *retire_fence;
+	struct file *release_file = NULL, *retire_file = NULL;
 	struct msm_sync_pt_data *sync_pt_data = NULL;
 	struct mdp_input_layer *layer;
 	int value;
@@ -1494,25 +1495,31 @@ static int __handle_buffer_fences(struct msm_fb_data_type *mfd,
 			atomic_read(&sync_pt_data->commit_cnt);
 
 	release_fence = __create_fence(mfd, sync_pt_data,
-		MDSS_MDP_RELEASE_FENCE, &commit->release_fence, value);
+		MDSS_MDP_RELEASE_FENCE, &commit->release_fence,
+		&release_file, value);
 	if (IS_ERR_OR_NULL(release_fence)) {
 		pr_err("unable to retrieve release fence\n");
-		ret = PTR_ERR(release_fence);
+		ret = release_fence ? PTR_ERR(release_fence) : -ENOMEM;
 		goto release_fence_err;
 	}
 
 	retire_fence = __create_fence(mfd, sync_pt_data,
-		MDSS_MDP_RETIRE_FENCE, &commit->retire_fence, value);
+		MDSS_MDP_RETIRE_FENCE, &commit->retire_fence,
+		&retire_file, value);
 	if (IS_ERR_OR_NULL(retire_fence)) {
 		pr_err("unable to retrieve retire fence\n");
-		ret = PTR_ERR(retire_fence);
+		ret = retire_fence ? PTR_ERR(retire_fence) : -ENOMEM;
 		goto retire_fence_err;
 	}
+
+	fd_install(commit->release_fence, release_file);
+	fd_install(commit->retire_fence, retire_file);
 
 	mutex_unlock(&sync_pt_data->sync_mutex);
 	return ret;
 
 retire_fence_err:
+	fput(release_file);
 	put_unused_fd(commit->release_fence);
 	mdss_put_sync_fence(release_fence);
 release_fence_err:

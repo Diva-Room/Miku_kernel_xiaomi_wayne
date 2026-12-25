@@ -412,16 +412,17 @@ struct mdss_fence *mdss_get_fd_sync_fence(int fd)
 }
 
 /*
- * mdss_get_sync_fence_fd - Get file descriptor of given fence object
+ * mdss_get_sync_fence_file - Reserve fd and create sync file without installing
  * @fence: Pointer to fence object.
- * Return: File descriptor on success, or error code on error
+ * @out_file: Output file pointer to install on commit success or fput on error.
+ * Return: Reserved file descriptor on success, or error code on error.
  */
-int mdss_get_sync_fence_fd(struct mdss_fence *fence)
+int mdss_get_sync_fence_file(struct mdss_fence *fence, struct file **out_file)
 {
 	int fd;
 	struct sync_file *sync_file;
 
-	if (!fence) {
+	if (!fence || !out_file) {
 		pr_err("invalid parameters\n");
 		return -EINVAL;
 	}
@@ -439,7 +440,22 @@ int mdss_get_sync_fence_fd(struct mdss_fence *fence)
 		return -ENOMEM;
 	}
 
-	fd_install(fd, sync_file->file);
+	*out_file = sync_file->file;
+	return fd;
+}
+
+/*
+ * mdss_get_sync_fence_fd - Get file descriptor of given fence object
+ * @fence: Pointer to fence object.
+ * Return: File descriptor on success, or error code on error
+ */
+int mdss_get_sync_fence_fd(struct mdss_fence *fence)
+{
+	struct file *file = NULL;
+	int fd = mdss_get_sync_fence_file(fence, &file);
+
+	if (fd >= 0)
+		fd_install(fd, file);
 
 	return fd;
 }
