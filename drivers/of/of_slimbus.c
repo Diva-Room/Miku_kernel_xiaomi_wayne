@@ -37,7 +37,7 @@ int of_register_slim_devices(struct slim_controller *ctrl)
 			ret = -ENOMEM;
 			goto of_slim_err;
 		}
-		if (of_modalias_node(node, name, SLIMBUS_NAME_SIZE) < 0) {
+		if (of_alias_from_compatible(node, name, SLIMBUS_NAME_SIZE) < 0) {
 			dev_err(&ctrl->dev, "of_slim: modalias failure on %s\n",
 				node->full_name);
 			kfree(name);

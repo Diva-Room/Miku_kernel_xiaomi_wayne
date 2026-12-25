@@ -2,7 +2,6 @@
 /*
  * Copyright (c) 2016-2019, The Linux Foundation. All rights reserved.
  */
-#include <asm/dma-iommu.h>
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/gcd.h>
@@ -161,7 +160,7 @@ void msm_slim_free_endpoint(struct msm_slim_endp *ep)
 	ep->sps = NULL;
 }
 
-int msm_slim_sps_mem_alloc(
+static int msm_slim_sps_mem_alloc(
 		struct msm_slim_ctrl *dev, struct sps_mem_buffer *mem, u32 len)
 {
 	dma_addr_t phys;
@@ -190,7 +189,7 @@ int msm_slim_sps_mem_alloc(
 	return 0;
 }
 
-void
+static void
 msm_slim_sps_mem_free(struct msm_slim_ctrl *dev, struct sps_mem_buffer *mem)
 {
 	if (!dev->lpass_mem_usage) {
@@ -454,7 +453,7 @@ static dma_addr_t msm_slim_iommu_map(struct msm_slim_ctrl *dev, void *buf_addr,
 	ret = dma_map_single(devp, buf_addr, len, DMA_BIDIRECTIONAL);
 
 	if (dma_mapping_error(devp, ret))
-		return DMA_ERROR_CODE;
+		return DMA_MAPPING_ERROR;
 
 	return ret;
 }
@@ -503,7 +502,7 @@ int msm_slim_port_xfer(struct slim_controller *ctrl, u8 pn, void *buf,
 		return -ENOTCONN;
 
 	dma_buf =  msm_slim_iommu_map(dev, buf, len);
-	if (dma_buf == DMA_ERROR_CODE) {
+	if (dma_buf == DMA_MAPPING_ERROR) {
 		dev_err(dev->dev, "error DMA mapping buffers\n");
 		return -ENOMEM;
 	}
@@ -561,7 +560,7 @@ static int msm_slim_post_tx_msgq(struct msm_slim_ctrl *dev, u8 *buf, int len)
 	return ret;
 }
 
-void msm_slim_tx_msg_return(struct msm_slim_ctrl *dev, int err)
+static void msm_slim_tx_msg_return(struct msm_slim_ctrl *dev, int err)
 {
 	struct msm_slim_endp *endpoint = &dev->tx_msgq;
 	struct sps_mem_buffer *mem = &endpoint->buf;
@@ -1669,7 +1668,7 @@ int msm_slim_qmi_init(struct msm_slim_ctrl *dev, bool apps_is_master)
 		goto qmi_handle_init_failed;
 	}
 
-	rc = kernel_connect(handle->sock, (struct sockaddr *)&dev->qmi.svc_info,
+	rc = kernel_connect(handle->sock, (struct sockaddr_unsized *)&dev->qmi.svc_info,
 				sizeof(dev->qmi.svc_info), 0);
 	if (rc < 0) {
 		SLIM_ERR(dev, "%s: Remote Service connect failed: %d\n",

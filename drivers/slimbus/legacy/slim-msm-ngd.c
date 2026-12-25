@@ -3,7 +3,6 @@
  * Copyright (c) 2016-2020, The Linux Foundation. All rights reserved.
  */
 
-#include <asm/dma-iommu.h>
 #include <linux/irq.h>
 #include <linux/kernel.h>
 #include <linux/init.h>
@@ -1814,7 +1813,7 @@ static int ngd_slim_probe(struct platform_device *pdev)
 	struct resource		*bam_mem;
 	struct resource		*slim_mem;
 	struct resource		*lpass_mem;
-	struct resource		*irq, *bam_irq;
+	int			irq, bam_irq;
 	bool			rxreg_access = false;
 	bool			slim_mdm = false;
 	const char		*ext_modem_id = NULL;
@@ -1836,17 +1835,15 @@ static int ngd_slim_probe(struct platform_device *pdev)
 		dev_err(&pdev->dev, "no slimbus BAM memory resource\n");
 		return -ENODEV;
 	}
-	irq = platform_get_resource_byname(pdev, IORESOURCE_IRQ,
-						"slimbus_irq");
-	if (!irq) {
+	irq = platform_get_irq_byname(pdev, "slimbus_irq");
+	if (irq < 0) {
 		dev_err(&pdev->dev, "no slimbus IRQ resource\n");
-		return -ENODEV;
+		return irq;
 	}
-	bam_irq = platform_get_resource_byname(pdev, IORESOURCE_IRQ,
-						"slimbus_bam_irq");
-	if (!bam_irq) {
+	bam_irq = platform_get_irq_byname(pdev, "slimbus_bam_irq");
+	if (bam_irq < 0) {
 		dev_err(&pdev->dev, "no slimbus BAM IRQ resource\n");
-		return -ENODEV;
+		return bam_irq;
 	}
 
 	dev = kzalloc(sizeof(struct msm_slim_ctrl), GFP_KERNEL);
@@ -2020,8 +2017,8 @@ static int ngd_slim_probe(struct platform_device *pdev)
 	spin_lock_init(&dev->tx_buf_lock);
 	spin_lock_init(&dev->rx_lock);
 	dev->ee = 1;
-	dev->irq = irq->start;
-	dev->bam.irq = bam_irq->start;
+	dev->irq = irq;
+	dev->bam.irq = bam_irq;
 	atomic_set(&dev->ssr_in_progress, 0);
 
 	if (rxreg_access)
