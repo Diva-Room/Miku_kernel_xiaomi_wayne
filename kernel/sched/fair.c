@@ -13494,10 +13494,12 @@ static struct sched_group *sched_balance_find_src_group(struct lb_env *env)
 
 		/*
 		 * A single fair task can still be waiting behind another
-		 * scheduling class. The newidle exception already verified
-		 * that the source has at least two runnable tasks.
+		 * scheduling class. Allow the wayne newly-idle sibling
+		 * exception even when the root domain is overutilized.
 		 */
-		if (busiest->sum_h_nr_running == 1 && !balance_siblings)
+		if (busiest->sum_h_nr_running == 1 &&
+		    !(balance_siblings ||
+		      eas_balance_siblings(env, sds.busiest, busiest)))
 			goto out_balanced;
 	}
 
