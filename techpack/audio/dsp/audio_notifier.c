@@ -198,40 +198,32 @@ done:
 	return ret;
 }
 
-static int audio_notifer_dereg_service(int service, int domain)
+static int audio_notifer_dereg_service_handle(int service, void *handle,
+					    struct notifier_block *nb,
+					    const char *name)
 {
 	int ret;
 
 	switch (service) {
 	case AUDIO_NOTIFIER_SSR_SERVICE:
-		ret = audio_ssr_deregister(
-			service_data[service][domain].handle,
-			service_data[service][domain].nb);
+		ret = audio_ssr_deregister(handle, nb);
 		break;
 	case AUDIO_NOTIFIER_PDR_SERVICE:
-		ret = audio_pdr_service_deregister(
-			service_data[service][domain].handle,
-			service_data[service][domain].nb);
+		ret = audio_pdr_service_deregister(handle, nb);
 		break;
 	default:
-		pr_err("%s: Invalid service %d\n",
-			__func__, service);
-		ret = -EINVAL;
-		goto done;
+		pr_err("%s: Invalid service %d\n", __func__, service);
+		return -EINVAL;
 	}
 	if (ret < 0) {
 		pr_err("%s: deregister failed for service %s, ret %d\n",
-			__func__, service_data[service][domain].name, ret);
-		goto done;
+			__func__, name, ret);
+		return ret;
 	}
 
 	pr_debug("%s: service %s with handle 0x%pK deregistered\n",
-		__func__, service_data[service][domain].name,
-		service_data[service][domain].handle);
+		__func__, name, handle);
 
-	service_data[service][domain].state = AUDIO_NOTIFIER_SERVICE_DOWN;
-	service_data[service][domain].handle = NULL;
-done:
 	return ret;
 }
 
@@ -336,17 +328,22 @@ done:
 	return ret;
 }
 
-static int audio_notifer_dereg_client(struct client_data *client_data)
+static int audio_notifer_dereg_client(struct client_data *client_data,
+				      int *dereg_service, void **dereg_handle,
+				      struct notifier_block **dereg_nb,
+				      const char **dereg_name)
 {
 	int ret = 0;
 	int service = client_data->service;
 	int domain = client_data->domain;
 
+	*dereg_handle = NULL;
+	*dereg_nb = NULL;
+	*dereg_name = NULL;
+
 	switch (client_data->service) {
 	case AUDIO_NOTIFIER_SSR_SERVICE:
 	case AUDIO_NOTIFIER_PDR_SERVICE:
-		if (service_data[service][domain].num_of_clients == 1)
-			ret = audio_notifer_dereg_service(service, domain);
 		break;
 	case NO_SERVICE:
 		goto done;
@@ -355,13 +352,6 @@ static int audio_notifer_dereg_client(struct client_data *client_data)
 			__func__, client_data->client_name,
 			client_data->service);
 		ret = -EINVAL;
-		goto done;
-	}
-
-	if (ret < 0) {
-		pr_err("%s: deregister failed for client %s on service %s, ret %d\n",
-			__func__, client_data->client_name,
-			service_data[service][domain].name, ret);
 		goto done;
 	}
 
@@ -380,6 +370,16 @@ static int audio_notifer_dereg_client(struct client_data *client_data)
 	client_data->service = NO_SERVICE;
 	if (service_data[service][domain].num_of_clients > 0)
 		service_data[service][domain].num_of_clients--;
+
+	if (service_data[service][domain].num_of_clients == 0 &&
+	    service_data[service][domain].handle) {
+		*dereg_service = service;
+		*dereg_handle = service_data[service][domain].handle;
+		*dereg_nb = service_data[service][domain].nb;
+		*dereg_name = service_data[service][domain].name;
+		service_data[service][domain].handle = NULL;
+		service_data[service][domain].state = AUDIO_NOTIFIER_SERVICE_DOWN;
+	}
 done:
 	return ret;
 }
@@ -512,10 +512,20 @@ int audio_notifier_deregister(char *client_name)
 		goto done;
 	}
 	mutex_lock(&notifier_mutex);
+rescan:
 	list_for_each_safe(ptr, next, &client_list) {
+		int dereg_service = NO_SERVICE;
+		void *dereg_handle = NULL;
+		struct notifier_block *dereg_nb = NULL;
+		const char *dereg_name = NULL;
+
 		client_data = list_entry(ptr, struct client_data, list);
 		if (!strcmp(client_name, client_data->client_name)) {
-			ret2 = audio_notifer_dereg_client(client_data);
+			ret2 = audio_notifer_dereg_client(client_data,
+							  &dereg_service,
+							  &dereg_handle,
+							  &dereg_nb,
+							  &dereg_name);
 			if (ret2 < 0) {
 				pr_err("%s: audio_notifer_dereg_client failed, ret %d\n, service %d, domain %d",
 					__func__, ret2, client_data->service,
@@ -525,6 +535,17 @@ int audio_notifier_deregister(char *client_name)
 			}
 			list_del(&client_data->list);
 			kfree(client_data);
+
+			if (dereg_handle) {
+				mutex_unlock(&notifier_mutex);
+				ret2 = audio_notifer_dereg_service_handle(
+					dereg_service, dereg_handle,
+					dereg_nb, dereg_name);
+				if (ret2 < 0)
+					ret = ret2;
+				mutex_lock(&notifier_mutex);
+				goto rescan;
+			}
 		}
 	}
 	mutex_unlock(&notifier_mutex);
