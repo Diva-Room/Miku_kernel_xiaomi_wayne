@@ -991,7 +991,6 @@ config QCA_WIFI_FTM
 config QCA_WIFI_FTM_NL80211
 	bool "Enable QCA_WIFI_FTM_NL80211"
 	depends on NL80211_TESTMODE
-	default y
 
 config QCA_WIFI_KIWI
 	bool "Enable QCA_WIFI_KIWI"
@@ -1448,7 +1447,6 @@ config WLAN_FASTPATH
 config WLAN_FASTPATH_AND_NOT_RHINE
 	bool "Enable fastpath for non-Rhine chipsets"
 	depends on WLAN_FASTPATH && !RHINE
-	default y if WLAN_FASTPATH && !RHINE
 	help
 	  Enable fastpath compilation only when CONFIG_WLAN_FASTPATH is enabled
 	  and CONFIG_RHINE is NOT enabled.
