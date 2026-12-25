@@ -10,7 +10,6 @@
 #include <linux/compat.h>
 #include <linux/ctype.h>
 #include <linux/dma-buf.h>
-#include <linux/dma-buf/qcom_secure_buffer.h>
 #include <linux/dma-heap.h>
 #include <linux/dma-mapping.h>
 #include <linux/elf.h>
@@ -391,7 +390,7 @@ static int qseecom_get_buffer(struct mm_struct *mm, int fd,
 	dmabuf = dma_buf_get(fd);
 	if (IS_ERR(dmabuf))
 		return PTR_ERR(dmabuf);
-	if (qcom_ion_buffer_is_qseecom(dmabuf) && size <= dmabuf->size &&
+	if (size <= dmabuf->size &&
 	    qseecom_buffer_mapped(mm, dmabuf, base, size))
 		ret = qseecom_attach_buffer(dmabuf, buffer);
 	if (ret) {
@@ -511,7 +510,7 @@ static void qseecom_deregister_listener(struct work_struct *work)
 	if ((ret == -EBUSY || ret == -EAGAIN) &&
 	    listener->retries < QSEECOM_DEREGISTER_RETRIES) {
 		listener->retries++;
-		mod_delayed_work(system_wq, &listener->deregister, HZ / 2);
+		mod_delayed_work(system_dfl_wq, &listener->deregister, HZ / 2);
 		return;
 	}
 
@@ -597,7 +596,7 @@ static int qseecom_close_listener(struct qseecom_session *session)
 	wake_up_all(&listener->wait);
 
 	/* The registry holds the buffer until secure deregistration completes. */
-	mod_delayed_work(system_wq, &listener->deregister, 0);
+	mod_delayed_work(system_dfl_wq, &listener->deregister, 0);
 	session->listener = NULL;
 	session->closed = true;
 	kref_put(&listener->refcount, qseecom_free_listener);
@@ -611,6 +610,10 @@ static int qseecom_dispatch_listener(u32 id, struct qcom_qseecom_sg_info *sg_inf
 
 	if (!listener)
 		return -ENODATA;
+
+	ret = dma_buf_begin_cpu_access(listener->buffer.dmabuf, DMA_BIDIRECTIONAL);
+	if (ret)
+		return ret;
 
 	scoped_guard(mutex, &listener->lock) {
 		if (listener->state != QSEECOM_LISTENER_IDLE)
@@ -1165,6 +1168,7 @@ static int qseecom_receive_request(struct qseecom_session *session)
 static int qseecom_reply_listener(struct qseecom_session *session)
 {
 	struct qseecom_listener *listener = session->listener;
+	int ret;
 
 	if (!listener)
 		return -EINVAL;
@@ -1172,6 +1176,10 @@ static int qseecom_reply_listener(struct qseecom_session *session)
 	guard(mutex)(&listener->lock);
 	if (listener->state != QSEECOM_LISTENER_RECEIVED)
 		return -EINVAL;
+
+	ret = dma_buf_end_cpu_access(listener->buffer.dmabuf, DMA_BIDIRECTIONAL);
+	if (ret)
+		return ret;
 
 	dma_wmb();
 	WRITE_ONCE(listener->state, QSEECOM_LISTENER_REPLIED);
@@ -1220,6 +1228,10 @@ static int qseecom_send_cmd_req(struct qseecom_session *session,
 	if (!qseecom_transport_ready())
 		return -ESHUTDOWN;
 
+	ret = dma_buf_end_cpu_access(buffer->dmabuf, DMA_BIDIRECTIONAL);
+	if (ret)
+		return ret;
+
 	phys = sg_dma_address(buffer->sgt->sgl);
 	ret = qcom_scm_qseecom_legacy_send(session->app_id, phys + cmd_offset,
 					   req->cmd_req_len, phys + rsp_offset, req->resp_len,
@@ -1231,6 +1243,16 @@ static int qseecom_send_cmd_req(struct qseecom_session *session,
 		qseecom_stalled_buffer = buffer->dmabuf;
 		dev_err(qseecom_dev, "unfinished app %u command: %pe\n",
 			session->app_id, ERR_PTR(ret));
+	} else {
+		int sync_ret;
+
+		do {
+			sync_ret = dma_buf_begin_cpu_access(buffer->dmabuf,
+							    DMA_BIDIRECTIONAL);
+		} while (sync_ret == -ERESTARTSYS);
+
+		if (sync_ret && !ret)
+			ret = (sync_ret == -EINTR) ? -EIO : sync_ret;
 	}
 	return ret;
 }
@@ -1247,19 +1269,12 @@ static int qseecom_send_cmd(struct qseecom_session *session, void __user *arg)
 
 static const struct sg_table *qseecom_get_modfd_buffer(int fd, struct qseecom_buffer *buffer)
 {
-	const struct sg_table *sgt;
 	struct dma_buf *dmabuf;
 	int ret;
 
 	dmabuf = dma_buf_get(fd);
 	if (IS_ERR(dmabuf))
 		return ERR_CAST(dmabuf);
-
-	sgt = qcom_secure_buffer_sg_table(dmabuf);
-	if (sgt) {
-		buffer->dmabuf = dmabuf;
-		return sgt;
-	}
 
 	ret = qseecom_attach_sg_buffer(dmabuf, buffer, false);
 	if (!ret)
@@ -1598,6 +1613,10 @@ static int qseecom_reply_modfd_listener_req(
 	memcpy(listener->reply_sg_info, sg_info, sizeof(sg_info));
 	for (i = 0; i < QSEECOM_MAX_ION_FD; i++)
 		listener->reply_buffers[i] = modfds[i].buffer;
+
+	ret = dma_buf_end_cpu_access(listener->buffer.dmabuf, DMA_BIDIRECTIONAL);
+	if (ret)
+		return ret;
 
 	dma_wmb();
 	WRITE_ONCE(listener->state, QSEECOM_LISTENER_REPLIED);

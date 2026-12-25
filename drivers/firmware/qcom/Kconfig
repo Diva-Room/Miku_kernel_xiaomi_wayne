@@ -80,7 +80,7 @@ config QCOM_QSEECOM
 
 config QCOM_QSEECOM_LEGACY
 	bool "Qualcomm legacy QSEECOM /dev/qseecom transport"
-	depends on QCOM_QSEECOM && ARM64 && DMABUF_HEAPS_QCOM_ION && FW_LOADER=y
+	depends on QCOM_QSEECOM && ARM64 && DMABUF_HEAPS_CMA && DMABUF_HEAPS_SYSTEM && FW_LOADER=y
 	help
 	  Expose the legacy QSEECOM session, command and listener ioctls
 	  for TrustZone applications such as Keymaster and Widevine.
