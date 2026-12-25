@@ -208,4 +208,5 @@ extern void nvt_esd_check_enable(uint8_t enable);
 #endif /* #if NVT_TOUCH_ESD_PROTECT */
 extern void nvt_stop_crc_reboot(void);
 
+#endif
 #endif /* _LINUX_NVT_TOUCH_H */

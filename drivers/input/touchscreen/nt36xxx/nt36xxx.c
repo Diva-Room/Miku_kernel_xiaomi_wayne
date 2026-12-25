@@ -840,10 +840,10 @@ static void nvt_parse_dt(struct device *dev)
 	struct device_node *np = dev->of_node;
 
 #if NVT_TOUCH_SUPPORT_HW_RST
-	ts->reset_gpio = of_get_named_gpio_flags(np, "novatek,reset-gpio", 0, &ts->reset_flags);
+	ts->reset_gpio = of_get_named_gpio(np, "novatek,reset-gpio", 0);
 	NVT_LOG("novatek,reset-gpio=%d\n", ts->reset_gpio);
 #endif
-	ts->irq_gpio = of_get_named_gpio_flags(np, "novatek,irq-gpio", 0, &ts->irq_flags);
+	ts->irq_gpio = of_get_named_gpio(np, "novatek,irq-gpio", 0);
 	NVT_LOG("novatek,irq-gpio=%d\n", ts->irq_gpio);
 
 }
@@ -1602,8 +1602,7 @@ static void nvt_vcc_i2c_disable(void *data)
  * return:
  *     Executive outcomes. 0---succeed. negative---failed
  *******************************************************/
-static int32_t nvt_ts_probe(struct i2c_client *client,
-	const struct i2c_device_id *id)
+static int32_t nvt_ts_probe(struct i2c_client *client)
 {
 	int32_t ret = 0;
 #if defined(CONFIG_DRM)
@@ -1645,7 +1644,7 @@ static int32_t nvt_ts_probe(struct i2c_client *client,
 	mutex_init(&ts->lock);
 	mutex_init(&ts->xbuf_lock);
 
-	ts->id = id;
+	ts->id = i2c_client_get_device_id(client);
 
 	ts->vcc_i2c = devm_regulator_get_optional(&client->dev, "vcc_i2c");
 	if (IS_ERR(ts->vcc_i2c)) {
@@ -1714,7 +1713,7 @@ err_register_fb_notif_failed:
  * return:
  *     Executive outcomes. 0---succeed.
  *******************************************************/
-static int32_t nvt_ts_remove(struct i2c_client *client)
+static void nvt_ts_remove(struct i2c_client *client)
 {
 	NVT_LOG("Removing driver...\n");
 
@@ -1777,8 +1776,6 @@ static int32_t nvt_ts_remove(struct i2c_client *client)
 	i2c_set_clientdata(client, NULL);
 
 	ts = NULL;
-
-	return 0;
 }
 
 static void nvt_ts_shutdown(struct i2c_client *client)
@@ -1957,7 +1954,8 @@ static int32_t nvt_ts_resume(struct device *dev)
 	if (nvt_check_fw_reset_state(RESET_STATE_REK)) {
 		NVT_ERR("FW is not ready! Try to bootloader reset...\n");
 		nvt_bootloader_reset();
-		nvt_check_fw_reset_state(RESET_STATE_REK);
+		if (nvt_check_fw_reset_state(RESET_STATE_REK))
+			NVT_ERR("FW still not ready after bootloader reset!\n");
 	}
 
 #if WAKEUP_GESTURE
