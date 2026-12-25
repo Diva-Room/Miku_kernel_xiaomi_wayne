@@ -18,7 +18,7 @@
 #include <linux/poll.h>
 #include <linux/videodev2.h>
 #include <linux/types.h>
-#include <linux/msm_ion.h>
+#include <linux/iosys-map.h>
 #include <uapi/media/msm_vidc.h>
 
 #define HAL_BUFFER_MAX 0xd
@@ -70,6 +70,7 @@ struct msm_smem {
 	void *dma_buf;
 	void *handle;
 	void *kvaddr;
+	struct iosys_map vmap;
 	u32 device_addr;
 	unsigned int offset;
 	unsigned int size;

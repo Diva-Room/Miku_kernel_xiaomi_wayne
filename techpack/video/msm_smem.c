@@ -12,18 +12,63 @@
  * GNU General Public License for more details.
  */
 
-#include <asm/dma-iommu.h>
 #include <linux/dma-buf.h>
 #include <linux/dma-direction.h>
+#include <linux/dma-heap.h>
 #include <linux/iommu.h>
-#include <linux/msm_dma_iommu_mapping.h>
-#include <linux/msm_ion.h>
-#include <linux/ion_kernel.h>
+#include <linux/iosys-map.h>
+#include <linux/module.h>
+#include <uapi/linux/msm_ion.h>
 #include <linux/slab.h>
 #include <linux/types.h>
 #include "media/msm_vidc.h"
 #include "msm_vidc_debug.h"
 #include "msm_vidc_resources.h"
+
+MODULE_IMPORT_NS("DMA_BUF");
+MODULE_IMPORT_NS("DMA_BUF_HEAP");
+
+#ifndef ION_FLAG_CACHED
+#define ION_FLAG_CACHED BIT(0)
+#endif
+
+static unsigned long msm_smem_dma_buf_flags(struct dma_buf *dbuf)
+{
+	unsigned long flags = 0;
+
+	if (!dma_buf_get_flags(dbuf, &flags) && flags)
+		return flags;
+
+	/* Standard DMA-Heap "system" / "qcom,system" buffers are CPU-cached. */
+	if (dbuf->exp_name && strstr(dbuf->exp_name, "uncached"))
+		return 0;
+
+	return ION_FLAG_CACHED;
+}
+
+static struct dma_buf *msm_smem_alloc_dmabuf(size_t size, unsigned int flags)
+{
+	struct dma_heap *heap = NULL;
+	struct dma_buf *dbuf;
+
+	if (flags & SMEM_SECURE) {
+		heap = dma_heap_find("qcom,secure-pixel");
+		if (!heap)
+			heap = dma_heap_find("qcom,secure-non-pixel");
+		if (!heap)
+			return ERR_PTR(-ENODEV);
+	} else {
+		heap = dma_heap_find("qcom,system");
+		if (!heap)
+			heap = dma_heap_find("system");
+		if (!heap)
+			return ERR_PTR(-ENODEV);
+	}
+
+	dbuf = dma_heap_buffer_alloc(heap, size, O_RDWR | O_CLOEXEC, 0);
+	dma_heap_put(heap);
+	return dbuf;
+}
 
 
 static int msm_dma_get_device_address(struct dma_buf *dbuf, unsigned long align,
@@ -76,7 +121,7 @@ static int msm_dma_get_device_address(struct dma_buf *dbuf, unsigned long align,
 		 * Get the scatterlist for the given attachment
 		 * Mapping of sg is taken care by map attachment
 		 */
-		attach->dma_map_attrs = DMA_ATTR_DELAYED_UNMAP;
+		attach->dma_map_attrs = 0;
 		/*
 		 * We do not need dma_map function to perform cache operations
 		 * on the whole buffer size and hence pass skip sync flag.
@@ -243,11 +288,7 @@ int msm_smem_map_dma_buf(struct msm_vidc_inst *inst, struct msm_smem *smem)
 
 	smem->dma_buf = dbuf;
 
-	rc = dma_buf_get_flags(dbuf, &ion_flags);
-	if (rc) {
-		dprintk(VIDC_ERR, "Failed to get dma buf flags: %d\n", rc);
-		goto exit;
-	}
+	ion_flags = msm_smem_dma_buf_flags(dbuf);
 	if (ion_flags & ION_FLAG_CACHED)
 		smem->flags |= SMEM_CACHED;
 
@@ -441,7 +482,7 @@ static int alloc_dma_mem(size_t size, u32 align, u32 flags,
 
 	trace_msm_smem_buffer_dma_op_start("ALLOC", (u32)buffer_type,
 		heap_mask, size, align, flags, map_kernel);
-	dbuf = ion_alloc(size, heap_mask, ion_flags);
+	dbuf = msm_smem_alloc_dmabuf(size, flags);
 	if (IS_ERR_OR_NULL(dbuf)) {
 		dprintk(VIDC_ERR,
 		"Failed to allocate shared memory = %zx, %#x\n",
@@ -458,6 +499,7 @@ static int alloc_dma_mem(size_t size, u32 align, u32 flags,
 	mem->size = size;
 	mem->dma_buf = dbuf;
 	mem->kvaddr = NULL;
+	iosys_map_clear(&mem->vmap);
 
 	rc = msm_dma_get_device_address(dbuf, align, &iova,
 			&buffer_size, flags, buffer_type,
@@ -476,13 +518,14 @@ static int alloc_dma_mem(size_t size, u32 align, u32 flags,
 
 	if (map_kernel) {
 		dma_buf_begin_cpu_access(dbuf, DMA_BIDIRECTIONAL);
-		mem->kvaddr = dma_buf_vmap(dbuf);
-		if (!mem->kvaddr) {
+		rc = dma_buf_vmap_unlocked(dbuf, &mem->vmap);
+		if (rc || iosys_map_is_null(&mem->vmap)) {
 			dprintk(VIDC_ERR,
 				"Failed to map shared mem in kernel\n");
-			rc = -EIO;
+			rc = rc ?: -EIO;
 			goto fail_map;
 		}
+		mem->kvaddr = mem->vmap.vaddr;
 	}
 
 	dprintk(VIDC_DBG,
@@ -514,7 +557,8 @@ static int free_dma_mem(struct msm_smem *mem)
 	}
 
 	if (mem->kvaddr) {
-		dma_buf_vunmap(mem->dma_buf, mem->kvaddr);
+		dma_buf_vunmap_unlocked(mem->dma_buf, &mem->vmap);
+		iosys_map_clear(&mem->vmap);
 		mem->kvaddr = NULL;
 		dma_buf_end_cpu_access(mem->dma_buf, DMA_BIDIRECTIONAL);
 	}
@@ -576,12 +620,8 @@ int msm_smem_cache_operations(struct dma_buf *dbuf,
 	}
 
 	/* Return if buffer doesn't support caching */
-	rc = dma_buf_get_flags(dbuf, &flags);
-	if (rc) {
-		dprintk(VIDC_ERR, "%s: dma_buf_get_flags failed, err %d\n",
-			__func__, rc);
-		return rc;
-	} else if (!(flags & ION_FLAG_CACHED)) {
+	flags = msm_smem_dma_buf_flags(dbuf);
+	if (!(flags & ION_FLAG_CACHED)) {
 		return rc;
 	}
 
