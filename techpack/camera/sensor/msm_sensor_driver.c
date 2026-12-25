@@ -1907,12 +1907,20 @@ free_slave_info:
 	return rc;
 }
 
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+bool SENSOR_SUPPORT_OIS_FLAG;
+EXPORT_SYMBOL(SENSOR_SUPPORT_OIS_FLAG);
+#endif
+
 static int32_t msm_sensor_driver_get_dt_data(struct msm_sensor_ctrl_t *s_ctrl)
 {
 	int32_t                              rc = 0, i = 0;
 	struct msm_camera_sensor_board_info *sensordata = NULL;
 	struct device_node                  *of_node = s_ctrl->of_node;
 	uint32_t	cell_id;
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+	struct device_node                  *ois_src_node = NULL;
+#endif
 
 	s_ctrl->sensordata = kzalloc(sizeof(*sensordata), GFP_KERNEL);
 	if (!s_ctrl->sensordata)
@@ -1945,6 +1953,19 @@ static int32_t msm_sensor_driver_get_dt_data(struct msm_sensor_ctrl_t *s_ctrl)
 		rc = -EINVAL;
 		goto FREE_SENSOR_DATA;
 	}
+
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+	if (cell_id == 0) {
+		ois_src_node = of_parse_phandle(of_node, "qcom,ois-src", 0);
+		if (!ois_src_node) {
+			SENSOR_SUPPORT_OIS_FLAG = false;
+		} else {
+			SENSOR_SUPPORT_OIS_FLAG = true;
+			of_node_put(ois_src_node);
+			ois_src_node = NULL;
+		}
+	}
+#endif
 
 	sensordata->special_support_size =
 		of_property_count_strings(of_node,
