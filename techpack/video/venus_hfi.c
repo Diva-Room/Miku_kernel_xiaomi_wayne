@@ -1079,6 +1079,8 @@ static inline int __boot_firmware(struct venus_hfi_device *device)
 	int rc = 0;
 	u32 ctrl_status = 0, count = 0, max_tries = 100;
 
+	__write_register(device, VIDC_WRAPPER_INTR_MASK,
+			VIDC_WRAPPER_INTR_MASK_A2HVCODEC_BMSK);
 	__write_register(device, VIDC_CTRL_INIT, 0x1);
 	while (!ctrl_status && count < max_tries) {
 		ctrl_status = __read_register(device, VIDC_CPU_CS_SCIACMDARG0);
@@ -3554,7 +3556,8 @@ static void venus_hfi_core_work_handler(struct work_struct *work)
 
 err_no_work:
 	/* We need re-enable the irq which was disabled in ISR handler */
-	if (!(device->intr_status & VIDC_WRAPPER_INTR_STATUS_A2HWD_BMSK))
+	if (device->power_enabled &&
+	    !(device->intr_status & VIDC_WRAPPER_INTR_STATUS_A2HWD_BMSK))
 		enable_irq(device->hal_data->irq);
 
 	mutex_unlock(&device->lock);
@@ -3719,7 +3722,7 @@ static inline void __disable_unprepare_clks(struct venus_hfi_device *device)
 		return;
 	}
 
-	venus_hfi_for_each_clock(device, cl) {
+	venus_hfi_for_each_clock_reverse(device, cl) {
 		usleep_range(100, 500);
 		dprintk(VIDC_DBG, "Clock: %s disable and unprepare\n",
 				cl->name);
