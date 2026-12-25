@@ -57,6 +57,14 @@
 #define MEM_IF_DMA_STS			0x470
 #define MEM_IF_DMA_CTL			0x471
 
+/* Gen3 FG SRAM words (common to PMI8998 v1/v2 and PM660) */
+#define FG_SRAM_KI_COEFF_FULL_SOC_WORD		12
+#define FG_SRAM_KI_COEFF_FULL_SOC_OFFSET	2
+
+/* KI_COEFF_FULL_SOC raw encoding (244.141 / 1000 per LSB): 733 -> 0x03 */
+#define FG_KI_COEFF_FULL_SOC_CHG		3
+#define FG_KI_COEFF_FULL_SOC_DISCHG		0
+
 #define BATT_TEMP_LSB_MASK		GENMASK(7, 0)
 #define BATT_TEMP_MSB_MASK		GENMASK(2, 0)
 
@@ -70,7 +78,9 @@ struct pmi8998_fg_chip {
 	struct power_supply *batt_psy;
 	struct power_supply *chg_psy;
 	int status;
+	int ki_coeff_full_soc;
 	struct delayed_work status_changed_work;
+	struct work_struct full_soc_work;
 };
 
 /************************
@@ -762,6 +772,47 @@ release:
 	return ret;
 }
 
+static int pmi8998_fg_set_ki_coeff_full_soc(struct pmi8998_fg_chip *chip, u8 val)
+{
+	int ret;
+
+	if (chip->ki_coeff_full_soc == val)
+		return 0;
+
+	ret = pmi8998_fg_sram_write_word(chip, FG_SRAM_KI_COEFF_FULL_SOC_WORD,
+					 FG_SRAM_KI_COEFF_FULL_SOC_OFFSET,
+					 &val, 1);
+	if (ret) {
+		dev_warn(chip->dev,
+			 "Failed to write KI_COEFF_FULL_SOC=%u: %d\n",
+			 val, ret);
+		return ret;
+	}
+
+	chip->ki_coeff_full_soc = val;
+	return 0;
+}
+
+static void pmi8998_fg_sync_full_soc_work(struct work_struct *work)
+{
+	struct pmi8998_fg_chip *chip = container_of(work, struct pmi8998_fg_chip,
+						    full_soc_work);
+	int status, cap, ret;
+	u8 ki_target;
+
+	if (!chip->chg_psy)
+		return;
+
+	status = READ_ONCE(chip->status);
+	ret = pmi8998_fg_get_capacity(chip, &cap);
+	if (ret)
+		return;
+
+	ki_target = (status == POWER_SUPPLY_STATUS_CHARGING && cap < 98) ?
+		    FG_KI_COEFF_FULL_SOC_CHG : FG_KI_COEFF_FULL_SOC_DISCHG;
+	pmi8998_fg_set_ki_coeff_full_soc(chip, ki_target);
+}
+
 static irqreturn_t pmi8998_fg_handle_soc_delta(int irq, void *data)
 {
 	struct pmi8998_fg_chip *chip = data;
@@ -792,13 +843,15 @@ static int pmi8998_fg_notifier_call(struct notifier_block *nb, unsigned long val
 		ret = power_supply_get_property(psy,
 						POWER_SUPPLY_PROP_STATUS, &propval);
 		if (ret)
-			chip->status = POWER_SUPPLY_STATUS_UNKNOWN;
+			WRITE_ONCE(chip->status, POWER_SUPPLY_STATUS_UNKNOWN);
 		else
-			chip->status = propval.intval;
+			WRITE_ONCE(chip->status, propval.intval);
+
+		schedule_work(&chip->full_soc_work);
 
 		power_supply_changed(chip->batt_psy);
 
-		if (chip->status == POWER_SUPPLY_STATUS_UNKNOWN) {
+		if (READ_ONCE(chip->status) == POWER_SUPPLY_STATUS_UNKNOWN) {
 			/*
 			 * REVISIT: Find better solution or remove current-based
 			 * status checking once checking is properly implemented
@@ -822,12 +875,14 @@ static void pmi8998_fg_unregister_notifier(void *data)
 	struct pmi8998_fg_chip *chip = data;
 
 	power_supply_unreg_notifier(&chip->nb);
+	cancel_work_sync(&chip->full_soc_work);
 	cancel_delayed_work_sync(&chip->status_changed_work);
 }
 
 static int pmi8998_fg_probe(struct platform_device *pdev)
 {
 	struct power_supply_config supply_config = {};
+	union power_supply_propval propval;
 	struct pmi8998_fg_chip *chip;
 	const __be32 *prop_addr;
 	int irq;
@@ -840,7 +895,9 @@ static int pmi8998_fg_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	chip->dev = &pdev->dev;
+	chip->ki_coeff_full_soc = -1;
 	mutex_init(&chip->sram_lock);
+	INIT_WORK(&chip->full_soc_work, pmi8998_fg_sync_full_soc_work);
 
 	chip->regmap = dev_get_regmap(pdev->dev.parent, NULL);
 	if (!chip->regmap) {
@@ -948,6 +1005,13 @@ static int pmi8998_fg_probe(struct platform_device *pdev)
 					       chip);
 		if (ret)
 			return ret;
+
+		if (!power_supply_get_property(chip->chg_psy,
+					     POWER_SUPPLY_PROP_STATUS,
+					     &propval)) {
+			WRITE_ONCE(chip->status, propval.intval);
+			schedule_work(&chip->full_soc_work);
+		}
 	}
 
 	return 0;
