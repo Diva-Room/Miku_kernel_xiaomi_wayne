@@ -19,6 +19,8 @@
 #include <linux/workqueue.h>
 #include <linux/export.h>
 #include <linux/debugfs.h>
+#include <linux/dma-mapping.h>
+#include <linux/dma-map-ops.h>
 #include <sound/core.h>
 #include <sound/pcm.h>
 #include <sound/pcm_params.h>
@@ -37,6 +39,24 @@ static inline int _soc_pcm_ret(struct snd_soc_pcm_runtime *rtd,
 	return snd_soc_ret(rtd->dev, ret,
 			   "at %s() on %s\n", func, rtd->dai_link->name);
 }
+
+/*
+ * ASoC no host IO hardware.
+ */
+static const struct snd_pcm_hardware no_host_hardware = {
+	.info			= SNDRV_PCM_INFO_MMAP |
+				  SNDRV_PCM_INFO_MMAP_VALID |
+				  SNDRV_PCM_INFO_INTERLEAVED |
+				  SNDRV_PCM_INFO_PAUSE |
+				  SNDRV_PCM_INFO_RESUME,
+	.formats		= SNDRV_PCM_FMTBIT_S16_LE |
+				  SNDRV_PCM_FMTBIT_S32_LE,
+	.period_bytes_min	= PAGE_SIZE >> 2,
+	.period_bytes_max	= PAGE_SIZE >> 1,
+	.periods_min		= 2,
+	.periods_max		= 4,
+	.buffer_bytes_max	= PAGE_SIZE * 4,
+};
 
 /* is the current PCM operation for this FE ? */
 #if 0
@@ -972,6 +992,9 @@ static int __soc_pcm_open(struct snd_soc_pcm_runtime *rtd,
 
 	snd_soc_dpcm_mutex_assert_held(rtd);
 
+	if (rtd->dai_link->no_host_mode == SND_SOC_DAI_LINK_NO_HOST)
+		snd_soc_set_runtime_hwparams(substream, &no_host_hardware);
+
 	for_each_rtd_components(rtd, i, component)
 		pinctrl_pm_select_default_state(component->dev);
 
@@ -1157,6 +1180,10 @@ static int soc_pcm_hw_clean(struct snd_soc_pcm_runtime *rtd,
 		if (snd_soc_dai_stream_valid(dai, substream->stream))
 			snd_soc_dai_hw_free(dai, substream, rollback);
 
+	if (rtd->dai_link->no_host_mode == SND_SOC_DAI_LINK_NO_HOST &&
+	    substream->runtime)
+		snd_pcm_lib_free_pages(substream);
+
 	return 0;
 }
 
@@ -1196,6 +1223,14 @@ static int __soc_pcm_hw_params(struct snd_pcm_substream *substream,
 	int i, ret = 0;
 
 	snd_soc_dpcm_mutex_assert_held(rtd);
+
+	if ((rtd->dai_link->no_host_mode == SND_SOC_DAI_LINK_NO_HOST) &&
+	    rtd->dai_link->be_hw_params_fixup) {
+		ret = rtd->dai_link->be_hw_params_fixup(rtd, params);
+		if (ret < 0)
+			dev_err(rtd->card->dev, "ASoC: fixup failed for %s\n",
+				rtd->dai_link->name);
+	}
 
 	ret = soc_pcm_params_symmetry(substream, params);
 	if (ret)
@@ -1288,6 +1323,21 @@ static int __soc_pcm_hw_params(struct snd_pcm_substream *substream,
 	}
 
 	ret = snd_soc_pcm_component_hw_params(substream, params);
+	if (ret < 0)
+		goto out;
+
+	if (rtd->dai_link->no_host_mode == SND_SOC_DAI_LINK_NO_HOST) {
+		substream->dma_buffer.dev.type = SNDRV_DMA_TYPE_DEV;
+		substream->dma_buffer.dev.dev = rtd->dev;
+		substream->dma_buffer.dev.dev->coherent_dma_mask =
+					DMA_BIT_MASK(64);
+		substream->dma_buffer.private_data = NULL;
+
+		arch_setup_dma_ops(substream->dma_buffer.dev.dev, false);
+		ret = snd_pcm_lib_malloc_pages(substream, PAGE_SIZE);
+		if (ret < 0)
+			goto out;
+	}
 out:
 	if (ret < 0)
 		soc_pcm_hw_clean(rtd, substream, 1);
@@ -2975,6 +3025,11 @@ static int soc_get_playback_capture(struct snd_soc_pcm_runtime *rtd,
 			has_capture = 1;
 	}
 
+	if (dai_link->dpcm_playback || dai_link->dpcm_capture) {
+		has_playback = dai_link->dpcm_playback;
+		has_capture = dai_link->dpcm_capture;
+	}
+
 	if (dai_link->playback_only)
 		has_capture = 0;
 
@@ -3069,6 +3124,24 @@ int soc_new_pcm(struct snd_soc_pcm_runtime *rtd)
 		if (capture)
 			pcm->streams[SNDRV_PCM_STREAM_CAPTURE].substream->private_data = rtd;
 		goto out;
+	}
+
+	/* setup any hostless PCMs - i.e. no host IO is performed */
+	if (rtd->dai_link->no_host_mode) {
+		struct snd_pcm_str *pstr;
+
+		if (playback) {
+			pstr = &pcm->streams[SNDRV_PCM_STREAM_PLAYBACK];
+			pstr->substream->hw_no_buffer = 1;
+			snd_soc_set_runtime_hwparams(pstr->substream,
+						     &no_host_hardware);
+		}
+		if (capture) {
+			pstr = &pcm->streams[SNDRV_PCM_STREAM_CAPTURE];
+			pstr->substream->hw_no_buffer = 1;
+			snd_soc_set_runtime_hwparams(pstr->substream,
+						     &no_host_hardware);
+		}
 	}
 
 	/* ASoC PCM operations */

@@ -331,6 +331,7 @@ static int snd_card_init(struct snd_card *card, struct device *parent,
 	snd_refcount_init(&card->power_ref);
 #endif
 	init_waitqueue_head(&card->remove_sleep);
+	init_waitqueue_head(&card->offline_poll_wait);
 	card->sync_irq = -1;
 
 	device_initialize(&card->card_dev);
@@ -1207,3 +1208,30 @@ int snd_power_wait(struct snd_card *card)
 }
 EXPORT_SYMBOL(snd_power_wait);
 #endif /* CONFIG_PM */
+
+/**
+ * snd_card_change_online_state - mark card's online/offline state
+ * @card: Card to mark
+ * @online: whether online or offline
+ */
+void snd_card_change_online_state(struct snd_card *card, int online)
+{
+	pr_debug("snd card %s state change %d -> %d\n",
+		   card->shortname, !card->offline, online);
+	card->offline = !online;
+	/* make sure offline is updated prior to wake up */
+	wmb();
+	xchg(&card->offline_change, 1);
+	wake_up_interruptible(&card->offline_poll_wait);
+}
+EXPORT_SYMBOL(snd_card_change_online_state);
+
+/**
+ * snd_card_is_online_state - return true if card is online state
+ * @card: Card to query
+ */
+bool snd_card_is_online_state(struct snd_card *card)
+{
+	return !card->offline;
+}
+EXPORT_SYMBOL(snd_card_is_online_state);

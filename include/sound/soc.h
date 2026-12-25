@@ -251,6 +251,14 @@ struct platform_device;
 	.get = xhandler_get, .put = xhandler_put, \
 	.private_value = SOC_DOUBLE_R_VALUE(reg_left, reg_right, xshift, \
 					    0, xmax, xinvert) }
+#define SOC_SINGLE_MULTI_EXT(xname, xreg, xshift, xmax, xinvert, xcount,\
+	xhandler_get, xhandler_put) \
+{	.iface = SNDRV_CTL_ELEM_IFACE_MIXER, .name = xname, \
+	.info = snd_soc_info_multi_ext, \
+	.get = xhandler_get, .put = xhandler_put, \
+	.private_value = (unsigned long)&(struct soc_multi_mixer_control) \
+		{.reg = xreg, .shift = xshift, .rshift = xshift, .max = xmax, \
+		.count = xcount, .platform_max = xmax, .invert = xinvert} }
 #define SOC_SINGLE_EXT_TLV(xname, xreg, xshift, xmax, xinvert,\
 	 xhandler_get, xhandler_put, tlv_array) \
 {	.iface = SNDRV_CTL_ELEM_IFACE_MIXER, .name = xname, \
@@ -469,6 +477,9 @@ struct snd_soc_component *snd_soc_lookup_component(struct device *dev,
 						   const char *driver_name);
 struct snd_soc_component *snd_soc_lookup_component_by_name(const char *component_name);
 
+struct snd_soc_component *soc_find_component_locked(
+	const struct device_node *of_node, const char *name);
+
 int soc_new_pcm(struct snd_soc_pcm_runtime *rtd);
 #ifdef CONFIG_SND_SOC_COMPRESS
 int snd_soc_new_compress(struct snd_soc_pcm_runtime *rtd);
@@ -481,6 +492,10 @@ static inline int snd_soc_new_compress(struct snd_soc_pcm_runtime *rtd)
 
 struct snd_soc_pcm_runtime *snd_soc_get_pcm_runtime(struct snd_soc_card *card,
 				struct snd_soc_dai_link *dai_link);
+void snd_soc_card_change_online_state(struct snd_soc_card *soc_card, int online);
+struct snd_soc_pcm_runtime *snd_soc_get_pcm_runtime_by_name(
+				struct snd_soc_card *card,
+				const char *dai_link_name);
 
 bool snd_soc_runtime_ignore_pmdown_time(struct snd_soc_pcm_runtime *rtd);
 
@@ -516,6 +531,9 @@ int snd_soc_ret(const struct device *dev, int ret, const char *fmt, ...);
 static inline int snd_soc_set_runtime_hwparams(struct snd_pcm_substream *substream,
 					       const struct snd_pcm_hardware *hw)
 {
+	if (!substream->runtime)
+		return 0;
+
 	substream->runtime->hw = *hw;
 
 	return 0;
@@ -600,6 +618,8 @@ int snd_soc_get_strobe(struct snd_kcontrol *kcontrol,
 	struct snd_ctl_elem_value *ucontrol);
 int snd_soc_put_strobe(struct snd_kcontrol *kcontrol,
 	struct snd_ctl_elem_value *ucontrol);
+int snd_soc_info_multi_ext(struct snd_kcontrol *kcontrol,
+	struct snd_ctl_elem_info *uinfo);
 
 enum snd_soc_trigger_order {
 						/* start			stop		     */
@@ -620,6 +640,7 @@ struct snd_soc_pcm_stream {
 	unsigned int channels_min;	/* min channels */
 	unsigned int channels_max;	/* max channels */
 	unsigned int sig_bits;		/* number of bits of content */
+	const char *aif_name;		/* AIF widget name */
 };
 
 /* SoC audio ops */
@@ -701,6 +722,16 @@ struct snd_soc_dai_link_ch_map {
 	unsigned int codec;
 	unsigned int cpu_ch_mask;
 	unsigned int codec_ch_mask;
+};
+
+#define SND_SOC_DAI_LINK_NO_HOST		0x1
+
+enum snd_soc_async_ops {
+	ASYNC_DPCM_SND_SOC_OPEN = 1 << 0,
+	ASYNC_DPCM_SND_SOC_CLOSE = 1 << 1,
+	ASYNC_DPCM_SND_SOC_PREPARE = 1 << 2,
+	ASYNC_DPCM_SND_SOC_HW_PARAMS = 1 << 3,
+	ASYNC_DPCM_SND_SOC_FREE = 1 << 4,
 };
 
 struct snd_soc_dai_link {
@@ -797,6 +828,9 @@ struct snd_soc_dai_link {
 
 	/* This DAI link can route to other DAI links at runtime (Frontend)*/
 	unsigned int dynamic:1;
+	unsigned int dynamic_be:1;
+	unsigned int dpcm_playback:1;
+	unsigned int dpcm_capture:1;
 
 	/* DPCM used FE & BE merged format */
 	unsigned int dpcm_merged_format:1;
@@ -810,6 +844,11 @@ struct snd_soc_dai_link {
 
 	/* Do not create a PCM for this DAI link (Backend link) */
 	unsigned int ignore:1;
+
+	/* This DAI link has no host interface (hostless) */
+	unsigned int no_host_mode:2;
+
+	int async_ops;
 
 #ifdef CONFIG_SND_SOC_TOPOLOGY
 	struct snd_soc_dobj dobj; /* For topology */
@@ -1087,6 +1126,7 @@ struct snd_soc_card {
 	/* bit field */
 	unsigned int instantiated:1;
 	unsigned int fully_routed:1;
+	unsigned int disable_route_checks:1;
 	unsigned int probed:1;
 	unsigned int component_chaining:1;
 	struct device *devres_dev;
@@ -1262,6 +1302,11 @@ struct soc_bytes_ext {
 struct soc_mreg_control {
 	long min, max;
 	unsigned int regbase, regcount, nbits, invert;
+};
+
+struct soc_multi_mixer_control {
+	int min, max, platform_max, count;
+	unsigned int reg, rreg, shift, rshift, invert;
 };
 
 /* enumerated kcontrol */
