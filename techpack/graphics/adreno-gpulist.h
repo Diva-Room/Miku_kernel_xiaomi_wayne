@@ -565,6 +565,36 @@ static const struct adreno_a5xx_core adreno_gpu_core_a512 = {
 	.hwcg_count = ARRAY_SIZE(a512_hwcg_regs),
 };
 
+static const struct adreno_a5xx_core adreno_gpu_core_a509 = {
+	.base = {
+		DEFINE_ADRENO_REV(ADRENO_REV_A512, 5, 0, 9, ANY_ID),
+		.features = ADRENO_PREEMPTION |
+			ADRENO_CONTENT_PROTECTION | ADRENO_CPZ_RETENTION,
+		.gpudev = &adreno_a5xx_gpudev,
+		.perfcounters = &adreno_a5xx_perfcounters,
+		.uche_gmem_alignment = SZ_1M,
+		.gmem_size = (SZ_256K + SZ_16K),
+		.bus_width = 32,
+		.snapshot_size = SZ_1M,
+		.highest_bank_bit = 14,
+		.ubwc_mode = KGSL_UBWC_1_0,
+		.speedbins = KGSL_SPEEDBINS(
+			{ 0, 0 },
+			{ 157, 1 },
+			{ 146, 2 },
+			{ 135, 3 },
+			{ 122, 4 },
+			{ 90, 5 },
+			{ 78, 6 },
+		),
+	},
+	.pm4fw_name = "a530_pm4.fw",
+	.pfpfw_name = "a530_pfp.fw",
+	.zap_name = "a512_zap.mdt",
+	.hwcg = a512_hwcg_regs,
+	.hwcg_count = ARRAY_SIZE(a512_hwcg_regs),
+};
+
 static const struct adreno_a5xx_core adreno_gpu_core_a508 = {
 	.base = {
 		DEFINE_ADRENO_REV(ADRENO_REV_A508, 5, 0, 8, ANY_ID),
@@ -5085,6 +5115,7 @@ static const struct adreno_gpu_core *adreno_gpulist[] = {
 	&adreno_gpu_core_a540v1,	/* Deprecated */
 	&adreno_gpu_core_a540v2.base,
 	&adreno_gpu_core_a512.base,
+	&adreno_gpu_core_a509.base,
 	&adreno_gpu_core_a508.base,
 	&adreno_gpu_core_a630v1,	/* Deprecated */
 	&adreno_gpu_core_a630v2.base,
