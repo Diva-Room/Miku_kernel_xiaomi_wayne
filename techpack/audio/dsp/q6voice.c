@@ -11,6 +11,7 @@
 #include <linux/wait.h>
 #include <linux/mutex.h>
 #include <linux/of.h>
+#include <linux/io.h>
 
 #include <soc/qcom/socinfo.h>
 
@@ -3573,6 +3574,9 @@ static int voice_map_memory_physical_cmd(struct voice_data *v,
 	/* Store shared memory size */
 	memtable[5] = size;
 
+	/* Ensure memtable writes reach memory before notifying DSP. */
+	dma_wmb();
+
 	mvm_map_phys_cmd.hdr.hdr_field = APR_HDR_FIELD(APR_MSG_TYPE_SEQ_CMD,
 				APR_HDR_LEN(APR_HDR_SIZE), APR_PKT_VER);
 	mvm_map_phys_cmd.hdr.pkt_size = APR_PKT_SIZE(APR_HDR_SIZE,
@@ -3622,9 +3626,12 @@ static int voice_map_memory_physical_cmd(struct voice_data *v,
 		goto fail;
 	}
 	if (v->async_err > 0) {
-		pr_err("%s: DSP returned error[%s]\n",
+		pr_err("%s: DSP returned error[%s] table=0x%llx phys=0x%llx size=%u\n",
 				__func__, adsp_err_get_err_str(
-				v->async_err));
+				v->async_err),
+				(unsigned long long)table_info->phys,
+				(unsigned long long)phys,
+				size);
 		ret = adsp_err_get_lnx_err_code(
 				v->async_err);
 		goto fail;
@@ -3753,9 +3760,9 @@ static int voice_map_cal_memory(struct cal_block_data *cal_block,
 		cal_block->map_data.map_size,
 		VOC_CAL_MEM_MAP_TOKEN);
 	if (result < 0) {
-		pr_err("%s: Mmap did not work! addr = 0x%pK, size = %zd\n",
+		pr_err("%s: Mmap did not work! addr = 0x%llx, size = %zd\n",
 			__func__,
-			&cal_block->cal_data.paddr,
+			(unsigned long long)cal_block->cal_data.paddr,
 			cal_block->map_data.map_size);
 
 		goto done_unlock;
