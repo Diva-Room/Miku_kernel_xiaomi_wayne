@@ -2453,7 +2453,9 @@ static int clk_osm_setup_irq(struct platform_device *pdev, struct clk_osm *c,
 	return rc;
 }
 
-static u32 find_voltage(struct clk_osm *c, unsigned long rate)
+#define OSM_INIT_RATE 300000000UL
+
+static int find_voltage(struct clk_osm *c, unsigned long rate, u32 *uv)
 {
 	struct osm_entry *table = c->osm_table;
 	int entries = c->num_entries, i;
@@ -2461,7 +2463,8 @@ static u32 find_voltage(struct clk_osm *c, unsigned long rate)
 	for (i = 0; i < entries; i++) {
 		if (rate == table[i].frequency) {
 			/* OPP table voltages have units of mV */
-			return table[i].open_loop_volt * 1000;
+			*uv = table[i].open_loop_volt * 1000;
+			return 0;
 		}
 	}
 
@@ -2470,20 +2473,19 @@ static u32 find_voltage(struct clk_osm *c, unsigned long rate)
 
 static int add_opp(struct clk_osm *c, struct device *dev)
 {
-	unsigned long rate = 0;
-	u32 uv;
-	long rc;
-	int j = 0;
-	unsigned long min_rate = c->rate_max[0];
-	unsigned long max_rate =
-			c->rate_max[c->num_rate_max - 1];
+	unsigned long rate = 0, prev_rate = 0, last_rate = 0;
+	u32 uv = 0, last_uv = 0;
+	int j, rc, added = 0;
 
-	while (1) {
-		rate = c->rate_max[j++];
-		uv = find_voltage(c, rate);
-		if (uv <= 0) {
+	for (j = 0; j < c->num_rate_max; j++) {
+		rate = c->rate_max[j];
+		if (!rate || rate == OSM_INIT_RATE || rate == prev_rate)
+			continue;
+
+		rc = find_voltage(c, rate, &uv);
+		if (rc || !uv) {
 			pr_warn("No voltage for %lu.\n", rate);
-			return -EINVAL;
+			return rc ? rc : -EINVAL;
 		}
 
 		rc = dev_pm_opp_add(dev, rate, uv);
@@ -2498,19 +2500,22 @@ static int add_opp(struct clk_osm *c, struct device *dev)
 		 * this information will be used by thermal mitigation and the
 		 * scheduler.
 		 */
-		if (rate == min_rate)
-			pr_info("Set OPP pair (%lu Hz, %d uv) on %s\n",
-				rate, uv, dev_name(dev));
+		if (!added)
+			pr_debug("Set OPP pair (%lu Hz, %u uv) on %s\n",
+				 rate, uv, dev_name(dev));
 
-		if (rate == max_rate && max_rate != min_rate) {
-			pr_info("Set OPP pair (%lu Hz, %d uv) on %s\n",
-				rate, uv, dev_name(dev));
-			break;
-		}
-
-		if (min_rate == max_rate)
-			break;
+		prev_rate = rate;
+		last_rate = rate;
+		last_uv = uv;
+		added++;
 	}
+
+	if (!added)
+		return -EINVAL;
+
+	if (added > 1)
+		pr_debug("Set OPP pair (%lu Hz, %u uv) on %s\n",
+			 last_rate, last_uv, dev_name(dev));
 
 	return 0;
 }
@@ -2581,25 +2586,67 @@ static u64 __maybe_unused clk_osm_get_cpu_cycle_counter(int cpu)
 	return c->total_cycle_counter;
 }
 
-static void populate_opp_table(struct platform_device *pdev)
+static int populate_cluster_opps(struct clk_osm *c, const struct cpumask *mask,
+				 const char *name)
 {
-	int cpu;
 	struct device *cpu_dev;
+	cpumask_t check_mask;
+	int leader, rc;
+
+	if (cpumask_empty(mask))
+		return 0;
+
+	leader = cpumask_first(mask);
+	cpu_dev = get_cpu_device(leader);
+	if (!cpu_dev)
+		return -ENODEV;
+
+	rc = add_opp(c, cpu_dev);
+	if (rc) {
+		pr_err("Failed to add OPP levels for %s cluster (%d)\n",
+		       name, rc);
+		return rc;
+	}
+
+	rc = dev_pm_opp_set_sharing_cpus(cpu_dev, mask);
+	if (rc) {
+		pr_err("Failed to share OPPs for %s cluster (%d)\n",
+		       name, rc);
+		return rc;
+	}
+
+	cpumask_clear(&check_mask);
+	rc = dev_pm_opp_get_sharing_cpus(cpu_dev, &check_mask);
+	if (rc || !cpumask_equal(&check_mask, mask)) {
+		pr_err("OPP sharing mask mismatch for %s cluster: %*pbl vs %*pbl\n",
+		       name, cpumask_pr_args(&check_mask),
+		       cpumask_pr_args(mask));
+		return rc ? rc : -EINVAL;
+	}
+
+	return 0;
+}
+
+static int populate_opp_table(struct platform_device *pdev)
+{
+	int cpu, rc;
+	cpumask_t pwrcl_mask, perfcl_mask;
+
+	cpumask_clear(&pwrcl_mask);
+	cpumask_clear(&perfcl_mask);
 
 	for_each_possible_cpu(cpu) {
-		if (logical_cpu_to_clk(cpu) == pwrcl_clk.hw.clk) {
-			cpu_dev = get_cpu_device(cpu);
-			if (cpu_dev)
-				WARN(add_opp(&pwrcl_clk, cpu_dev),
-			     "Failed to add OPP levels for power cluster\n");
-		}
-		if (logical_cpu_to_clk(cpu) == perfcl_clk.hw.clk) {
-			cpu_dev = get_cpu_device(cpu);
-			if (cpu_dev)
-				WARN(add_opp(&perfcl_clk, cpu_dev),
-			     "Failed to add OPP levels for perf cluster\n");
-		}
+		if (logical_cpu_to_clk(cpu) == pwrcl_clk.hw.clk)
+			cpumask_set_cpu(cpu, &pwrcl_mask);
+		else if (logical_cpu_to_clk(cpu) == perfcl_clk.hw.clk)
+			cpumask_set_cpu(cpu, &perfcl_mask);
 	}
+
+	rc = populate_cluster_opps(&pwrcl_clk, &pwrcl_mask, "power");
+	if (rc)
+		return rc;
+
+	return populate_cluster_opps(&perfcl_clk, &perfcl_mask, "perf");
 }
 
 static int debugfs_get_trace_enable(void *data, u64 *val)
@@ -3161,7 +3208,7 @@ static int clk_osm_acd_init(struct clk_osm *c)
 	return 0;
 }
 
-static unsigned long init_rate = 300000000;
+static unsigned long init_rate = OSM_INIT_RATE;
 static unsigned long osm_clk_init_rate = 200000000;
 static unsigned long pwrcl_boot_rate = 1401600000;
 static unsigned long perfcl_boot_rate = 1747200000;
@@ -3482,7 +3529,7 @@ static int clk_cpu_osm_driver_probe(struct platform_device *pdev)
 		goto exit_unlock;
 	}
 
-	populate_opp_table(pdev);
+	rc = populate_opp_table(pdev);
 	populate_debugfs_dir(&pwrcl_clk);
 	populate_debugfs_dir(&perfcl_clk);
 
