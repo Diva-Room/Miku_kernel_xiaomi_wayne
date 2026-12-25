@@ -18,7 +18,7 @@
 #include <linux/regulator/machine.h>
 #include <linux/regulator/of_regulator.h>
 #include <linux/string.h>
-#include <soc/qcom/scm.h>
+#include <linux/firmware/qcom/qcom_scm.h>
 
 #define MEM_ACC_DEFAULT_SEL_SIZE	2
 
@@ -111,8 +111,7 @@ static u64 mem_acc_read_efuse_row(struct mem_acc_regulator *mem_acc_vreg,
 					u32 row_num, bool use_tz_api)
 {
 	int rc;
-	u64 efuse_bits;
-	struct scm_desc desc = {0};
+	u64 efuse_bits = 0;
 
 	if (!use_tz_api) {
 		efuse_bits = readq_relaxed(mem_acc_vreg->efuse_base
@@ -120,17 +119,11 @@ static u64 mem_acc_read_efuse_row(struct mem_acc_regulator *mem_acc_vreg,
 		return efuse_bits;
 	}
 
-	desc.args[0] = mem_acc_vreg->efuse_addr + row_num * BYTES_PER_FUSE_ROW;
-	desc.args[1] = 0;
-	desc.arginfo = SCM_ARGS(2);
-	efuse_bits = 0;
-
-	rc = scm_call2(SCM_SIP_FNID(SCM_SVC_FUSE, SCM_FUSE_READ), &desc);
-	if (rc) {
+	rc = qcom_scm_read_efuse(
+		mem_acc_vreg->efuse_addr + row_num * BYTES_PER_FUSE_ROW,
+		&efuse_bits);
+	if (rc)
 		pr_err("read row %d failed, err code = %d\n", row_num, rc);
-	} else {
-		efuse_bits = ((u64)(desc.ret[1]) << 32) + (u64)desc.ret[0];
-	}
 
 	return efuse_bits;
 }
@@ -171,11 +164,11 @@ static void __update_acc_type(struct mem_acc_regulator *mem_acc_vreg,
 
 	for (i = 0; i < MEM_ACC_TYPE_MAX; i++) {
 		if (mem_acc_vreg->mem_acc_type_addr[i]) {
-			rc = scm_io_write(mem_acc_vreg->mem_acc_type_addr[i],
+			rc = qcom_scm_io_writel(mem_acc_vreg->mem_acc_type_addr[i],
 				mem_acc_vreg->mem_acc_type_data[corner - 1 + i *
 				mem_acc_vreg->num_corners]);
 			if (rc)
-				pr_err("scm_io_write: %pa failure rc:%d\n",
+				pr_err("qcom_scm_io_writel: %pa failure rc:%d\n",
 					&(mem_acc_vreg->mem_acc_type_addr[i]),
 					rc);
 		}
@@ -1453,7 +1446,7 @@ static int mem_acc_regulator_probe(struct platform_device *pdev)
 	reg_config.init_data = init_data;
 	reg_config.driver_data = mem_acc_vreg;
 	reg_config.of_node = pdev->dev.of_node;
-	mem_acc_vreg->rdev = regulator_register(rdesc, &reg_config);
+	mem_acc_vreg->rdev = regulator_register(&pdev->dev, rdesc, &reg_config);
 	if (IS_ERR(mem_acc_vreg->rdev)) {
 		rc = PTR_ERR(mem_acc_vreg->rdev);
 		if (rc != -EPROBE_DEFER)
@@ -1466,13 +1459,11 @@ static int mem_acc_regulator_probe(struct platform_device *pdev)
 	return 0;
 }
 
-static int mem_acc_regulator_remove(struct platform_device *pdev)
+static void mem_acc_regulator_remove(struct platform_device *pdev)
 {
 	struct mem_acc_regulator *mem_acc_vreg = platform_get_drvdata(pdev);
 
 	regulator_unregister(mem_acc_vreg->rdev);
-
-	return 0;
 }
 
 static const struct of_device_id mem_acc_regulator_match_table[] = {
@@ -1490,7 +1481,7 @@ static struct platform_driver mem_acc_regulator_driver = {
 	},
 };
 
-int __init mem_acc_regulator_init(void)
+static int __init mem_acc_regulator_init(void)
 {
 	return platform_driver_register(&mem_acc_regulator_driver);
 }
