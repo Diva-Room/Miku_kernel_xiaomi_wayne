@@ -1904,4 +1904,11 @@ config REGULATOR_QCOM_LCDB
 	  PMICs such as PM660L, PMI632, PM6150L and PM8150L. It provides the
 	  positive (LDO) and negative (NCP) bias rails for LCD panels.
 
+config REGULATOR_STUB
+	bool "Qualcomm stub regulator driver"
+	depends on OF
+	help
+	  This driver supports a software stub regulator used when a consumer
+	  requires regulator_set_voltage() semantics over a dummy rail.
+
 endif
