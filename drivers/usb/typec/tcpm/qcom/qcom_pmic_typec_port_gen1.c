@@ -12,6 +12,8 @@
 #include <linux/mutex.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/pm_wakeirq.h>
+#include <linux/pm_wakeup.h>
 #include <linux/property.h>
 #include <linux/regmap.h>
 #include <linux/regulator/consumer.h>
@@ -56,6 +58,8 @@
 #define  EN_TRYSINK_MODE				BIT(2)
 
 #define TYPEC_INTRPT_ENB_REG				0x67
+#define  CCOUT_DETACH_INT_EN				BIT(7)
+#define  CCOUT_ATTACH_INT_EN				BIT(6)
 #define  VBUS_ERROR_INT_EN				BIT(5)
 #define  DEBOUNCE_DONE_INT_EN				BIT(3)
 #define  CCSTATE_CHANGE_INT_EN				BIT(2)
@@ -452,6 +456,7 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 	unsigned int status4;
 	bool vbus;
 	bool vbus_changed = false;
+	bool vbus_wake = false;
 
 	/*
 	 * GEN1 exposes a single aggregate Type-C change interrupt. Always
@@ -472,14 +477,18 @@ static irqreturn_t gen1_typec_irq(int irq, void *data)
 			port->vbus_present = vbus;
 			port->vbus_valid = true;
 			vbus_changed = true;
+			vbus_wake = vbus;
 		}
 	}
 
 	mutex_unlock(&port->lock);
 
 	if (port->tcpm_port) {
-		if (vbus_changed)
+		if (vbus_changed) {
+			if (vbus_wake)
+				pm_wakeup_event(port->dev, 5000);
 			tcpm_vbus_change(port->tcpm_port);
+		}
 
 		tcpm_cc_change(port->tcpm_port);
 	}
@@ -507,7 +516,8 @@ static int gen1_typec_port_start(struct pmic_typec *tcpm,
 	 * GEN1 exposes a single aggregate type-c-change interrupt, the
 	 * handler re-reads TYPEC_STATUS_4 to find out what changed.
 	 */
-	irq_mask = CCSTATE_CHANGE_INT_EN | DEBOUNCE_DONE_INT_EN |
+	irq_mask = CCOUT_DETACH_INT_EN | CCOUT_ATTACH_INT_EN |
+		   CCSTATE_CHANGE_INT_EN | DEBOUNCE_DONE_INT_EN |
 		   VBUS_ASSERT_INT_EN | VBUS_DEASSERT_INT_EN |
 		   VBUS_ERROR_INT_EN;
 
@@ -587,6 +597,11 @@ int qcom_pmic_typec_gen1_port_probe(struct platform_device *pdev,
 					res->irq_params[0].irq_name, port);
 	if (ret)
 		return ret;
+
+	devm_device_init_wakeup(dev);
+	ret = devm_pm_set_wake_irq(dev, port->irq);
+	if (ret < 0)
+		dev_warn(dev, "Couldn't set Type-C wake irq: %d\n", ret);
 
 	tcpm->pmic_typec_port = port;
 
