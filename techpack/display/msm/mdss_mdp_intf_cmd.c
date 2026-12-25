@@ -2149,15 +2149,22 @@ static int mdss_mdp_cmd_wait4pingpong(struct mdss_mdp_ctl *ctl, void *arg)
 				ctl->num, rc, ctx->pp_timeout_report_cnt,
 				atomic_read(&ctx->koff_cnt));
 
-		/* enable TE irq to check if it is coming from the panel */
-		te_irq = gpio_to_irq(pdata->panel_te_gpio);
-		enable_irq(te_irq);
+		if (pdata->panel_te_irq_registered) {
+			/* enable TE irq to check if it is coming from the panel */
+			te_irq = gpio_to_irq(pdata->panel_te_gpio);
+			enable_irq(te_irq);
 
-		/* wait for 20ms to ensure we are getting the next TE */
-		usleep_range(20000, 20010);
+			/* wait for 20ms to ensure we are getting the next TE */
+			usleep_range(20000, 20010);
 
-		reinit_completion(&pdata->te_done);
-		rc = wait_for_completion_timeout(&pdata->te_done, KOFF_TIMEOUT);
+			reinit_completion(&pdata->te_done);
+			rc = wait_for_completion_timeout(&pdata->te_done, KOFF_TIMEOUT);
+
+			/* disable te irq */
+			disable_irq_nosync(te_irq);
+		} else {
+			rc = 1;
+		}
 
 		if (!rc) {
 			MDSS_XLOG(0xbac);
@@ -2172,9 +2179,6 @@ static int mdss_mdp_cmd_wait4pingpong(struct mdss_mdp_ctl *ctl, void *arg)
 				"dsi_dbg_bus", "panic");
 			mdss_fb_report_panel_dead(ctl->mfd);
 		}
-
-		/* disable te irq */
-		disable_irq_nosync(te_irq);
 
 		ctx->pp_timeout_report_cnt++;
 		rc = -EPERM;

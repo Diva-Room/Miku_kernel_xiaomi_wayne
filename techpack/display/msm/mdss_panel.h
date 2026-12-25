@@ -1010,6 +1010,7 @@ struct mdss_panel_data {
 	bool panel_disable_mode;
 
 	int panel_te_gpio;
+	bool panel_te_irq_registered;
 	struct completion te_done;
 };
 
