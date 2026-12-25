@@ -19,22 +19,14 @@
  *  Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
  */
 
-#define DEBUG
 #include <linux/delay.h>
 #include <linux/platform_device.h>
 #include <linux/err.h>
 #include <linux/module.h>
 #include <linux/slab.h>
 #include <linux/gpio.h>
-#include <linux/power_supply.h>
-#ifndef POWER_SUPPLY_PROP_TYPEC_MODE
-#define POWER_SUPPLY_PROP_TYPEC_MODE ((enum power_supply_property)0x1000)
-#define POWER_SUPPLY_PROP_TYPEC_POWER_ROLE ((enum power_supply_property)0x1001)
-#define POWER_SUPPLY_TYPEC_NONE 0
-#define POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER 4
-#define POWER_SUPPLY_TYPEC_PR_DUAL 1
-#define POWER_SUPPLY_TYPEC_PR_SOURCE 3
-#endif
+#include <linux/notifier.h>
+#include <linux/usb/tcpm.h>
 #include <linux/regulator/consumer.h>
 #include <linux/of.h>
 #include <linux/of_gpio.h>
@@ -43,23 +35,10 @@
 #include <soc/qcom/socinfo.h>
 #include "usb-headset.h"
 
-#undef pr_debug
-#define pr_debug pr_err
-#undef dev_dbg
-#define dev_dbg dev_err
-#undef pr_info
-#define pr_info pr_err
-
-
-#define USBHS_SWITCH_AUDIO		0
-#define USBHS_SWITCH_USB		1
-
 struct usb_headset {
-	struct power_supply *psy;
-	struct notifier_block power_supply_notifier;
-	struct work_struct psy_work;
-	int typec_mode;
-	int pr;
+	struct notifier_block typec_notifier;
+	struct work_struct switch_work;
+	bool attached;
 
 	int asel_gpio;
 	bool asel_active_low;
@@ -73,135 +52,63 @@ static struct usb_headset *usb_hs;
 static void usbhs_select(struct usb_headset *usbhs, bool audio)
 {
 	if (gpio_is_valid(usbhs->asel_gpio)) {
-		if (audio) {
-			if (usbhs->asel_active_low)
-				gpio_set_value(usbhs->asel_gpio, 0);
-			else
-				gpio_set_value(usbhs->asel_gpio, 1);
-		} else {
-			if (usbhs->asel_active_low)
-				gpio_set_value(usbhs->asel_gpio, 1);
-			else
-				gpio_set_value(usbhs->asel_gpio, 0);
-		}
+		if (audio)
+			gpio_set_value(usbhs->asel_gpio, usbhs->asel_active_low ? 0 : 1);
+		else
+			gpio_set_value(usbhs->asel_gpio, usbhs->asel_active_low ? 1 : 0);
 	}
 }
 
 static void usbhs_detect(struct usb_headset *usbhs, bool inserted)
 {
 	if (gpio_is_valid(usbhs->hsdet_gpio)) {
-		if (inserted) {
-			if (usbhs->hsdet_active_low)
-				gpio_set_value(usbhs->hsdet_gpio, 0);
-			else
-				gpio_set_value(usbhs->hsdet_gpio, 1);
-		} else {
-			if (usbhs->hsdet_active_low)
-				gpio_set_value(usbhs->hsdet_gpio, 1);
-			else
-				gpio_set_value(usbhs->hsdet_gpio, 0);
-		}
+		if (inserted)
+			gpio_set_value(usbhs->hsdet_gpio, usbhs->hsdet_active_low ? 0 : 1);
+		else
+			gpio_set_value(usbhs->hsdet_gpio, usbhs->hsdet_active_low ? 1 : 0);
 	}
 }
 
 static void usbhs_switch_state(struct usb_headset *usbhs)
 {
-	union power_supply_propval pval;
-
-	memset(&pval, 0, sizeof(pval));
-
-	switch (usbhs->typec_mode) {
-	case POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER:
+	if (usbhs->attached) {
 		pr_debug("%s: Switch to state AUDIO\n", __func__);
-		power_supply_get_property(usbhs->psy, POWER_SUPPLY_PROP_TYPEC_POWER_ROLE, &pval);
-		usbhs->pr = pval.intval;
-		pr_info("%s: backup power role %d\n", __func__, pval.intval);
-		pr_info("%s: set power role to SOURCE\n", __func__);
-		pval.intval = POWER_SUPPLY_TYPEC_PR_SOURCE;
-		if (power_supply_set_property(usbhs->psy, POWER_SUPPLY_PROP_TYPEC_POWER_ROLE, &pval))
-			pr_err("%s: force PR_SOURCE mode unsuccessful\n", __func__);
 		if (usbhs->us_euro_en_gpio_p)
 			msm_cdc_pinctrl_select_active_state(usbhs->us_euro_en_gpio_p);
 		if (!of_machine_is_compatible("xiaomi,sagit"))
 			msleep(200);
 		usbhs_select(usbhs, true);
 		usbhs_detect(usbhs, true);
-		break;
-
-	case POWER_SUPPLY_TYPEC_NONE:
+	} else {
 		pr_debug("%s: Switch to state USB\n", __func__);
 		usbhs_detect(usbhs, false);
 		if (usbhs->us_euro_en_gpio_p)
 			msm_cdc_pinctrl_select_sleep_state(usbhs->us_euro_en_gpio_p);
 		usbhs_select(usbhs, false);
-		pr_info("%s: restore power role to %d\n", __func__, usbhs->pr);
-		pval.intval = usbhs->pr;
-		if (power_supply_set_property(usbhs->psy, POWER_SUPPLY_PROP_TYPEC_POWER_ROLE, &pval))
-			pr_err("%s: force PR_DUAL mode unsuccessful\n", __func__);
-		break;
-
-	default:
-		pr_err("%s: Invalid mode %d\n", __func__, usbhs->typec_mode);
-		break;
 	}
 }
 
-static int usbhs_get_typec_mode(struct usb_headset *usbhs)
+static void usbhs_switch_work(struct work_struct *work)
 {
-	int ret = 0;
-	union power_supply_propval prop;
+	struct usb_headset *usbhs = container_of(work, struct usb_headset, switch_work);
 
-	ret = power_supply_get_property(usbhs->psy, POWER_SUPPLY_PROP_TYPEC_MODE, &prop);
-	if (ret < 0) {
-		pr_err("%s: Cannot get typec mode property %d\n", __func__, ret);
-		return ret;
-	}
-
-	pr_debug("%s: Type-C mode is %d\n", __func__, prop.intval);
-	return prop.intval;
-}
-
-static void usbhs_psy_work(struct work_struct *work)
-{
-	struct usb_headset *usbhs = container_of(work, struct usb_headset, psy_work);
-
-	pr_debug("%s: Switch state to %d\n", __func__, usbhs->typec_mode);
+	pr_debug("%s: Switch state to %d\n", __func__, usbhs->attached);
 	usbhs_switch_state(usbhs);
 }
 
-static int usbhs_power_supply_event(struct notifier_block *nb, unsigned long event, void *ptr)
+static int usbhs_typec_audio_event(struct notifier_block *nb,
+				   unsigned long event, void *ptr)
 {
-	struct usb_headset *usbhs = container_of(nb, struct usb_headset, power_supply_notifier);
-	int mode;
+	struct usb_headset *usbhs = container_of(nb, struct usb_headset, typec_notifier);
+	bool attached = !!event;
 
-	if (ptr != usbhs->psy || event != PSY_EVENT_PROP_CHANGED)
-		return 0;
+	if (usbhs->attached == attached)
+		return NOTIFY_DONE;
 
-	if (strncmp(usbhs->psy->desc->name, "usb", strlen("usb")) != 0)
-		return 0;
+	usbhs->attached = attached;
+	schedule_work(&usbhs->switch_work);
 
-	pr_debug("%s: enter\n", __func__);
-	mode = usbhs_get_typec_mode(usbhs);
-	if (mode < 0) {
-		pr_err("%s: Unable to read USB TYPEC_MODE: %d\n", __func__, mode);
-		return 0;
-	}
-
-	switch (mode) {
-	case POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER:
-	case POWER_SUPPLY_TYPEC_NONE:
-		pr_debug("%s: typec mode %d to %d\n", __func__,
-			usbhs->typec_mode, mode);
-		if (usbhs->typec_mode == mode)
-			break;
-		usbhs->typec_mode = mode;
-		schedule_work(&usbhs->psy_work);
-		break;
-	default:
-		break;
-	}
-
-	return 0;
+	return NOTIFY_OK;
 }
 
 static int usbhs_get_named_gpio_flags(struct device_node *np,
@@ -227,7 +134,7 @@ static int usbhs_parse_dt(struct device *dev, struct usb_headset *usbhs)
 	usbhs->hsdet_gpio = usbhs_get_named_gpio_flags(np, "qcom,hsdet-gpio",
 				&usbhs->hsdet_active_low);
 	if (!gpio_is_valid(usbhs->hsdet_gpio))
-		pr_info("%s: Not get hsdet gpio\n", __func__);
+		pr_debug("%s: Not get hsdet gpio\n", __func__);
 
 	usbhs->asel_gpio = usbhs_get_named_gpio_flags(np, "qcom,asel-gpio",
 					&usbhs->asel_active_low);
@@ -238,16 +145,15 @@ static int usbhs_parse_dt(struct device *dev, struct usb_headset *usbhs)
 			usbhs->asel_gpio = p1_gpio;
 	}
 
-	pr_info("%s: audio select gpio is %d\n", __func__, usbhs->asel_gpio);
+	pr_debug("%s: audio select gpio is %d\n", __func__, usbhs->asel_gpio);
 	if (!gpio_is_valid(usbhs->asel_gpio))
-		pr_info("%s: Not get ASEL gpio\n", __func__);
+		pr_debug("%s: Not get ASEL gpio\n", __func__);
 
 	usbhs->us_euro_en_gpio_p = of_parse_phandle(np,
 					"qcom,us-euro-switch-en-gpio", 0);
-	if (!usbhs->us_euro_en_gpio_p) {
-		pr_info("%s: property %s not detected in node %s", __func__,
-			"qcom,us-euro-switch-en-gpio", np->full_name);
-	}
+	if (!usbhs->us_euro_en_gpio_p)
+		pr_debug("%s: property %s not detected in node %s\n", __func__,
+			 "qcom,us-euro-switch-en-gpio", np->full_name);
 
 	return 0;
 }
@@ -264,40 +170,28 @@ int usbhs_init(struct platform_device *pdev)
 
 	usbhs = devm_kzalloc(&pdev->dev,
 			sizeof(struct usb_headset), GFP_KERNEL);
-	if (!usbhs) {
-		pr_err("%s: Failed to allocate usbhs memory!", __func__);
+	if (!usbhs)
 		return -ENOMEM;
-	}
 
 	ret = usbhs_parse_dt(&pdev->dev, usbhs);
-	if (ret < 0) {
-		pr_err("%s: Failed parsing device tree!\n", __func__);
+	if (ret < 0)
 		goto err_free_usbhs;
-	}
 
 	if (gpio_is_valid(usbhs->asel_gpio)) {
-		if (usbhs->asel_active_low) {
-			ret = gpio_request_one(usbhs->asel_gpio,
-				GPIOF_OUT_INIT_HIGH, "usb_asel");
-		} else {
-			ret = gpio_request_one(usbhs->asel_gpio,
-				GPIOF_OUT_INIT_LOW, "usb_asel");
-		}
+		ret = gpio_request_one(usbhs->asel_gpio,
+			usbhs->asel_active_low ? GPIOF_OUT_INIT_HIGH : GPIOF_OUT_INIT_LOW,
+			"usb_asel");
 		if (ret < 0) {
 			pr_err("%s: Unable to request asel gpio %d\n", __func__,
 					usbhs->asel_gpio);
-			goto err_free_usbhs;
+			goto err_put_node;
 		}
 	}
 
 	if (gpio_is_valid(usbhs->hsdet_gpio)) {
-		if (usbhs->hsdet_active_low) {
-			ret = gpio_request_one(usbhs->hsdet_gpio,
-				GPIOF_OUT_INIT_HIGH, "headset_detect");
-		} else {
-			ret = gpio_request_one(usbhs->hsdet_gpio,
-				GPIOF_OUT_INIT_LOW, "headset_detect");
-		}
+		ret = gpio_request_one(usbhs->hsdet_gpio,
+			usbhs->hsdet_active_low ? GPIOF_OUT_INIT_HIGH : GPIOF_OUT_INIT_LOW,
+			"headset_detect");
 		if (ret < 0) {
 			pr_err("%s: Unable to request hsdet gpio %d\n", __func__,
 					usbhs->hsdet_gpio);
@@ -308,40 +202,32 @@ int usbhs_init(struct platform_device *pdev)
 	if (usbhs->us_euro_en_gpio_p)
 		msm_cdc_pinctrl_select_sleep_state(usbhs->us_euro_en_gpio_p);
 
-	usbhs->psy = power_supply_get_by_name("usb");
-	if (IS_ERR_OR_NULL(usbhs->psy)) {
-		pr_err("%s: could not get USB psy info\n", __func__);
-		ret = -EPROBE_DEFER;
-		if (IS_ERR(usbhs->psy))
-			ret = PTR_ERR(usbhs->psy);
-		usbhs->psy = NULL;
+	INIT_WORK(&usbhs->switch_work, usbhs_switch_work);
+	usbhs->typec_notifier.notifier_call = usbhs_typec_audio_event;
+	ret = tcpm_audio_acc_register_notifier(&usbhs->typec_notifier);
+	if (ret < 0) {
+		pr_err("%s: Failed to register Type-C audio notifier: %d\n",
+		       __func__, ret);
 		goto err_free_hsdet;
 	}
 
-	usbhs->power_supply_notifier.notifier_call = usbhs_power_supply_event;
-	INIT_WORK(&usbhs->psy_work, usbhs_psy_work);
-	ret = power_supply_reg_notifier(&usbhs->power_supply_notifier);
-	if (ret < 0) {
-		pr_err("%s: Error register power supply notifier!\n", __func__);
-		goto err_free_psy;
-	}
-	/* Set initial Type-C state */
-	usbhs->pr = POWER_SUPPLY_TYPEC_PR_DUAL;
-	usbhs->typec_mode = usbhs_get_typec_mode(usbhs);
-	pr_info("%s: Switch to initial Type-C state %d\n", __func__, usbhs->typec_mode);
+	/* Sync initial Type-C analog audio accessory state */
+	usbhs->attached = tcpm_audio_acc_is_attached();
 	usbhs_switch_state(usbhs);
 
 	usb_hs = usbhs;
-	pr_info("%s: succeeded\n", __func__);
+	pr_info("%s: succeeded (attached=%d)\n", __func__, usbhs->attached);
 
 	return 0;
 
-err_free_psy:
-	power_supply_put(usbhs->psy);
 err_free_hsdet:
-	gpio_free(usbhs->hsdet_gpio);
+	if (gpio_is_valid(usbhs->hsdet_gpio))
+		gpio_free(usbhs->hsdet_gpio);
 err_free_asel:
-	gpio_free(usbhs->asel_gpio);
+	if (gpio_is_valid(usbhs->asel_gpio))
+		gpio_free(usbhs->asel_gpio);
+err_put_node:
+	of_node_put(usbhs->us_euro_en_gpio_p);
 err_free_usbhs:
 	devm_kfree(&pdev->dev, usbhs);
 
@@ -357,9 +243,8 @@ void usbhs_deinit(void)
 		return;
 
 	usb_hs = NULL;
-	power_supply_unreg_notifier(&usbhs->power_supply_notifier);
-	cancel_work_sync(&usbhs->psy_work);
-	power_supply_put(usbhs->psy);
+	tcpm_audio_acc_unregister_notifier(&usbhs->typec_notifier);
+	cancel_work_sync(&usbhs->switch_work);
 	if (gpio_is_valid(usbhs->asel_gpio))
 		gpio_free(usbhs->asel_gpio);
 	if (gpio_is_valid(usbhs->hsdet_gpio))

@@ -5520,7 +5520,9 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
 		msm_ext_register_audio_notifier(pdev);
 
 #if IS_ENABLED(CONFIG_SND_SOC_USB_HEADSET)
-	usbhs_init(pdev);
+	ret = usbhs_init(pdev);
+	if (ret)
+		dev_warn(&pdev->dev, "usbhs_init failed (%d)\n", ret);
 #endif
 
 	return 0;

@@ -8140,7 +8140,9 @@ static int msm_asoc_machine_probe(struct platform_device *pdev)
 		pdata->us_n_power = NULL;
 	}
 
-	usbhs_init(pdev);
+	ret = usbhs_init(pdev);
+	if (ret)
+		dev_warn(&pdev->dev, "usbhs_init failed (%d)\n", ret);
 #endif
 
 	return 0;

@@ -20,14 +20,9 @@
 #include <linux/soc/qcom/fsa4480-i2c.h>
 #include <sound/soc.h>
 #include <sound/jack.h>
-#include <linux/power_supply.h>
-#ifndef POWER_SUPPLY_PROP_TYPEC_MODE
-#define POWER_SUPPLY_PROP_TYPEC_MODE ((enum power_supply_property)0x1000)
-#define POWER_SUPPLY_PROP_TYPEC_POWER_ROLE ((enum power_supply_property)0x1001)
-#define POWER_SUPPLY_TYPEC_NONE 0
+#include <linux/usb/tcpm.h>
+#ifndef POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER
 #define POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER 4
-#define POWER_SUPPLY_TYPEC_PR_DUAL 1
-#define POWER_SUPPLY_TYPEC_PR_SOURCE 3
 #endif
 #include <asoc/msm-cdc-pinctrl.h>
 #include <asoc/wcdcal-hwdep.h>
@@ -1709,22 +1704,10 @@ static int wcd_mbhc_usb_c_analog_setup_gpios(struct wcd_mbhc *mbhc, bool active)
 	int rc = 0;
 	struct usbc_ana_audio_config *config =
 			&mbhc->mbhc_cfg->usbc_analog_cfg;
-	union power_supply_propval pval;
-
 	dev_dbg(mbhc->component->dev, "%s: setting GPIOs active = %d\n",
 			__func__, active);
 
-	memset(&pval, 0, sizeof(pval));
-
 	if (active) {
-		pval.intval = POWER_SUPPLY_TYPEC_PR_SOURCE;
-		if (power_supply_set_property(mbhc->usb_psy,
-				POWER_SUPPLY_PROP_TYPEC_POWER_ROLE, &pval))
-			dev_info(mbhc->component->dev, "%s: force PR_SOURCE mode unsuccessful\n",
-					__func__);
-		else
-			mbhc->usbc_force_pr_mode = true;
-
 		if (config->usbc_en1_gpio_p)
 			rc = msm_cdc_pinctrl_select_active_state(
 					config->usbc_en1_gpio_p);
@@ -1734,7 +1717,7 @@ static int wcd_mbhc_usb_c_analog_setup_gpios(struct wcd_mbhc *mbhc, bool active)
 		if (rc == 0 && config->usbc_force_gpio_p)
 			rc = msm_cdc_pinctrl_select_active_state(
 					config->usbc_force_gpio_p);
-		mbhc->usbc_mode = POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER;
+		mbhc->usbc_mode = 1;
 	} else {
 		/* no delay is required when disabling GPIOs */
 		if (config->usbc_en2n_gpio_p)
@@ -1746,16 +1729,7 @@ static int wcd_mbhc_usb_c_analog_setup_gpios(struct wcd_mbhc *mbhc, bool active)
 		if (config->usbc_force_gpio_p)
 			msm_cdc_pinctrl_select_sleep_state(
 				config->usbc_force_gpio_p);
-
-		if (mbhc->usbc_force_pr_mode) {
-			pval.intval = POWER_SUPPLY_TYPEC_PR_DUAL;
-			if (power_supply_set_property(mbhc->usb_psy,
-				POWER_SUPPLY_PROP_TYPEC_POWER_ROLE, &pval))
-				dev_info(mbhc->component->dev, "%s: force PR_DUAL mode unsuccessful\n",
-						__func__);
-			mbhc->usbc_force_pr_mode = false;
-		}
-		mbhc->usbc_mode = POWER_SUPPLY_TYPEC_NONE;
+		mbhc->usbc_mode = 0;
 	}
 
 	return rc;
@@ -1768,111 +1742,60 @@ static void wcd_mbhc_usbc_analog_work_fn(struct work_struct *work)
 	struct wcd_mbhc *mbhc =
 			container_of(work, struct wcd_mbhc, usbc_analog_work);
 
-	wcd_mbhc_usb_c_analog_setup_gpios(mbhc,
-			mbhc->usbc_mode != POWER_SUPPLY_TYPEC_NONE);
+	wcd_mbhc_usb_c_analog_setup_gpios(mbhc, !!mbhc->usbc_mode);
 }
 
-/* this callback function is used to process PMI notification */
 static int wcd_mbhc_usb_c_event_changed(struct notifier_block *nb,
 					unsigned long evt, void *ptr)
 {
-	int ret;
-	union power_supply_propval mode;
+	int attached = !!evt;
 	struct wcd_mbhc *mbhc = container_of(nb, struct wcd_mbhc, psy_nb);
 	struct snd_soc_component *component = mbhc->component;
 
-	if (ptr != mbhc->usb_psy || evt != PSY_EVENT_PROP_CHANGED)
-		return 0;
+	if (mbhc->usbc_mode == attached)
+		return NOTIFY_DONE;
 
-	ret = power_supply_get_property(mbhc->usb_psy,
-					POWER_SUPPLY_PROP_TYPEC_MODE, &mode);
-	if (ret) {
-		dev_err(component->dev, "%s: Unable to read USB TYPEC_MODE: %d\n",
-			__func__, ret);
-		return ret;
-	}
-
-	dev_dbg(component->dev, "%s: USB change event received\n",
-			__func__);
-	dev_dbg(component->dev, "%s: supply mode %d, expected %d\n", __func__,
-			mode.intval, POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER);
-
-	switch (mode.intval) {
-	case POWER_SUPPLY_TYPEC_SINK_AUDIO_ADAPTER:
-	case POWER_SUPPLY_TYPEC_NONE:
-			dev_dbg(component->dev, "%s: usbc_mode: %d; mode.intval: %d\n",
-				__func__, mbhc->usbc_mode, mode.intval);
-
-			/* filter notifications received before */
-			if (mbhc->usbc_mode == mode.intval)
-				break;
-			mbhc->usbc_mode = mode.intval;
-
-			dev_dbg(component->dev, "%s: queueing usbc_analog_work\n",
-					__func__);
-			schedule_work(&mbhc->usbc_analog_work);
-			break;
-	default:
-			break;
-	}
-	return ret;
+	mbhc->usbc_mode = attached;
+	dev_dbg(component->dev, "%s: queueing usbc_analog_work (attached=%d)\n",
+		__func__, attached);
+	schedule_work(&mbhc->usbc_analog_work);
+	return NOTIFY_OK;
 }
 
-/* PMI registration code */
 static int wcd_mbhc_usb_c_analog_init(struct wcd_mbhc *mbhc)
 {
 	int ret = 0;
+	bool attached;
 	struct snd_soc_component *component = mbhc->component;
 
 	dev_dbg(mbhc->component->dev, "%s: usb-c analog setup start\n", __func__);
 	INIT_WORK(&mbhc->usbc_analog_work, wcd_mbhc_usbc_analog_work_fn);
 
-	mbhc->usb_psy = power_supply_get_by_name("usb");
-	if (IS_ERR_OR_NULL(mbhc->usb_psy)) {
-		dev_err(component->dev, "%s: could not get USB psy info\n",
-			__func__);
-		ret = -EPROBE_DEFER;
-		if (IS_ERR(mbhc->usb_psy))
-			ret = PTR_ERR(mbhc->usb_psy);
-		mbhc->usb_psy = NULL;
-		goto err;
-	}
-	ret = wcd_mbhc_usb_c_analog_setup_gpios(mbhc, false);
+	attached = tcpm_audio_acc_is_attached();
+	ret = wcd_mbhc_usb_c_analog_setup_gpios(mbhc, attached);
 	if (ret) {
 		dev_err(component->dev, "%s: error while setting USBC ana gpios\n",
 			__func__);
-		goto err;
+		return ret;
 	}
 
 	mbhc->psy_nb.notifier_call = wcd_mbhc_usb_c_event_changed;
 	mbhc->psy_nb.priority = 0;
-	ret = power_supply_reg_notifier(&mbhc->psy_nb);
+	ret = tcpm_audio_acc_register_notifier(&mbhc->psy_nb);
 	if (ret) {
-		dev_err(component->dev, "%s: power supply registration failed\n",
+		dev_err(component->dev, "%s: Type-C audio notifier registration failed\n",
 			__func__);
-		goto err;
+		return ret;
 	}
 
-	/*
-	 * as part of the init sequence check if there is a connected
-	 * USB C analog adapter
-	 */
-	dev_dbg(mbhc->component->dev, "%s: verify if USB adapter is already inserted\n",
-		__func__);
-	ret = wcd_mbhc_usb_c_event_changed(&mbhc->psy_nb,
-					   PSY_EVENT_PROP_CHANGED,
-					   mbhc->usb_psy);
-
-err:
-	return ret;
+	return 0;
 }
 
 static int wcd_mbhc_usb_c_analog_deinit(struct wcd_mbhc *mbhc)
 {
+	tcpm_audio_acc_unregister_notifier(&mbhc->psy_nb);
+	cancel_work_sync(&mbhc->usbc_analog_work);
 	wcd_mbhc_usb_c_analog_setup_gpios(mbhc, false);
-
-	/* deregister from PMI */
-	power_supply_unreg_notifier(&mbhc->psy_nb);
 	return 0;
 }
 
