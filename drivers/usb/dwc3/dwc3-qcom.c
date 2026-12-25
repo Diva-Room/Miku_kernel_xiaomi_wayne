@@ -583,6 +583,8 @@ static void dwc3_qcom_set_role_notifier(struct dwc3 *dwc, enum usb_role next_rol
 	}
 
 	dwc3_qcom_set_vbus_override(qcom, next_role);
+	if (next_role != USB_ROLE_DEVICE)
+		dwc3_gadget_vbus_disconnect(dwc);
 
 	pm_runtime_mark_last_busy(qcom->dev);
 	pm_runtime_put_sync(qcom->dev);
