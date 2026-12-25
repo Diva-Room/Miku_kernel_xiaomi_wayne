@@ -38,7 +38,7 @@ config MACH_XIAOMI_WAYNE
 
 config MACH_XIAOMI_JASMINE
 	bool "Xiaomi Mi A2 (jasmine)"
-	select MACH_LONGCHEER
+	select MACH_XIAOMI_WAYNE
 
 config MACH_XIAOMI_LAVENDER
 	bool "Xiaomi Redmi Note 7 (lavender)"
