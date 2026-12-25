@@ -20,7 +20,7 @@
 #include <linux/regmap.h>
 #include <linux/slab.h>
 
-#include "cpufreq-dt.h"
+#include <linux/cpufreq-dt.h>
 
 /* Clk register set */
 #define ARMADA_37XX_CLK_TBG_SEL		0

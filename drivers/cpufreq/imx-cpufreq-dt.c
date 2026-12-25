@@ -17,7 +17,7 @@
 #include <linux/regulator/consumer.h>
 #include <linux/slab.h>
 
-#include "cpufreq-dt.h"
+#include <linux/cpufreq-dt.h>
 
 #define OCOTP_CFG3_SPEED_GRADE_SHIFT	8
 #define OCOTP_CFG3_SPEED_GRADE_MASK	(0x3 << 8)

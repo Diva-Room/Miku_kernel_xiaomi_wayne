@@ -22,7 +22,7 @@
 #include <linux/slab.h>
 #include <linux/thermal.h>
 
-#include "cpufreq-dt.h"
+#include <linux/cpufreq-dt.h>
 
 struct private_data {
 	struct list_head node;

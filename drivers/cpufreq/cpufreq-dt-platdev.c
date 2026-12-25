@@ -9,7 +9,7 @@
 #include <linux/of.h>
 #include <linux/platform_device.h>
 
-#include "cpufreq-dt.h"
+#include <linux/cpufreq-dt.h>
 
 /*
  * Machines for which the cpufreq device is *always* created, mostly used for

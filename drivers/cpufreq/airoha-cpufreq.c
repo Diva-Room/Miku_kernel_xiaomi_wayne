@@ -8,7 +8,7 @@
 #include <linux/pm_runtime.h>
 #include <linux/slab.h>
 
-#include "cpufreq-dt.h"
+#include <linux/cpufreq-dt.h>
 
 struct airoha_cpufreq_priv {
 	int opp_token;

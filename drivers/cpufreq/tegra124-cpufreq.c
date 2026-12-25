@@ -16,7 +16,7 @@
 #include <linux/pm_opp.h>
 #include <linux/types.h>
 
-#include "cpufreq-dt.h"
+#include <linux/cpufreq-dt.h>
 
 static struct platform_device *tegra124_cpufreq_pdev;
 
