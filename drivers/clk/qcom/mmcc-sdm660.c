@@ -1123,6 +1123,7 @@ static struct clk_branch bimc_smmu_ahb_clk = {
 			.name = "bimc_smmu_ahb_clk",
 			.parent_hws = (const struct clk_hw *[]){ &ahb_clk_src.clkr.hw },
 			.num_parents = 1,
+			.flags = CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -1138,6 +1139,7 @@ static struct clk_branch bimc_smmu_axi_clk = {
 		.enable_mask = BIT(0),
 		.hw.init = &(struct clk_init_data){
 			.name = "bimc_smmu_axi_clk",
+			.flags = CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2032,7 +2034,7 @@ static struct clk_branch mdss_ahb_clk = {
 		.hw.init = &(struct clk_init_data){
 			.name = "mdss_ahb_clk",
 			.parent_hws = (const struct clk_hw *[]){ &ahb_clk_src.clkr.hw },
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 			.num_parents = 1,
 			.ops = &clk_branch2_ops,
 		},
@@ -2072,6 +2074,7 @@ static struct clk_branch mdss_axi_clk = {
 			.name = "mdss_axi_clk",
 			.parent_hws = (const struct clk_hw *[]){ &axi_clk_src.clkr.hw },
 			.num_parents = 1,
+			.flags = CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2087,6 +2090,7 @@ static struct clk_branch throttle_mdss_axi_clk = {
 		.enable_mask = BIT(0),
 		.hw.init = &(struct clk_init_data){
 			.name = "throttle_mdss_axi_clk",
+			.flags = CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2102,7 +2106,7 @@ static struct clk_branch mdss_byte0_clk = {
 			.name = "mdss_byte0_clk",
 			.parent_hws = (const struct clk_hw *[]){ &byte0_clk_src.clkr.hw },
 			.num_parents = 1,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2137,7 +2141,8 @@ static struct clk_branch mdss_byte0_intf_clk = {
 			.name = "mdss_byte0_intf_clk",
 			.parent_hws = (const struct clk_hw *[]){ &mdss_byte0_intf_div_clk.clkr.hw },
 			.num_parents = 1,
-			.flags = CLK_SET_RATE_PARENT | CLK_GET_RATE_NOCACHE,
+			.flags = CLK_SET_RATE_PARENT | CLK_GET_RATE_NOCACHE |
+				 CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2153,7 +2158,7 @@ static struct clk_branch mdss_byte1_clk = {
 			.name = "mdss_byte1_clk",
 			.parent_hws = (const struct clk_hw *[]){ &byte1_clk_src.clkr.hw },
 			.num_parents = 1,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2188,7 +2193,8 @@ static struct clk_branch mdss_byte1_intf_clk = {
 			.name = "mdss_byte1_intf_clk",
 			.parent_hws = (const struct clk_hw *[]){ &mdss_byte1_intf_div_clk.clkr.hw },
 			.num_parents = 1,
-			.flags = CLK_SET_RATE_PARENT | CLK_GET_RATE_NOCACHE,
+			.flags = CLK_SET_RATE_PARENT | CLK_GET_RATE_NOCACHE |
+				 CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2300,7 +2306,7 @@ static struct clk_branch mdss_esc0_clk = {
 			.name = "mdss_esc0_clk",
 			.parent_hws = (const struct clk_hw *[]){ &esc0_clk_src.clkr.hw },
 			.num_parents = 1,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2316,7 +2322,7 @@ static struct clk_branch mdss_esc1_clk = {
 			.name = "mdss_esc1_clk",
 			.parent_hws = (const struct clk_hw *[]){ &esc1_clk_src.clkr.hw },
 			.num_parents = 1,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2347,7 +2353,7 @@ static struct clk_branch mdss_mdp_clk = {
 			.name = "mdss_mdp_clk",
 			.parent_hws = (const struct clk_hw *[]){ &mdp_clk_src.clkr.hw },
 			.num_parents = 1,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2363,7 +2369,7 @@ static struct clk_branch mdss_pclk0_clk = {
 			.name = "mdss_pclk0_clk",
 			.parent_hws = (const struct clk_hw *[]){ &pclk0_clk_src.clkr.hw },
 			.num_parents = 1,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2379,7 +2385,7 @@ static struct clk_branch mdss_pclk1_clk = {
 			.name = "mdss_pclk1_clk",
 			.parent_hws = (const struct clk_hw *[]){ &pclk1_clk_src.clkr.hw },
 			.num_parents = 1,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2427,7 +2433,7 @@ static struct clk_branch mnoc_ahb_clk = {
 			.name = "mnoc_ahb_clk",
 			.parent_hws = (const struct clk_hw *[]){ &ahb_clk_src.clkr.hw },
 			.num_parents = 1,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2479,6 +2485,7 @@ static struct clk_branch snoc_dvm_axi_clk = {
 		.enable_mask = BIT(0),
 		.hw.init = &(struct clk_init_data){
 			.name = "snoc_dvm_axi_clk",
+			.flags = CLK_IGNORE_UNUSED,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2624,20 +2631,20 @@ static struct gdsc camss_cpp_gdsc = {
 	},
 	.parent = &camss_top_gdsc.pd,
 	.pwrsts = PWRSTS_OFF_ON,
+	.flags = HW_CTRL_TRIGGER,
 };
 
-/* This GDSC seems to hang the whole multimedia subsystem.
 static struct gdsc bimc_smmu_gdsc = {
 	.gdscr = 0xe020,
 	.gds_hw_ctrl = 0xe024,
+	.cxcs = (unsigned int []){ 0xe008 },
+	.cxc_count = 1,
 	.pd = {
 		.name = "bimc_smmu",
 	},
 	.pwrsts = PWRSTS_OFF_ON,
-	.parent = &bimc_smmu_gdsc.pd,
-	.flags = HW_CTRL,
+	.flags = VOTABLE | ALWAYS_ON,
 };
-*/
 
 static struct clk_regmap *mmcc_660_clocks[] = {
 	[AHB_CLK_SRC] = &ahb_clk_src.clkr,
@@ -2785,6 +2792,7 @@ static struct gdsc *mmcc_sdm660_gdscs[] = {
 	[CAMSS_VFE0_GDSC] = &camss_vfe0_gdsc,
 	[CAMSS_VFE1_GDSC] = &camss_vfe1_gdsc,
 	[CAMSS_CPP_GDSC] = &camss_cpp_gdsc,
+	[BIMC_SMMU_GDSC] = &bimc_smmu_gdsc,
 };
 
 static const struct qcom_reset_map mmcc_660_resets[] = {
@@ -2850,6 +2858,13 @@ static int mmcc_660_probe(struct platform_device *pdev)
 	clk_alpha_pll_configure(&mmpll7, regmap, &mmpll7_config);
 	clk_alpha_pll_configure(&mmpll8, regmap, &mmpll8_config);
 	clk_alpha_pll_configure(&mmpll10, regmap, &mmpll10_config);
+
+	qcom_branch_set_force_mem_core(regmap, camss_cpp_clk, false);
+	qcom_branch_set_force_periph_on(regmap, camss_cpp_clk, false);
+	qcom_branch_set_force_mem_core(regmap, camss_cpp_axi_clk, false);
+	qcom_branch_set_force_periph_on(regmap, camss_cpp_axi_clk, false);
+	qcom_branch_set_force_mem_core(regmap, camss_micro_ahb_clk, false);
+	qcom_branch_set_force_periph_on(regmap, camss_micro_ahb_clk, false);
 
 	return qcom_cc_really_probe(&pdev->dev, &mmcc_660_desc, regmap);
 }
