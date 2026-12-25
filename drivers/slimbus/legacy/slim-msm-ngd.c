@@ -170,9 +170,21 @@ static int ngd_slim_qmi_new_server(struct qmi_handle *hdl,
 	qmi->svc_info.sq_node = service->node;
 	qmi->svc_info.sq_port = service->port;
 	complete(&dev->qmi_up);
+	if (dev->dsp.dom_t == MSM_SLIM_DOM_NONE) {
+		pm_stay_awake(dev->dev);
+		atomic_set(&dev->init_in_progress, 1);
+		if (dev->lpass_mem_usage) {
+			dev->lpass_mem->start = dev->lpass_phy_base;
+			dev->lpass.base = dev->lpass_virt_base;
+		}
+		atomic_set(&dev->ssr_in_progress, 0);
+		schedule_work(&dev->dsp.dom_up);
+	}
 
 	return 0;
 }
+
+static void ngd_dom_down_work(struct work_struct *work);
 
 static void ngd_slim_qmi_del_server(struct qmi_handle *hdl,
 				   struct qmi_service *service)
@@ -185,6 +197,8 @@ static void ngd_slim_qmi_del_server(struct qmi_handle *hdl,
 	reinit_completion(&dev->qmi_up);
 	qmi->svc_info.sq_node = 0;
 	qmi->svc_info.sq_port = 0;
+	if (dev->dsp.dom_t == MSM_SLIM_DOM_NONE)
+		schedule_work(&dev->dsp.dom_down);
 }
 
 static struct qmi_ops ngd_slim_qmi_svc_event_ops = {
@@ -272,7 +286,7 @@ static int dsp_domr_notify_cb(struct notifier_block *n, unsigned long code,
 		break;
 	case SUBSYS_AFTER_POWERUP:
 	case SERVREG_NOTIF_SERVICE_STATE_UP_V01:
-		SLIM_INFO(dev, "SLIM DSP SSR notify cb:0x%x\n", code);
+		SLIM_INFO(dev, "SLIM DSP SSR notify cb:0x%lx\n", code);
 		/* Hold wake lock until notify slaves thread is done */
 		pm_stay_awake(dev->dev);
 		atomic_set(&dev->init_in_progress, 1);
@@ -324,6 +338,7 @@ static int dsp_domr_notify_cb(struct notifier_block *n, unsigned long code,
 		break;
 	case LOCATOR_DOWN:
 		ngd_reg_ssr(dev);
+		fallthrough;
 	default:
 		break;
 	}
@@ -1661,13 +1676,13 @@ static int ngd_notify_slaves(void *data)
 	struct list_head *pos, *next;
 	int ret, i = 0;
 
+	ngd_dom_init(dev);
 	ret = ngd_slim_qmi_svc_event_init(&dev->qmi);
 	if (ret) {
 		pr_err("Slimbus QMI service registration failed:%d\n", ret);
 		pm_relax(dev->dev);
 		return ret;
 	}
-	ngd_dom_init(dev);
 
 	while (!kthread_should_stop()) {
 		wait_for_completion_interruptible(&dev->qmi.slave_notify);
@@ -1742,6 +1757,23 @@ static void ngd_dom_up(struct work_struct *work)
 		pm_relax(dev->dev);
 	}
 	mutex_unlock(&dev->ssr_lock);
+}
+
+static void ngd_dom_down_work(struct work_struct *work)
+{
+	struct msm_slim_ss *dsp =
+		container_of(work, struct msm_slim_ss, dom_down);
+	struct msm_slim_ctrl *dev =
+		container_of(dsp, struct msm_slim_ctrl, dsp);
+
+	atomic_set(&dev->ssr_in_progress, 1);
+	mutex_lock(&dev->tx_lock);
+	pm_runtime_get_noresume(dev->dev);
+	dev->state = MSM_CTRL_DOWN;
+	dev->qmi.deferred_resp = false;
+	msm_slim_sps_exit(dev, false);
+	ngd_dom_down(dev);
+	mutex_unlock(&dev->tx_lock);
 }
 
 static ssize_t debug_mask_show(struct device *device,
@@ -2079,6 +2111,7 @@ static int ngd_slim_probe(struct platform_device *pdev)
 	}
 
 	INIT_WORK(&dev->dsp.dom_up, ngd_dom_up);
+	INIT_WORK(&dev->dsp.dom_down, ngd_dom_down_work);
 	pm_runtime_get_noresume(dev->dev);
 
 	/* Fire up the Rx message queue thread */

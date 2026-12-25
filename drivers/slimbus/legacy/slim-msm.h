@@ -49,7 +49,7 @@
 /* MSM Slimbus peripheral settings */
 #define MSM_SLIM_PERF_SUMM_THRESHOLD	0x8000
 #define MSM_SLIM_NPORTS			24
-#define MSM_SLIM_NCHANS			32
+#define MSM_SLIM_NCHANS			64
 
 #define QC_MFGID_LSB	0x2
 #define QC_MFGID_MSB	0x17
@@ -237,6 +237,7 @@ struct msm_slim_ss {
 	void *domr;
 	enum msm_ctrl_state state;
 	struct work_struct dom_up;
+	struct work_struct dom_down;
 	enum msm_slim_dom dom_t;
 };
 
