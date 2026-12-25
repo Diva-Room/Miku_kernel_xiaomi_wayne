@@ -1820,7 +1820,7 @@ static int clk_osm_set_llm_freq_policy(struct platform_device *pdev)
 {
 	struct device_node *of = pdev->dev.of_node;
 	u32 *array;
-	int rc = 0, val, regval;
+	int rc = 0, val;
 
 	array = kcalloc(MAX_CLUSTER_CNT, sizeof(u32),
 			     GFP_KERNEL);
@@ -1879,10 +1879,10 @@ static int clk_osm_set_llm_freq_policy(struct platform_device *pdev)
 		val = 1;
 
 	/* Enable or disable LLM FREQ DVCS */
-	regval = val | clk_osm_read_reg(&pwrcl_clk, LLM_INTF_DCVS_DISABLE);
-	clk_osm_write_reg(&pwrcl_clk, regval, LLM_INTF_DCVS_DISABLE);
-	regval = val | clk_osm_read_reg(&perfcl_clk, LLM_INTF_DCVS_DISABLE);
-	clk_osm_write_reg(&perfcl_clk, regval, LLM_INTF_DCVS_DISABLE);
+	clk_osm_masked_write_reg(&pwrcl_clk, val ? BIT(0) : 0,
+				 LLM_INTF_DCVS_DISABLE, BIT(0));
+	clk_osm_masked_write_reg(&perfcl_clk, val ? BIT(0) : 0,
+				 LLM_INTF_DCVS_DISABLE, BIT(0));
 
 	/* Wait for the write to complete */
 	clk_osm_mb(&perfcl_clk, OSM_BASE);
@@ -1895,7 +1895,7 @@ static int clk_osm_set_llm_volt_policy(struct platform_device *pdev)
 {
 	struct device_node *of = pdev->dev.of_node;
 	u32 *array;
-	int rc = 0, val, regval;
+	int rc = 0, val;
 
 	array = kcalloc(MAX_CLUSTER_CNT, sizeof(u32),
 			     GFP_KERNEL);
@@ -1954,10 +1954,10 @@ static int clk_osm_set_llm_volt_policy(struct platform_device *pdev)
 		val = BIT(1);
 
 	/* Enable or disable LLM VOLT DVCS */
-	regval = val | clk_osm_read_reg(&pwrcl_clk, LLM_INTF_DCVS_DISABLE);
-	clk_osm_write_reg(&pwrcl_clk, regval, LLM_INTF_DCVS_DISABLE);
-	regval = val | clk_osm_read_reg(&perfcl_clk, LLM_INTF_DCVS_DISABLE);
-	clk_osm_write_reg(&perfcl_clk, regval, LLM_INTF_DCVS_DISABLE);
+	clk_osm_masked_write_reg(&pwrcl_clk, val, LLM_INTF_DCVS_DISABLE,
+				 BIT(1));
+	clk_osm_masked_write_reg(&perfcl_clk, val, LLM_INTF_DCVS_DISABLE,
+				 BIT(1));
 
 	/* Wait for the writes to complete */
 	clk_osm_mb(&perfcl_clk, OSM_BASE);
