@@ -1465,6 +1465,23 @@ static int kgsl_drawobj_add_memobject(struct list_head *head,
 	 KGSL_CMDLIST_CTXTSWITCH_PREAMBLE | \
 	 KGSL_CMDLIST_IB_PREAMBLE)
 
+/*
+ * Legacy Adreno userspace (libgsl) passes the total array byte size
+ * (count * sizeof(elem)) instead of the per-element struct size in
+ * cmdsize/objsize/syncsize for IOCTL_KGSL_GPU_COMMAND. Normalize that
+ * case back to the element size before calling copy_struct_from_user()
+ * so multi-element lists do not fail with -E2BIG (returned as -EFAULT)
+ * when checking trailing bytes past the first element.
+ */
+static inline unsigned int _normalize_list_elem_size(unsigned int size,
+		unsigned int count, size_t ksize)
+{
+	if (count > 1 && (u64)size == (u64)count * ksize)
+		return ksize;
+
+	return size;
+}
+
 /* This can only accept MARKEROBJ_TYPE and CMDOBJ_TYPE */
 int kgsl_drawobj_cmd_add_cmdlist(struct kgsl_device *device,
 		struct kgsl_drawobj_cmd *cmdobj, void __user *ptr,
@@ -1481,6 +1498,8 @@ int kgsl_drawobj_cmd_add_cmdlist(struct kgsl_device *device,
 	ret = _verify_input_list(count, ptr, size);
 	if (ret <= 0)
 		return ret;
+
+	size = _normalize_list_elem_size(size, count, sizeof(obj));
 
 	for (i = 0; i < count; i++) {
 		if (copy_struct_from_user(&obj, sizeof(obj), ptr, size))
@@ -1520,6 +1539,8 @@ int kgsl_drawobj_cmd_add_memlist(struct kgsl_device *device,
 	ret = _verify_input_list(count, ptr, size);
 	if (ret <= 0)
 		return ret;
+
+	size = _normalize_list_elem_size(size, count, sizeof(obj));
 
 	for (i = 0; i < count; i++) {
 		if (copy_struct_from_user(&obj, sizeof(obj), ptr, size))
@@ -1598,6 +1619,8 @@ int kgsl_drawobj_sync_add_synclist(struct kgsl_device *device,
 
 	if (syncobj->synclist == NULL)
 		return -ENOMEM;
+
+	size = _normalize_list_elem_size(size, count, sizeof(syncpoint));
 
 	for (i = 0; i < count; i++) {
 		if (copy_struct_from_user(&syncpoint, sizeof(syncpoint), ptr, size))
