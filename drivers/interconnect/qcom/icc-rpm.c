@@ -212,8 +212,17 @@ static int qcom_icc_rpm_set(struct qcom_icc_node *qn, u64 *bw, bool ignore_enxio
 	if (qn->qos.ap_owned)
 		return 0;
 
+	if (qn->mas_rpm_id == -1 && qn->slv_rpm_id == -1)
+		return 0;
+
 	for (rpm_ctx = 0; rpm_ctx < QCOM_SMD_RPM_STATE_NUM; rpm_ctx++) {
+		bool ok = true;
+
 		bw_bps = icc_units_to_bps(bw[rpm_ctx]);
+
+		if ((qn->valid_bw & BIT(rpm_ctx)) &&
+		    qn->last_bw_bps[rpm_ctx] == bw_bps)
+			continue;
 
 		if (qn->mas_rpm_id != -1) {
 			ret = qcom_icc_rpm_smd_send(rpm_ctx,
@@ -223,8 +232,10 @@ static int qcom_icc_rpm_set(struct qcom_icc_node *qn, u64 *bw, bool ignore_enxio
 			if (ret) {
 				pr_err("qcom_icc_rpm_smd_send mas %d error %d\n",
 				       qn->mas_rpm_id, ret);
+				qn->valid_bw &= ~BIT(rpm_ctx);
 				if (ret != -ENXIO || !ignore_enxio)
 					return ret;
+				ok = false;
 			}
 		}
 
@@ -236,9 +247,16 @@ static int qcom_icc_rpm_set(struct qcom_icc_node *qn, u64 *bw, bool ignore_enxio
 			if (ret) {
 				pr_err("qcom_icc_rpm_smd_send slv %d error %d\n",
 				       qn->slv_rpm_id, ret);
+				qn->valid_bw &= ~BIT(rpm_ctx);
 				if (ret != -ENXIO || !ignore_enxio)
 					return ret;
+				ok = false;
 			}
+		}
+
+		if (ok) {
+			qn->last_bw_bps[rpm_ctx] = bw_bps;
+			qn->valid_bw |= BIT(rpm_ctx);
 		}
 	}
 
@@ -492,6 +510,8 @@ int qnoc_probe(struct platform_device *pdev)
 			return -ENOMEM;
 
 		qp->bus_clk_desc = desc->bus_clk_desc;
+		qp->bus_clk_rate[QCOM_SMD_RPM_ACTIVE_STATE] = U32_MAX;
+		qp->bus_clk_rate[QCOM_SMD_RPM_SLEEP_STATE] = U32_MAX;
 	} else {
 		/* Some older SoCs may have a single non-RPM-owned bus clock. */
 		qp->bus_clk = devm_clk_get_optional(dev, "bus");
@@ -566,6 +586,11 @@ regmap_done:
 
 	for (i = 0; i < num_nodes; i++) {
 		size_t j;
+
+		qnodes[i]->valid_bw = 0;
+		memset(qnodes[i]->last_bw_bps, 0, sizeof(qnodes[i]->last_bw_bps));
+		qnodes[i]->bus_clk_rate[QCOM_SMD_RPM_ACTIVE_STATE] = U32_MAX;
+		qnodes[i]->bus_clk_rate[QCOM_SMD_RPM_SLEEP_STATE] = U32_MAX;
 
 		if (!qnodes[i]->ab_coeff)
 			qnodes[i]->ab_coeff = qp->ab_coeff;

@@ -106,6 +106,8 @@ struct qcom_icc_qos {
  * @ab_coeff: a percentage-based coefficient for compensating the AB calculations
  * @ib_coeff: an inverse-percentage-based coefficient for compensating the IB calculations
  * @bus_clk_rate: a pointer to an array containing bus clock rates in Hz
+ * @last_bw_bps: last acknowledged RPM bandwidth vote per context in B/s
+ * @valid_bw: bitmask of contexts with valid cached RPM bandwidth votes
  */
 struct qcom_icc_node {
 	unsigned char *name;
@@ -123,6 +125,8 @@ struct qcom_icc_node {
 	u16 ab_coeff;
 	u16 ib_coeff;
 	u32 bus_clk_rate[QCOM_SMD_RPM_STATE_NUM];
+	u64 last_bw_bps[QCOM_SMD_RPM_STATE_NUM];
+	u8 valid_bw;
 };
 
 struct qcom_icc_desc {
