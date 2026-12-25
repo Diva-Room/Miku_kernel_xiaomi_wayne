@@ -250,6 +250,8 @@ enum {
  * to only access ctrl_pdata and ctrl_pdata->shared_data during the lifetime of
  * each controller i.e. mdss_dsi_res should not be used directly.
  */
+struct icc_path;
+
 struct dsi_shared_data {
 	u32 hw_config; /* DSI setup configuration i.e. single/dual/split */
 	u32 pll_src_config; /* PLL source selection for DSI link clocks */
@@ -293,6 +295,8 @@ struct dsi_shared_data {
 
 	/* Data bus(AXI) scale settings */
 	void *bus_scale_table;
+	struct icc_path *icc_path;
+	struct mutex bus_lock;
 	u32 bus_handle;
 	u32 bus_refcount;
 

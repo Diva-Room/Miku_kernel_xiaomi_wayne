@@ -18,6 +18,7 @@
 #include <linux/pm_qos.h>
 #include <linux/pm_runtime.h>
 #include <linux/dma-buf.h>
+#include <linux/interconnect.h>
 
 #include "mdss.h"
 #include "mdss_panel.h"
@@ -3657,11 +3658,29 @@ error_pan_node:
 static int mdss_dsi_bus_scale_init(struct platform_device *pdev,
 			    struct dsi_shared_data  *sdata)
 {
+	struct icc_path *path;
+
+	mutex_init(&sdata->bus_lock);
+
+	path = devm_of_icc_get(&pdev->dev, "dsi-mem");
+	if (IS_ERR(path)) {
+		if (PTR_ERR(path) == -EPROBE_DEFER)
+			return -EPROBE_DEFER;
+		pr_warn("%s: failed to get dsi-mem interconnect path (%ld)\n",
+			__func__, PTR_ERR(path));
+		return 0;
+	}
+
+	sdata->icc_path = path;
 	return 0;
 }
 
 static void mdss_dsi_bus_scale_deinit(struct dsi_shared_data *sdata)
 {
+	if (sdata->icc_path) {
+		icc_set_bw(sdata->icc_path, 0, 0);
+		sdata->icc_path = NULL;
+	}
 }
 
 static int mdss_dsi_parse_dt_params(struct platform_device *pdev,

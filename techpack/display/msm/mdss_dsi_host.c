@@ -11,6 +11,7 @@
 #include <linux/iopoll.h>
 #include <linux/kthread.h>
 #include <linux/sched.h>
+#include <linux/interconnect.h>
 #include <uapi/linux/sched/types.h>
 
 #include "mdss.h"
@@ -23,6 +24,7 @@
 #define VSYNC_PERIOD 17
 #define DMA_TX_TIMEOUT 200
 #define DMA_TPG_FIFO_LEN 64
+#define MDSS_DSI_CMD_BUS_PEAK_KBPS 1000
 
 #define FIFO_STATUS	0x0C
 #define LANE_STATUS	0xA8
@@ -2506,6 +2508,11 @@ static int mdss_dsi_bus_bandwidth_vote(struct dsi_shared_data *sdata, bool on)
 	int rc = 0;
 	bool changed = false;
 
+	if (!sdata || !sdata->icc_path)
+		return 0;
+
+	mutex_lock(&sdata->bus_lock);
+
 	if (on) {
 		if (sdata->bus_refcount == 0)
 			changed = true;
@@ -2521,8 +2528,18 @@ static int mdss_dsi_bus_bandwidth_vote(struct dsi_shared_data *sdata, bool on)
 		}
 	}
 
-	if (changed)
-		rc = 0;
+	if (changed) {
+		rc = icc_set_bw(sdata->icc_path, 0,
+				on ? MDSS_DSI_CMD_BUS_PEAK_KBPS : 0);
+		if (rc) {
+			pr_err("%s: dsi icc_set_bw(%d) failed rc=%d\n",
+			       __func__, on, rc);
+			if (on)
+				sdata->bus_refcount--;
+		}
+	}
+
+	mutex_unlock(&sdata->bus_lock);
 
 	return rc;
 }
@@ -2897,7 +2914,7 @@ int mdss_dsi_cmdlist_commit(struct mdss_dsi_ctrl_pdata *ctrl, int from_mdp)
 		rc = mdss_dsi_bus_bandwidth_vote(ctrl->shared_data, true);
 		if (rc) {
 			pr_err("%s: Bus bw vote failed\n", __func__);
-			if (from_mdp)
+			if (cmd_mutex_acquired)
 				mutex_unlock(&ctrl->cmd_mutex);
 			return rc;
 		}
@@ -2906,7 +2923,10 @@ int mdss_dsi_cmdlist_commit(struct mdss_dsi_ctrl_pdata *ctrl, int from_mdp)
 			rc = ctrl->mdss_util->iommu_ctrl(1);
 			if (IS_ERR_VALUE((unsigned long) rc)) {
 				pr_err("IOMMU attach failed\n");
-				mutex_unlock(&ctrl->cmd_mutex);
+				(void)mdss_dsi_bus_bandwidth_vote(
+					ctrl->shared_data, false);
+				if (cmd_mutex_acquired)
+					mutex_unlock(&ctrl->cmd_mutex);
 				return rc;
 			}
 			use_iommu = true;
