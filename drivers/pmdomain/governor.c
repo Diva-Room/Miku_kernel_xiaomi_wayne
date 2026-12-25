@@ -440,6 +440,8 @@ static bool cpu_system_power_down_ok(struct dev_pm_domain *pd)
 
 	if (!(genpd->flags & GENPD_FLAG_CPU_DOMAIN)) {
 		genpd->state_idx = state_idx;
+		if (genpd->gd)
+			genpd->gd->next_hrtimer = KTIME_MAX;
 		return true;
 	}
 
@@ -450,6 +452,8 @@ static bool cpu_system_power_down_ok(struct dev_pm_domain *pd)
 
 		if (latency_ns <= constraint_ns) {
 			genpd->state_idx = state_idx;
+			if (genpd->gd)
+				genpd->gd->next_hrtimer = KTIME_MAX;
 			return true;
 		}
 		state_idx--;
