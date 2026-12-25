@@ -1507,6 +1507,58 @@
 };
 
 &soc {
+	cpu_ddr_bwmon: pmu@1008000 {
+		compatible = "qcom,msm8998-bwmon";
+		reg = <0x01008000 0x300>, <0x01001000 0x200>;
+		reg-names = "monitor", "global";
+		interrupts = <GIC_SPI 183 IRQ_TYPE_LEVEL_HIGH>;
+		interconnects = <&gnoc MASTER_APSS_PROC RPM_ACTIVE_TAG
+				 &bimc SLAVE_EBI RPM_ACTIVE_TAG>;
+
+		operating-points-v2 = <&cpu_ddr_bwmon_opp_table>;
+
+		cpu_ddr_bwmon_opp_table: opp-table {
+			compatible = "operating-points-v2";
+
+			opp-800000 {
+				opp-peak-kBps = <800000>;
+			};
+			opp-1200000 {
+				opp-peak-kBps = <1200000>;
+			};
+			opp-1600000 {
+				opp-peak-kBps = <1600000>;
+			};
+			opp-2400000 {
+				opp-peak-kBps = <2400000>;
+			};
+			opp-3296000 {
+				opp-peak-kBps = <3296000>;
+			};
+			opp-4377600 {
+				opp-peak-kBps = <4377600>;
+			};
+			opp-5452800 {
+				opp-peak-kBps = <5452800>;
+			};
+			opp-6144000 {
+				opp-peak-kBps = <6144000>;
+			};
+			opp-8136000 {
+				opp-peak-kBps = <8136000>;
+			};
+			opp-10368000 {
+				opp-peak-kBps = <10368000>;
+			};
+			opp-12440000 {
+				opp-peak-kBps = <12440000>;
+			};
+			opp-14432000 {
+				opp-peak-kBps = <14432000>;
+			};
+		};
+	};
+
 	msm_vidc: qcom,vidc@cc00000 {
 		power-domains = <&mmcc BIMC_SMMU_GDSC>,
 			<&mmcc VIDEO_TOP_GDSC>,
