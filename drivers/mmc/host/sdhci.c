@@ -436,7 +436,7 @@ static void sdhci_led_control(struct led_classdev *led,
 
 	spin_lock_irqsave(&host->lock, flags);
 
-	if (host->runtime_suspended)
+	if (host->runtime_suspended || (host->flags & SDHCI_DEVICE_DEAD))
 		goto out;
 
 	if (brightness == LED_OFF)
@@ -4977,6 +4977,7 @@ void sdhci_remove_host(struct sdhci_host *host, int dead)
 		spin_lock_irqsave(&host->lock, flags);
 
 		host->flags |= SDHCI_DEVICE_DEAD;
+		WRITE_ONCE(mmc->dead, true);
 
 		if (sdhci_has_requests(host)) {
 			pr_err("%s: Controller removed during "
@@ -4987,17 +4988,18 @@ void sdhci_remove_host(struct sdhci_host *host, int dead)
 		spin_unlock_irqrestore(&host->lock, flags);
 	}
 
-	sdhci_disable_card_detection(host);
+	if (!dead)
+		sdhci_disable_card_detection(host);
 
 	mmc_remove_host(mmc);
 
 	sdhci_led_unregister(host);
 
-	if (!dead)
+	if (!dead) {
 		sdhci_reset_for_all(host);
-
-	sdhci_writel(host, 0, SDHCI_INT_ENABLE);
-	sdhci_writel(host, 0, SDHCI_SIGNAL_ENABLE);
+		sdhci_writel(host, 0, SDHCI_INT_ENABLE);
+		sdhci_writel(host, 0, SDHCI_SIGNAL_ENABLE);
+	}
 	free_irq(host->irq, host);
 
 	timer_delete_sync(&host->timer);

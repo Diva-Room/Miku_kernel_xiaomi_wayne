@@ -320,8 +320,14 @@ int cqhci_deactivate(struct mmc_host *mmc)
 {
 	struct cqhci_host *cq_host = mmc->cqe_private;
 
-	if (cq_host->enabled && cq_host->activated)
-		__cqhci_disable(cq_host);
+	if (cq_host->enabled && cq_host->activated) {
+		if (READ_ONCE(mmc->dead)) {
+			mmc->cqe_on = false;
+			cq_host->activated = false;
+		} else {
+			__cqhci_disable(cq_host);
+		}
+	}
 
 	return 0;
 }
@@ -406,9 +412,13 @@ static void cqhci_disable(struct mmc_host *mmc)
 	if (!cq_host->enabled)
 		return;
 
-	cqhci_off(mmc);
-
-	__cqhci_disable(cq_host);
+	if (READ_ONCE(mmc->dead)) {
+		mmc->cqe_on = false;
+		cq_host->activated = false;
+	} else {
+		cqhci_off(mmc);
+		__cqhci_disable(cq_host);
+	}
 
 	dmam_free_coherent(mmc_dev(mmc), cq_host->data_size,
 			   cq_host->trans_desc_base,
