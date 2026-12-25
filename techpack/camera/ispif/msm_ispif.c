@@ -1420,7 +1420,13 @@ static int msm_ispif_stop_frame_boundary(struct ispif_device *ispif,
 		rc = readl_poll_timeout(ispif->base + intf_addr, stop_flag,
 					(stop_flag & 0xF) == 0xF,
 					ISPIF_TIMEOUT_SLEEP_US,
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+					(params->reserved_param ?
+					 params->reserved_param :
+					 ISPIF_TIMEOUT_ALL_US));
+#else
 					ISPIF_TIMEOUT_ALL_US);
+#endif
 		if (rc < 0)
 			goto end;
 		if (cid_right_mask) {
@@ -1906,6 +1912,9 @@ static long msm_ispif_cmd(struct v4l2_subdev *sd, void *arg)
 					&pcdata->params.entries[i],
 					sizeof(struct msm_ispif_params_entry));
 			params.stereo_enable = 0;
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+			params.reserved_param = pcdata->params.reserved_param;
+#endif
 			rc = msm_ispif_dispatch_cmd(pcdata->cfg_type, ispif,
 							&params);
 		}

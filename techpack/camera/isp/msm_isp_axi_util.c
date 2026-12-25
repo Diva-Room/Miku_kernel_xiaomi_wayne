@@ -955,6 +955,11 @@ void msm_isp_increment_frame_id(struct vfe_device *vfe_dev,
 					i]->dual_hw_ms_info.sync_state =
 							MSM_ISP_DUAL_CAM_ASYNC;
 				}
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+				ms_res->src_sof_mask = 0;
+				ms_res->active_src_mask = 1 <<
+					src_info->dual_hw_ms_info.index;
+#endif
 			}
 			ms_res->src_sof_mask |= (1 <<
 					src_info->dual_hw_ms_info.index);
