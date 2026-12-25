@@ -539,8 +539,9 @@ static inline int __init_resources(struct vmem *v,
 
 	v->bus.priv = msm_bus_scale_register_client(v->bus.pdata);
 	if (!v->bus.priv) {
-		rc = -EBADHANDLE;
-		pr_err("Failed to register bus client\n");
+		rc = !msm_bus_scale_driver_ready() ? -EPROBE_DEFER : -EBADHANDLE;
+		if (rc != -EPROBE_DEFER)
+			pr_err("Failed to register bus client\n");
 		goto free_pdata;
 	}
 
@@ -656,7 +657,7 @@ exit:
 	return rc;
 }
 
-static int vmem_remove(struct platform_device *pdev)
+static void vmem_remove(struct platform_device *pdev)
 {
 	struct vmem *v = platform_get_drvdata(pdev);
 
@@ -665,8 +666,6 @@ static int vmem_remove(struct platform_device *pdev)
 	__uninit_resources(v, pdev);
 	vmem_debugfs_deinit(v->debugfs_root);
 	vmem = NULL;
-
-	return 0;
 }
 
 static const struct of_device_id vmem_of_match[] = {
