@@ -272,7 +272,6 @@ struct flash_switch_data {
 	bool				symmetry_en;
 };
 
-#ifdef CONFIG_MACH_LONGCHEER
 struct flashlight_node_data {
 	struct platform_device		*pdev;
 	const char			**torch_name;
@@ -283,7 +282,6 @@ struct flashlight_node_data {
 	u8				id;
 	bool				led_on;
 };
-#endif
 
 /*
  * Flash LED configuration read from device tree
@@ -352,9 +350,7 @@ struct qpnp_flash_led {
 	struct regmap			*regmap;
 	struct flash_node_data		*fnode;
 	struct flash_switch_data	*snode;
-#ifdef CONFIG_MACH_LONGCHEER
 	struct flashlight_node_data	*flashlight_node;
-#endif
 	struct power_supply		*usb_psy;
 	struct iio_channel		**iio_channels;
 	struct power_supply		*batt_psy;
@@ -362,9 +358,7 @@ struct qpnp_flash_led {
 	spinlock_t			lock;
 	int				num_fnodes;
 	int				num_snodes;
-#ifdef CONFIG_MACH_LONGCHEER
 	int				num_flashlight_nodes;
-#endif
 	int				enable;
 	int				total_current_ma;
 	int				pmic_type;
@@ -1713,7 +1707,7 @@ static int qpnp_flash_led_switch_set(struct flash_switch_data *snode, bool on)
 	}
 
 	if (snode->off_time_ms) {
-		pr_debug("Off timer started with delay %d ms\n",
+		pr_debug("Off timer started with delay %llu ms\n",
 			snode->off_time_ms);
 		hrtimer_start(&snode->off_timer,
 				ms_to_ktime(snode->off_time_ms),
@@ -1812,15 +1806,15 @@ static struct led_classdev *trigger_to_lcdev(struct led_trigger *trig)
 {
 	struct led_classdev *led_cdev;
 
-	read_lock(&trig->leddev_list_lock);
+	spin_lock(&trig->leddev_list_lock);
 	list_for_each_entry(led_cdev, &trig->led_cdevs, trig_list) {
 		if (!strcmp(led_cdev->default_trigger, trig->name)) {
-			read_unlock(&trig->leddev_list_lock);
+			spin_unlock(&trig->leddev_list_lock);
 			return led_cdev;
 		}
 	}
 
-	read_unlock(&trig->leddev_list_lock);
+	spin_unlock(&trig->leddev_list_lock);
 	return NULL;
 }
 
@@ -1836,7 +1830,8 @@ static enum hrtimer_restart off_timer_function(struct hrtimer *timer)
 	spin_unlock(&led->lock);
 
 	if (rc < 0)
-		pr_err("Failed to disable flash LED switch %s, rc=%d\n", rc);
+		pr_err("Failed to disable flash LED switch %s, rc=%d\n",
+			snode->cdev.name, rc);
 
 	return HRTIMER_NORESTART;
 }
@@ -1853,7 +1848,8 @@ static enum hrtimer_restart on_timer_function(struct hrtimer *timer)
 	spin_unlock(&led->lock);
 
 	if (rc < 0)
-		pr_err("Failed to enable flash LED switch %s, rc=%d\n", rc);
+		pr_err("Failed to enable flash LED switch %s, rc=%d\n",
+			snode->cdev.name, rc);
 
 	return HRTIMER_NORESTART;
 }
@@ -1935,7 +1931,7 @@ static void qpnp_flash_led_brightness_set(struct led_classdev *led_cdev,
 	spin_lock(&led->lock);
 	if (snode) {
 		if (value > 0 && snode->on_time_ms) {
-			pr_debug("On timer started with delay %d ms\n",
+			pr_debug("On timer started with delay %llu ms\n",
 				snode->on_time_ms);
 			hrtimer_start(&snode->on_timer,
 					ms_to_ktime(snode->on_time_ms),
@@ -1951,16 +1947,13 @@ static void qpnp_flash_led_brightness_set(struct led_classdev *led_cdev,
 		qpnp_flash_led_node_set(fnode, value);
 	}
 
-#ifdef CONFIG_MACH_LONGCHEER
 	if (!strcmp("led:switch_0", led_cdev->name) && !value)
 		if (led->flashlight_node != NULL)
 			led->flashlight_node->cdev.brightness = value;
-#endif
 
 	spin_unlock(&led->lock);
 }
 
-#ifdef CONFIG_MACH_LONGCHEER
 static void qpnp_flashlight_led_brightness_set(struct led_classdev *led_cdev,
 						enum led_brightness value)
 {
@@ -2030,7 +2023,6 @@ static void qpnp_flashlight_led_brightness_set(struct led_classdev *led_cdev,
 	}
 	spin_unlock(&led->lock);
 }
-#endif
 
 static ssize_t qpnp_flash_led_prepare_store(struct device *dev,
 		struct device_attribute *attr, const char *buf, size_t count)
@@ -2102,7 +2094,7 @@ static ssize_t qpnp_flash_on_time_show(struct device *dev,
 	struct flash_switch_data *snode = container_of(led_cdev,
 			struct flash_switch_data, cdev);
 
-	return scnprintf(buf, PAGE_SIZE, "%lu\n", snode->on_time_ms * 1000);
+	return scnprintf(buf, PAGE_SIZE, "%llu\n", snode->on_time_ms * 1000);
 }
 
 static ssize_t qpnp_flash_off_time_store(struct device *dev,
@@ -2132,7 +2124,7 @@ static ssize_t qpnp_flash_off_time_show(struct device *dev,
 	struct flash_switch_data *snode = container_of(led_cdev,
 			struct flash_switch_data, cdev);
 
-	return scnprintf(buf, PAGE_SIZE, "%lu\n", snode->off_time_ms * 1000);
+	return scnprintf(buf, PAGE_SIZE, "%llu\n", snode->off_time_ms * 1000);
 }
 
 /* sysfs attributes exported by flash_led */
@@ -2492,7 +2484,6 @@ static int qpnp_flash_led_parse_each_led_dt(struct qpnp_flash_led *led,
 	return 0;
 }
 
-#ifdef CONFIG_MACH_LONGCHEER
 static int qpnp_flashlight_led_parse_and_register(struct qpnp_flash_led *led,
 			struct flashlight_node_data *flashlight_node,
 			struct device_node *node)
@@ -2588,7 +2579,6 @@ static int qpnp_flashlight_led_parse_and_register(struct qpnp_flash_led *led,
 	flashlight_node->cdev.dev->of_node = node;
 	return 0;
 }
-#endif
 
 static int qpnp_flash_led_parse_and_register_switch(struct qpnp_flash_led *led,
 						struct flash_switch_data *snode,
@@ -2644,10 +2634,10 @@ static int qpnp_flash_led_parse_and_register_switch(struct qpnp_flash_led *led,
 
 	snode->on_time_ms = 0;
 	snode->off_time_ms = 0;
-	hrtimer_init(&snode->on_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
-	hrtimer_init(&snode->off_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
-	snode->on_timer.function = on_timer_function;
-	snode->off_timer.function = off_timer_function;
+	hrtimer_setup(&snode->on_timer, on_timer_function,
+		      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+	hrtimer_setup(&snode->off_timer, off_timer_function,
+		      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
 
 	snode->pdev = led->pdev;
 	snode->cdev.brightness_set = qpnp_flash_led_brightness_set;
@@ -3289,10 +3279,7 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 	struct qpnp_flash_led *led;
 	struct device_node *node, *temp;
 	const char *temp_string;
-	int rc, i = 0, j = 0;
-#ifdef CONFIG_MACH_LONGCHEER
-	int k = 0;
-#endif
+	int rc, i = 0, j = 0, k = 0;
 
 	node = pdev->dev.of_node;
 	if (!node) {
@@ -3349,10 +3336,8 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 		} else if (!strcmp("flash", temp_string) ||
 				!strcmp("torch", temp_string)) {
 			led->num_fnodes++;
-#ifdef CONFIG_MACH_LONGCHEER
 		} else if (!strcmp("flashlight", temp_string)) {
 			led->num_flashlight_nodes++;
-#endif
 		} else {
 			pr_err("Invalid label for led node\n");
 			return -EINVAL;
@@ -3374,7 +3359,6 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 	if (!led->snode)
 		return -ENOMEM;
 
-#ifdef CONFIG_MACH_LONGCHEER
 	if (led->num_flashlight_nodes) {
 		led->flashlight_node = devm_kcalloc(&pdev->dev,
 					led->num_flashlight_nodes,
@@ -3383,14 +3367,11 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 		if (!led->flashlight_node)
 			return -ENOMEM;
 	}
-#endif
 
 	temp = NULL;
 	i = 0;
 	j = 0;
-#ifdef CONFIG_MACH_LONGCHEER
 	k = 0;
-#endif
 	for_each_available_child_of_node(node, temp) {
 		rc = of_property_read_string(temp, "label", &temp_string);
 		if (rc < 0) {
@@ -3421,7 +3402,6 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 			j++;
 		}
 
-#ifdef CONFIG_MACH_LONGCHEER
 		if (!strcmp("flashlight", temp_string)) {
 			rc = qpnp_flashlight_led_parse_and_register(led,
 					&led->flashlight_node[k], temp);
@@ -3432,7 +3412,6 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 			}
 			k++;
 		}
-#endif
 	}
 
 	rc = qpnp_flash_led_register_interrupts(led);
@@ -3472,14 +3451,10 @@ sysfs_fail:
 	}
 
 	j = led->num_snodes;
-#ifdef CONFIG_MACH_LONGCHEER
 	k = led->num_flashlight_nodes;
-#endif
 error_flashlight_register:
-#ifdef CONFIG_MACH_LONGCHEER
 	while (k > 0)
 		led_classdev_unregister(&led->flashlight_node[--k].cdev);
-#endif
 error_switch_register:
 	while (j > 0)
 		led_classdev_unregister(&led->snode[--j].cdev);
@@ -3491,7 +3466,7 @@ error_led_register:
 	return rc;
 }
 
-static int qpnp_flash_led_remove(struct platform_device *pdev)
+static void qpnp_flash_led_remove(struct platform_device *pdev)
 {
 	struct qpnp_flash_led *led = dev_get_drvdata(&pdev->dev);
 	int i, j;
@@ -3506,10 +3481,8 @@ static int qpnp_flash_led_remove(struct platform_device *pdev)
 					&led->snode[i], false);
 	}
 
-#ifdef CONFIG_MACH_LONGCHEER
 	for (j = 0; j < led->num_flashlight_nodes; j++)
 		led_classdev_unregister(&led->flashlight_node[j].cdev);
-#endif
 
 	while (i > 0)
 		led_classdev_unregister(&led->snode[--i].cdev);
@@ -3519,7 +3492,6 @@ static int qpnp_flash_led_remove(struct platform_device *pdev)
 		led_classdev_unregister(&led->fnode[--i].cdev);
 
 	power_supply_unreg_notifier(&led->nb);
-	return 0;
 }
 
 const struct of_device_id qpnp_flash_led_match_table[] = {

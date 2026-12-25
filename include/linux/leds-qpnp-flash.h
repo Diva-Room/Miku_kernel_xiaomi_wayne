@@ -40,7 +40,7 @@ static inline int qpnp_flash_led_prepare(struct led_trigger *trig, int options,
 }
 
 static inline int qpnp_flash_led_set_param(struct led_trigger *trig,
-			struct flash_led_param param);
+			struct flash_led_param param)
 {
 	return -EINVAL;
 }
