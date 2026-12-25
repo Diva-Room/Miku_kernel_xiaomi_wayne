@@ -1180,6 +1180,30 @@ int qcom_scm_io_writel(phys_addr_t addr, unsigned int val)
 }
 EXPORT_SYMBOL_GPL(qcom_scm_io_writel);
 
+int qcom_scm_read_efuse(phys_addr_t addr, u64 *val)
+{
+	struct qcom_scm_desc desc = {
+		.svc = QCOM_SCM_SVC_FUSE,
+		.cmd = QCOM_SCM_FUSE_READ,
+		.arginfo = QCOM_SCM_ARGS(2),
+		.args[0] = addr,
+		.args[1] = 0,
+		.owner = ARM_SMCCC_OWNER_SIP,
+	};
+	struct qcom_scm_res res;
+	int ret;
+
+	if (!__scm)
+		return -EPROBE_DEFER;
+
+	ret = qcom_scm_call(__scm->dev, &desc, &res);
+	if (!ret && val)
+		*val = ((u64)res.result[1] << 32) | (u64)(u32)res.result[0];
+
+	return ret;
+}
+EXPORT_SYMBOL_GPL(qcom_scm_read_efuse);
+
 /**
  * qcom_scm_restore_sec_cfg_available() - Check if secure environment
  * supports restore security config interface.
