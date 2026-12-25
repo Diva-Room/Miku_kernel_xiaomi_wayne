@@ -4,6 +4,7 @@
  * Copyright (c) 2010-2020, The Linux Foundation. All rights reserved.
  */
 
+#include <clocksource/arm_arch_timer.h>
 #include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/init.h>
@@ -11,7 +12,10 @@
 #include <linux/io.h>
 #include <linux/irqchip.h>
 #include <linux/irqdomain.h>
+#include <linux/kernel.h>
+#include <linux/ktime.h>
 #include <linux/mailbox_client.h>
+#include <linux/math64.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_address.h>
@@ -21,6 +25,7 @@
 #include <linux/slab.h>
 #include <linux/soc/qcom/irq.h>
 #include <linux/spinlock.h>
+#include <linux/wordpart.h>
 
 /*
  * This is the driver for Qualcomm MPM (MSM Power Manager) interrupt controller,
@@ -63,6 +68,8 @@
  *
  */
 
+#define MPM_REG_TIMER0		0x00
+#define MPM_REG_TIMER1		0x04
 #define MPM_REG_ENABLE		0
 #define MPM_REG_FALLING_EDGE	1
 #define MPM_REG_RISING_EDGE	2
@@ -85,6 +92,7 @@ struct qcom_mpm_priv {
 	unsigned int reg_stride;
 	struct irq_domain *domain;
 	struct generic_pm_domain genpd;
+	bool has_wakeup_timer;
 };
 
 static u32 qcom_mpm_read(struct qcom_mpm_priv *priv, unsigned int reg,
@@ -93,6 +101,15 @@ static u32 qcom_mpm_read(struct qcom_mpm_priv *priv, unsigned int reg,
 	unsigned int offset = (reg * priv->reg_stride + index + 2) * 4;
 
 	return readl_relaxed(priv->base + offset);
+}
+
+static void qcom_mpm_write_timer(struct qcom_mpm_priv *priv, u64 wakeup)
+{
+	writel_relaxed(lower_32_bits(wakeup), priv->base + MPM_REG_TIMER0);
+	writel_relaxed(upper_32_bits(wakeup), priv->base + MPM_REG_TIMER1);
+
+	/* Ensure timer expiry reaches vMPM before mailbox IPC. */
+	wmb();
 }
 
 static void qcom_mpm_write(struct qcom_mpm_priv *priv, unsigned int reg,
@@ -270,6 +287,9 @@ static irqreturn_t qcom_mpm_handler(int irq, void *dev_id)
 	unsigned long flags;
 	int i, j;
 
+	if (priv->has_wakeup_timer)
+		qcom_mpm_write_timer(priv, ~0ULL);
+
 	for (i = 0; i < priv->reg_stride; i++) {
 		raw_spin_lock_irqsave(&priv->lock, flags);
 		enable = qcom_mpm_read(priv, MPM_REG_ENABLE, i);
@@ -297,6 +317,36 @@ static int mpm_pd_power_off(struct generic_pm_domain *genpd)
 	struct qcom_mpm_priv *priv = container_of(genpd, struct qcom_mpm_priv,
 						  genpd);
 	int i, ret;
+
+	if (priv->has_wakeup_timer) {
+		ktime_t domain_wakeup = KTIME_MAX;
+		struct gpd_link *link;
+		u64 wakeup = ~0ULL;
+
+		if (system_state != SYSTEM_SUSPEND) {
+			list_for_each_entry(link, &genpd->parent_links, parent_node) {
+				struct genpd_governor_data *cgd = link->child->gd;
+
+				if (!cgd || cgd->next_hrtimer == KTIME_MAX)
+					continue;
+				if (ktime_before(cgd->next_hrtimer, domain_wakeup))
+					domain_wakeup = cgd->next_hrtimer;
+			}
+
+			if (domain_wakeup != KTIME_MAX) {
+				ktime_t now = ktime_get();
+				s64 delta_ns = ktime_to_ns(ktime_sub(domain_wakeup, now));
+
+				if (delta_ns < 100000)
+					delta_ns = 100000;
+				wakeup = arch_timer_read_counter() +
+					 mul_u64_u32_div(delta_ns, arch_timer_get_rate(),
+							 NSEC_PER_SEC);
+			}
+		}
+
+		qcom_mpm_write_timer(priv, wakeup);
+	}
 
 	for (i = 0; i < priv->reg_stride; i++)
 		qcom_mpm_write(priv, MPM_REG_STATUS, i, 0);
@@ -381,6 +431,7 @@ static int qcom_mpm_probe(struct platform_device *pdev, struct device_node *pare
 	}
 
 	raw_spin_lock_init(&priv->lock);
+	priv->has_wakeup_timer = of_device_is_compatible(np, "qcom,sdm660-mpm");
 
 	/* If we have a handle to an RPM message ram partition, use it. */
 	msgram_np = of_parse_phandle(np, "qcom,rpm-msg-ram", 0);
@@ -402,6 +453,9 @@ static int qcom_mpm_probe(struct platform_device *pdev, struct device_node *pare
 		if (IS_ERR(priv->base))
 			return PTR_ERR(priv->base);
 	}
+
+	if (priv->has_wakeup_timer)
+		qcom_mpm_write_timer(priv, ~0ULL);
 
 	for (i = 0; i < priv->reg_stride; i++) {
 		qcom_mpm_write(priv, MPM_REG_ENABLE, i, 0);
