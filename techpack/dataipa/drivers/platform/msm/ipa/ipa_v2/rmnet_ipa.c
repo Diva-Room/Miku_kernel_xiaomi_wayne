@@ -3222,7 +3222,7 @@ void ipa_q6_handshake_complete(bool ssr_bootup)
 	}
 }
 
-static int __init ipa_wwan_init(void)
+int ipa_wwan_init(void)
 {
 	atomic_set(&is_initialized, 0);
 	atomic_set(&is_ssr, 0);
@@ -3247,7 +3247,7 @@ static int __init ipa_wwan_init(void)
 		return (int)PTR_ERR(subsys_notify_handle);
 }
 
-static void __exit ipa_wwan_cleanup(void)
+void ipa_wwan_cleanup(void)
 {
 	int ret;
 
@@ -3300,7 +3300,7 @@ static int ipa_rmnet_poll(struct napi_struct *napi, int budget)
 	return rcvd_pkts;
 }
 
-late_initcall(ipa_wwan_init);
-module_exit(ipa_wwan_cleanup);
+EXPORT_SYMBOL(ipa_wwan_init);
+EXPORT_SYMBOL(ipa_wwan_cleanup);
 MODULE_DESCRIPTION("WWAN Network Interface");
 MODULE_LICENSE("GPL v2");

@@ -4958,6 +4958,7 @@ bool ipa2_is_active(void)
 {
 	return ipa_ctx != NULL;
 }
+EXPORT_SYMBOL(ipa2_is_active);
 
 void *ipa2_get_ipc_logbuf(void)
 {

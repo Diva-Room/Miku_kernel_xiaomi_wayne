@@ -34,11 +34,11 @@ config IPA3
 	  and legacy IPA v2/v3 drivers.
 
 config GSI
-	bool "Qualcomm Generic Software Interface (GSI) support"
+	tristate "Qualcomm Generic Software Interface (GSI) support"
 	depends on IPA3
 
 config IPA_CLIENTS_MANAGER
-	bool "IPA Clients Manager"
+	tristate "IPA Clients Manager"
 	depends on IPA3
 
 config IPA
@@ -58,11 +58,11 @@ config RMNET_IPA3
 	depends on IPA3
 
 config RNDIS_IPA
-	bool "RNDIS IPA support"
+	tristate "RNDIS IPA support"
 	depends on IPA3
 
 config ECM_IPA
-	bool "ECM IPA support"
+	tristate "ECM IPA support"
 	depends on IPA3
 
 config IPA_WDI_UNIFIED_API

@@ -591,4 +591,18 @@ static inline void ipa3_wwan_cleanup(void)
 
 #endif /* IS_ENABLED(CONFIG_RMNET_IPA3) */
 
+#if IS_ENABLED(CONFIG_RMNET_IPA)
+int ipa_wwan_init(void);
+void ipa_wwan_cleanup(void);
+#else
+static inline int ipa_wwan_init(void)
+{
+	return 0;
+}
+
+static inline void ipa_wwan_cleanup(void)
+{
+}
+#endif
+
 #endif /* IPA_QMI_SERVICE_H */

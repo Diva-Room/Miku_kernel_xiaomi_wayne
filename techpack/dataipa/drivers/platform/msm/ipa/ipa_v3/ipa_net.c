@@ -33,6 +33,13 @@ static int __init ipa_late_init(void)
 		IPAERR("ipa3_wwan_platform_driver_register failed: %d\n",
 			   rc);
 		ipa3_wwan_cleanup();
+		return rc;
+	}
+
+	rc = ipa_wwan_init();
+	if (rc) {
+		IPAERR("ipa_wwan_init failed: %d\n", rc);
+		ipa3_wwan_cleanup();
 	}
 
 	return rc;
@@ -42,6 +49,7 @@ fs_initcall(ipa_late_init);
 static void __exit ipa_late_exit(void)
 {
 	IPADBG("IPA late exit\n");
+	ipa_wwan_cleanup();
 	ipa3_wwan_cleanup();
 }
 module_exit(ipa_late_exit);

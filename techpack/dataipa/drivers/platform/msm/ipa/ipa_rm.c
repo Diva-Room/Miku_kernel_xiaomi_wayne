@@ -218,7 +218,7 @@ int ipa_rm_delete_dependency_from_ioctl(enum ipa_rm_resource_name resource_name,
 	return _ipa_rm_delete_dependency(resource_name, depends_on_name, true);
 }
 
-#if defined(CONFIG_IPA) || defined(CONFIG_IPA3)
+#if IS_ENABLED(CONFIG_IPA) || IS_ENABLED(CONFIG_IPA3)
 /**
  * ipa_rm_create_resource() - create resource
  * @create_params: [in] parameters needed

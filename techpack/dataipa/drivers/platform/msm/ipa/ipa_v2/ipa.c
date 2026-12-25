@@ -3347,6 +3347,7 @@ void ipa2_inc_client_enable_clks(struct ipa_active_client_logging_info *id)
 	IPADBG_LOW("active clients = %d\n", ipa_ctx->ipa_active_clients.cnt);
 	ipa_active_clients_unlock();
 }
+EXPORT_SYMBOL(ipa2_inc_client_enable_clks);
 
 /**
  * ipa_inc_client_enable_clks_no_block() - Only increment the number of active
@@ -3382,6 +3383,7 @@ bail:
 
 	return res;
 }
+EXPORT_SYMBOL(ipa2_inc_client_enable_clks_no_block);
 
 /**
  * ipa_dec_client_disable_clks() - Decrease active clients counter
@@ -3423,6 +3425,7 @@ void ipa2_dec_client_disable_clks(struct ipa_active_client_logging_info *id)
 	}
 	ipa_active_clients_unlock();
 }
+EXPORT_SYMBOL(ipa2_dec_client_disable_clks);
 
 /**
  * ipa_inc_acquire_wakelock() - Increase active clients counter, and
