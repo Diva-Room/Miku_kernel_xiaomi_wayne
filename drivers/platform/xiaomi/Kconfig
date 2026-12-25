@@ -9,6 +9,11 @@ config MACH_XIAOMI_SDM660
 	depends on ARCH_QCOM
 	select MACH_XIAOMI
 
+config MACH_XIAOMI_MSM8998
+	bool "Xiaomi MSM8998 family"
+	depends on ARCH_QCOM
+	select MACH_XIAOMI
+
 menu "Xiaomi board selection"
 
 config MACH_MI
