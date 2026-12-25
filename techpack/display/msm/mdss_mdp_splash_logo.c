@@ -223,7 +223,8 @@ void mdss_free_bootmem(u32 mem_addr, u32 size)
 	pfn_start = mem_addr >> PAGE_SHIFT;
 	pfn_end = (mem_addr + size) >> PAGE_SHIFT;
 	for (pfn_idx = pfn_start; pfn_idx < pfn_end; pfn_idx++) {
-		if (pfn_valid(pfn_idx))
+		if (pfn_valid(pfn_idx) &&
+		    memblock_is_map_memory((phys_addr_t)pfn_idx << PAGE_SHIFT))
 			free_reserved_page(pfn_to_page(pfn_idx));
 	}
 }
@@ -667,7 +668,8 @@ static __ref int mdss_mdp_splash_parse_dt(struct msm_fb_data_type *mfd)
 		}
 	}
 
-	if (!memblock_is_reserved(offsets[0])) {
+	if (!memblock_is_reserved(offsets[0]) &&
+	    memblock_is_map_memory(offsets[0])) {
 		pr_debug("failed to reserve memory for fb splash\n");
 		rc = -EINVAL;
 		goto error;
