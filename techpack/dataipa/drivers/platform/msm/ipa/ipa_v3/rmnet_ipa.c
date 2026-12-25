@@ -241,7 +241,7 @@ static int ipa3_setup_a7_qmap_hdr(void)
 	hdr_entry = &hdr->hdr[0];
 	hdr_entry->status = IPA_HDR_TO_DDR_PATTERN;
 
-	strlcpy(hdr_entry->name, IPA_A7_QMAP_HDR_NAME,
+	strscpy(hdr_entry->name, IPA_A7_QMAP_HDR_NAME,
 				IPA_RESOURCE_NAME_MAX);
 	if (ipa3_ctx_get_type(IPA_HW_TYPE) >= IPA_HW_v4_5 &&
 		rmnet_ipa3_ctx->dl_csum_offload_enabled) {
@@ -378,7 +378,7 @@ static int ipa3_add_qmap_hdr(uint32_t mux_id, uint32_t *hdr_hdl)
 	snprintf(hdr_name, IPA_RESOURCE_NAME_MAX, "%s%d",
 		 A2_MUX_HDR_NAME_V4_PREF,
 		 mux_id);
-	 strlcpy(hdr_entry->name, hdr_name,
+	 strscpy(hdr_entry->name, hdr_name,
 				IPA_RESOURCE_NAME_MAX);
 
 	if (rmnet_ipa3_ctx->dl_csum_offload_enabled) {
@@ -464,7 +464,7 @@ static int ipa3_setup_dflt_wan_rt_tables(void)
 	rt_rule->commit = 1;
 	rt_rule->rule_add_ext_size = sizeof(struct ipa_rt_rule_add_ext_v2);
 	rt_rule->ip = IPA_IP_v4;
-	strlcpy(rt_rule->rt_tbl_name, IPA_DFLT_WAN_RT_TBL_NAME,
+	strscpy(rt_rule->rt_tbl_name, IPA_DFLT_WAN_RT_TBL_NAME,
 			IPA_RESOURCE_NAME_MAX);
 
 	rt_rule_entry = (struct ipa_rt_rule_add_ext_v2 *)rt_rule->rules;
@@ -566,7 +566,7 @@ static int ipa3_setup_low_lat_rt_rules(void)
 	rt_rule->commit = 1;
 	rt_rule->rule_add_ext_size = sizeof(struct ipa_rt_rule_add_ext_v2);
 	rt_rule->ip = IPA_IP_v4;
-	strlcpy(rt_rule->rt_tbl_name, IPA_DFLT_WAN_RT_TBL_NAME,
+	strscpy(rt_rule->rt_tbl_name, IPA_DFLT_WAN_RT_TBL_NAME,
 			IPA_RESOURCE_NAME_MAX);
 
 	rt_rule_entry = (struct ipa_rt_rule_add_ext_v2 *)rt_rule->rules;
@@ -734,8 +734,8 @@ static void ipa3_copy_qmi_flt_rule_ex(
 	 */
 	flt_spec_ptr = (struct ipa_filter_spec_ex_type_v01 *) flt_spec_ptr_void;
 
-	q6_ul_flt_rule_ptr->ip = flt_spec_ptr->ip_type;
-	q6_ul_flt_rule_ptr->action = flt_spec_ptr->filter_action;
+	q6_ul_flt_rule_ptr->ip = (enum ipa_ip_type)flt_spec_ptr->ip_type;
+	q6_ul_flt_rule_ptr->action = (enum ipa_flt_action)flt_spec_ptr->filter_action;
 	if (flt_spec_ptr->is_routing_table_index_valid == true)
 		q6_ul_flt_rule_ptr->rt_tbl_idx =
 		flt_spec_ptr->route_table_index;
@@ -1634,7 +1634,7 @@ static void apps_ipa_packet_receive_notify(void *priv,
 			if (dev->stats.rx_packets % IPA_WWAN_RX_SOFTIRQ_THRESH
 					== 0) {
 				trace_rmnet_ipa_netifni3(dev->stats.rx_packets);
-				result = netif_rx_ni(skb);
+				result = netif_rx(skb);
 			} else {
 				trace_rmnet_ipa_netifrx3(dev->stats.rx_packets);
 				result = netif_rx(skb);
@@ -2927,7 +2927,7 @@ static int ipa3_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 			sizeof(ext_ioctl_data.u.if_name) ?
 				sizeof(ext_ioctl_data.u.if_name) :
 				sizeof(wan_msg->upstream_ifname);
-			strlcpy(wan_msg->upstream_ifname,
+			strscpy(wan_msg->upstream_ifname,
 				ext_ioctl_data.u.if_name, len);
 			wan_msg->upstream_ifname[len-1] = '\0';
 			memset(&msg_meta, 0, sizeof(struct ipa_msg_meta));
@@ -3201,7 +3201,7 @@ static int rmnet_ipa_send_set_mtu_notification(char *if_name,
 	if (!mtu_info)
 		return -ENOMEM;
 
-	strlcpy(mtu_info->if_name, if_name, IPA_RESOURCE_NAME_MAX);
+	strscpy(mtu_info->if_name, if_name, IPA_RESOURCE_NAME_MAX);
 	mtu_info->mtu_v4 = mtu_v4;
 	mtu_info->mtu_v6 = mtu_v6;
 	mtu_info->ip_type = ip;
@@ -3619,7 +3619,7 @@ static int ipa3_wwan_probe(struct platform_device *pdev)
 	}
 
 	if (ipa3_rmnet_res.ipa_napi_enable)
-		netif_napi_add(dev, &(rmnet_ipa3_ctx->wwan_priv->napi),
+		netif_napi_add_weight(dev, &(rmnet_ipa3_ctx->wwan_priv->napi),
 		       ipa3_rmnet_poll, NAPI_WEIGHT);
 	ret = register_netdev(dev);
 	if (ret) {
@@ -3688,7 +3688,7 @@ wan_ioctl_init_err:
 	return ret;
 }
 
-static int ipa3_wwan_remove(struct platform_device *pdev)
+static void ipa3_wwan_remove(struct platform_device *pdev)
 {
 	int ret, j;
 
@@ -3728,7 +3728,7 @@ static int ipa3_wwan_remove(struct platform_device *pdev)
 	mutex_unlock(&rmnet_ipa3_ctx->pipe_handle_guard);
 	/* Clean up netdev resources in BEFORE_SHUTDOWN for non remoteproc
 	 * targets. */
-#if !IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if !IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 	IPAWANINFO("rmnet_ipa unregister_netdev\n");
 	if (IPA_NETDEV())
 		unregister_netdev(IPA_NETDEV());
@@ -3736,7 +3736,7 @@ static int ipa3_wwan_remove(struct platform_device *pdev)
 #endif
 	cancel_work_sync(&ipa3_tx_wakequeue_work);
 	cancel_delayed_work(&ipa_tether_stats_poll_wakequeue_work);
-#if !IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if !IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 	if (IPA_NETDEV())
 		free_netdev(IPA_NETDEV());
 	rmnet_ipa3_ctx->wwan_priv = NULL;
@@ -3761,7 +3761,6 @@ static int ipa3_wwan_remove(struct platform_device *pdev)
 	rmnet_ipa3_ctx->dl_csum_offload_enabled = false;
 	atomic_set(&rmnet_ipa3_ctx->is_initialized, 0);
 	IPAWANINFO("rmnet_ipa completed deinitialization\n");
-	return 0;
 }
 
 /**
@@ -3928,7 +3927,7 @@ static int ipa3_lcl_mdm_ssr_notifier_cb(struct notifier_block *this,
 #if IS_ENABLED(CONFIG_DEEPSLEEP)
 	case SUBSYS_BEFORE_DS_ENTRY:
 #endif
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 	case QCOM_SSR_BEFORE_SHUTDOWN:
 #else
 	case SUBSYS_BEFORE_SHUTDOWN:
@@ -3973,7 +3972,7 @@ static int ipa3_lcl_mdm_ssr_notifier_cb(struct notifier_block *this,
 		break;
 #endif
 
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 	case QCOM_SSR_AFTER_SHUTDOWN:
 #else
 	case SUBSYS_AFTER_SHUTDOWN:
@@ -3982,7 +3981,7 @@ static int ipa3_lcl_mdm_ssr_notifier_cb(struct notifier_block *this,
 		ipa3_proxy_clk_unvote();
 		/* Clean up netdev resources in AFTER_SHUTDOWN for remoteproc
 		 * enabled targets. */
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 		IPAWANINFO("rmnet_ipa unregister_netdev\n");
 		if (IPA_NETDEV())
 			unregister_netdev(IPA_NETDEV());
@@ -4019,7 +4018,7 @@ static int ipa3_lcl_mdm_ssr_notifier_cb(struct notifier_block *this,
 		break;
 #endif
 
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 	case QCOM_SSR_BEFORE_POWERUP:
 #else
 	case SUBSYS_BEFORE_POWERUP:
@@ -4038,7 +4037,7 @@ static int ipa3_lcl_mdm_ssr_notifier_cb(struct notifier_block *this,
 #if IS_ENABLED(CONFIG_DEEPSLEEP)
 	case SUBSYS_AFTER_DS_EXIT:
 #endif
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 	case QCOM_SSR_AFTER_POWERUP:
 #else
 	case SUBSYS_AFTER_POWERUP:
@@ -4076,28 +4075,28 @@ static int ipa3_rmt_mdm_ssr_notifier_cb(struct notifier_block *this,
 	}
 
 	switch (code) {
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 	case QCOM_SSR_BEFORE_SHUTDOWN:
 #else
 	case SUBSYS_BEFORE_SHUTDOWN:
 #endif
 		IPAWANINFO("IPA received RMT MPSS BEFORE_SHUTDOWN\n");
 		break;
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 	case QCOM_SSR_AFTER_SHUTDOWN:
 #else
 	case SUBSYS_AFTER_SHUTDOWN:
 #endif
 		IPAWANINFO("IPA Received RMT MPSS AFTER_SHUTDOWN\n");
 		break;
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 	case QCOM_SSR_BEFORE_POWERUP:
 #else
 	case SUBSYS_BEFORE_POWERUP:
 #endif
 		IPAWANINFO("IPA received RMT MPSS BEFORE_POWERUP\n");
 		break;
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 	case QCOM_SSR_AFTER_POWERUP:
 #else
 	case SUBSYS_AFTER_POWERUP:
@@ -6326,7 +6325,7 @@ static ssize_t rmnet_ipa_set_mtu(struct file *file,
 	token = strsep(&sptr, " ");
 	if (!token)
 		return -EINVAL;
-	strlcpy(if_name, token, IFNAMSIZ);
+	strscpy(if_name, token, IFNAMSIZ);
 
 	token = strsep(&sptr, " ");
 	if (!token)
@@ -6626,7 +6625,7 @@ int ipa3_wwan_init(void)
 	rmnet_ipa_debugfs_init();
 
 	/* Register for Local Modem SSR */
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 	ssr_hdl = qcom_register_ssr_notifier(SUBSYS_LOCAL_MODEM,
 		&ipa3_lcl_mdm_ssr_notifier);
 #else
@@ -6643,7 +6642,7 @@ int ipa3_wwan_init(void)
 
 	if (rmnet_ipa3_ctx->ipa_config_is_apq) {
 		/* Register for Remote Modem SSR */
-	#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+	#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 		ssr_hdl = qcom_register_ssr_notifier(SUBSYS_REMOTE_MODEM,
 			&ipa3_rmt_mdm_ssr_notifier);
 	#else
@@ -6665,7 +6664,7 @@ int ipa3_wwan_init(void)
 
 fail_unreg_lcl_mdm_ssr:
 	if (rmnet_ipa3_ctx->lcl_mdm_subsys_notify_handle) {
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 		qcom_unregister_ssr_notifier(
 			rmnet_ipa3_ctx->lcl_mdm_subsys_notify_handle,
 			&ipa3_lcl_mdm_ssr_notifier);
@@ -6687,7 +6686,7 @@ void ipa3_wwan_cleanup(void)
 
 	platform_driver_unregister(&rmnet_ipa_driver);
 	if (rmnet_ipa3_ctx->lcl_mdm_subsys_notify_handle) {
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 		ret = qcom_unregister_ssr_notifier(
 			rmnet_ipa3_ctx->lcl_mdm_subsys_notify_handle,
 			&ipa3_lcl_mdm_ssr_notifier);
@@ -6702,7 +6701,7 @@ void ipa3_wwan_cleanup(void)
 			SUBSYS_LOCAL_MODEM, ret);
 	}
 	if (rmnet_ipa3_ctx->rmt_mdm_subsys_notify_handle) {
-#if IS_ENABLED(CONFIG_QCOM_Q6V5_PAS)
+#if IS_ENABLED(CONFIG_QCOM_RPROC_COMMON)
 		ret = qcom_unregister_ssr_notifier(
 			rmnet_ipa3_ctx->rmt_mdm_subsys_notify_handle,
 			&ipa3_rmt_mdm_ssr_notifier);

@@ -23,7 +23,7 @@
 #include <linux/tcp.h>
 #include <linux/udp.h>
 #include <linux/if_ether.h>
-#include <stddef.h>
+#include <linux/stddef.h>
 
 /*
  * The following for adding code (ie. for EMULATION) not found on x86.

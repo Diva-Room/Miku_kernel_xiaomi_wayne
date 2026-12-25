@@ -31,13 +31,14 @@
 #include <linux/pci.h>
 #include <soc/qcom/subsystem_restart.h>
 #include <linux/soc/qcom/smem.h>
-#include <linux/qcom_scm.h>
+#include <linux/panic_notifier.h>
+#include <linux/sched/clock.h>
+#include <linux/firmware/qcom/qcom_scm.h>
 #include <asm/cacheflush.h>
 #include <linux/soc/qcom/smem_state.h>
 #include <linux/of_irq.h>
 #include <linux/ctype.h>
 #include <linux/of_address.h>
-#include <linux/qcom_scm.h>
 #include <linux/soc/qcom/mdt_loader.h>
 #include "gsi.h"
 #include "ipa_stats.h"
@@ -57,6 +58,13 @@
 #define IPA_UC_SUBSYSTEM_NAME "ipa_uc"
 
 #include "ipa_i.h"
+
+#ifdef CONFIG_IPA
+int ipa2_plat_drv_probe(struct platform_device *pdev_p,
+	const struct of_device_id *pdrv_match);
+int ipa2_ap_suspend(struct device *dev);
+int ipa2_ap_resume(struct device *dev);
+#endif
 #include "ipa_rm_i.h"
 #include "ipahal.h"
 #include "ipahal_fltrt.h"
@@ -227,6 +235,7 @@ void ipa_assert(void)
 }
 EXPORT_SYMBOL(ipa_assert);
 
+#ifdef CONFIG_PCI
 #if defined(CONFIG_IPA_EMULATION)
 static bool running_emulation = true;
 #else
@@ -288,6 +297,7 @@ static struct pci_driver ipa_pci_driver = {
 	.shutdown = ipa_pci_shutdown,
 	.err_handler = &ipa_pci_err_handler
 };
+#endif /* CONFIG_PCI */
 
 static const struct of_device_id ipa_plat_drv_match[] = {
 	{ .compatible = "qcom,ipa", },
@@ -427,7 +437,7 @@ u8 *ipa_pad_to_32(u8 *dest)
 		return dest;
 	}
 
-	i = (long)dest & 0x7;
+	i = (long)dest & 0x3;
 
 	if (i)
 		for (j = 0; j < (4 - i); j++)
@@ -495,7 +505,7 @@ EXPORT_SYMBOL(ipa_smmu_free_sgt);
 
 static int ipa_pm_notify(struct notifier_block *b, unsigned long event, void *p)
 {
-	IPAERR("Entry\n");
+	IPADBG("Entry\n");
 	switch (event) {
 		case PM_POST_SUSPEND:
 #ifdef CONFIG_DEEPSLEEP
@@ -507,7 +517,7 @@ static int ipa_pm_notify(struct notifier_block *b, unsigned long event, void *p)
 #endif
 			break;
 	}
-	IPAERR("Exit\n");
+	IPADBG("Exit\n");
 	return NOTIFY_DONE;
 }
 
@@ -685,7 +695,7 @@ static int ipa3_active_clients_log_insert(const char *string)
 
 	memset(ipa3_ctx->ipa3_active_clients_logging.log_buffer[head], '_',
 			IPA3_ACTIVE_CLIENTS_LOG_LINE_LEN);
-	strlcpy(ipa3_ctx->ipa3_active_clients_logging.log_buffer[head], string,
+	strscpy(ipa3_ctx->ipa3_active_clients_logging.log_buffer[head], string,
 			(size_t)IPA3_ACTIVE_CLIENTS_LOG_LINE_LEN);
 	head = (head + 1) % IPA3_ACTIVE_CLIENTS_LOG_BUFFER_SIZE_LINES;
 	if (tail == head)
@@ -4236,7 +4246,7 @@ int ipa3_setup_dflt_rt_tables(void)
 	rt_rule->num_rules = 1;
 	rt_rule->commit = 1;
 	rt_rule->ip = IPA_IP_v4;
-	strlcpy(rt_rule->rt_tbl_name, IPA_DFLT_RT_TBL_NAME,
+	strscpy(rt_rule->rt_tbl_name, IPA_DFLT_RT_TBL_NAME,
 		IPA_RESOURCE_NAME_MAX);
 
 	rt_rule_entry = &rt_rule->rules[0];
@@ -4292,7 +4302,7 @@ static int ipa3_setup_exception_path(void)
 	hdr->commit = 1;
 	hdr_entry = &hdr->hdr[0];
 
-	strlcpy(hdr_entry->name, IPA_LAN_RX_HDR_NAME, IPA_RESOURCE_NAME_MAX);
+	strscpy(hdr_entry->name, IPA_LAN_RX_HDR_NAME, IPA_RESOURCE_NAME_MAX);
 	hdr_entry->hdr_len = IPA_LAN_RX_HEADER_LENGTH;
 
 	if (ipa3_add_hdr(hdr)) {
@@ -6599,7 +6609,7 @@ static void ipa3_active_clients_log_mod(
 	int_ctx = true;
 	hfound = NULL;
 	memset(str_to_hash, 0, IPA3_ACTIVE_CLIENTS_LOG_NAME_LEN);
-	strlcpy(str_to_hash, id->id_string, IPA3_ACTIVE_CLIENTS_LOG_NAME_LEN);
+	strscpy(str_to_hash, id->id_string, IPA3_ACTIVE_CLIENTS_LOG_NAME_LEN);
 	hkey = jhash(str_to_hash, IPA3_ACTIVE_CLIENTS_LOG_NAME_LEN,
 			0);
 	hash_for_each_possible(ipa3_ctx->ipa3_active_clients_logging.htable,
@@ -6621,7 +6631,7 @@ static void ipa3_active_clients_log_mod(
 			return;
 		}
 		hentry->type = id->type;
-		strlcpy(hentry->id_string, id->id_string,
+		strscpy(hentry->id_string, id->id_string,
 				IPA3_ACTIVE_CLIENTS_LOG_NAME_LEN);
 		INIT_HLIST_NODE(&hentry->list);
 		hentry->count = inc ? 1 : -1;
@@ -7999,7 +8009,7 @@ static int ipa3_post_init(const struct ipa3_plat_drv_res *resource_p,
 	/*Adding ipa3_ctx pointer to minidump list*/
 	mini_dump = (struct ipa_minidump_data *)kzalloc(sizeof(struct ipa_minidump_data), GFP_KERNEL);
 	if (mini_dump != NULL) {
-		strlcpy(mini_dump->data.owner, "ipa3_ctx", sizeof(mini_dump->data.owner));
+		strscpy(mini_dump->data.owner, "ipa3_ctx", sizeof(mini_dump->data.owner));
 		mini_dump->data.vaddr = (unsigned long)(ipa3_ctx);
 		mini_dump->data.size = sizeof(struct ipa3_context);
 		list_add(&mini_dump->entry, &ipa3_ctx->minidump_list_head);
@@ -8481,45 +8491,13 @@ static ssize_t ipa3_write(struct file *file, const char __user *buf,
  */
 int ipa3_tz_unlock_reg(struct ipa_tz_unlock_reg_info *reg_info, u16 num_regs)
 {
-	int i, ret;
-	compat_size_t size;
-	struct tz_smmu_ipa_protect_region_iovec_s *ipa_tz_unlock_vec;
-	struct tz_smmu_ipa_protect_region_s cmd_buf;
-
 	if (reg_info ==  NULL || num_regs == 0) {
 		IPAERR("Bad parameters\n");
 		return -EFAULT;
 	}
 
-	size = num_regs * sizeof(struct tz_smmu_ipa_protect_region_iovec_s);
-	ipa_tz_unlock_vec = kzalloc(PAGE_ALIGN(size), GFP_KERNEL);
-	if (ipa_tz_unlock_vec == NULL)
-		return -ENOMEM;
-
-	for (i = 0; i < num_regs; i++) {
-		ipa_tz_unlock_vec[i].input_addr = reg_info[i].reg_addr ^
-			(reg_info[i].reg_addr & 0xFFF);
-		ipa_tz_unlock_vec[i].output_addr = reg_info[i].reg_addr ^
-			(reg_info[i].reg_addr & 0xFFF);
-		ipa_tz_unlock_vec[i].size = reg_info[i].size;
-		ipa_tz_unlock_vec[i].attr = IPA_TZ_UNLOCK_ATTRIBUTE;
-	}
-
-	/* pass physical address of command buffer */
-	cmd_buf.iovec_buf = virt_to_phys((void *)ipa_tz_unlock_vec);
-	cmd_buf.size_bytes = size;
-
-	ret = qcom_scm_mem_protect_region_id(
-			virt_to_phys((void *)ipa_tz_unlock_vec),
-			size);
-
-	if (ret) {
-		IPAERR("scm call SCM_SVC_MP failed: %d\n", ret);
-		kfree(ipa_tz_unlock_vec);
-		return -EFAULT;
-	}
-	kfree(ipa_tz_unlock_vec);
-	return 0;
+	IPAERR("qcom_scm_mem_protect_region_id unsupported on 7.3\n");
+	return -EOPNOTSUPP;
 }
 
 static int ipa3_alloc_pkt_init(void)
@@ -8747,17 +8725,7 @@ EXPORT_SYMBOL(ipa_set_pkt_init_ex_hdr_ofst);
  */
 static bool ipa_is_mem_dump_allowed(void)
 {
-	int ret;
-	u32 dump_state;
-
-	ret = qcom_scm_get_sec_dump_state(&dump_state);
-
-	if (ret) {
-		IPAERR("SCM DUMP_STATE call failed\n");
-		return false;
-	}
-
-	return (dump_state == 1);
+	return false;
 }
 
 static int ipa3_lan_poll(struct napi_struct *napi, int budget)
@@ -8772,18 +8740,27 @@ static int ipa3_lan_poll(struct napi_struct *napi, int budget)
 static inline void ipa3_enable_napi_netdev(void)
 {
 	if (ipa3_ctx->lan_rx_napi_enable || ipa3_ctx->tx_napi_enable) {
-		init_dummy_netdev(&ipa3_ctx->generic_ndev);
-		if(ipa3_ctx->lan_rx_napi_enable) {
-			netif_napi_add(&ipa3_ctx->generic_ndev, &ipa3_ctx->napi_lan_rx,
-					ipa3_lan_poll, NAPI_WEIGHT);
+		ipa3_ctx->generic_ndev = alloc_netdev_dummy(0);
+		if (!ipa3_ctx->generic_ndev) {
+			IPAERR("failed to allocate dummy netdev\n");
+			return;
+		}
+		if (ipa3_ctx->lan_rx_napi_enable) {
+			netif_napi_add_weight(ipa3_ctx->generic_ndev,
+					      &ipa3_ctx->napi_lan_rx,
+					      ipa3_lan_poll, NAPI_WEIGHT);
 		}
 	}
 }
 
 static inline void ipa3_disable_napi_netdev(void)
 {
-	if (ipa3_ctx->lan_rx_napi_enable)
+	if (ipa3_ctx->lan_rx_napi_enable && ipa3_ctx->generic_ndev)
 		netif_napi_del(&ipa3_ctx->napi_lan_rx);
+	if (ipa3_ctx->generic_ndev) {
+		free_netdev(ipa3_ctx->generic_ndev);
+		ipa3_ctx->generic_ndev = NULL;
+	}
 }
 
 static u32 get_tx_wrapper_cache_size(u32 cache_size)
@@ -9405,7 +9382,7 @@ static int ipa3_pre_init(const struct ipa3_plat_drv_res *resource_p,
 	spin_lock_init(&ipa3_ctx->wc_memb.ipa_tx_mul_spinlock);
 	INIT_LIST_HEAD(&ipa3_ctx->wc_memb.wlan_comm_desc_list);
 
-	ipa3_ctx->cdev.class = class_create(THIS_MODULE, DRV_NAME);
+	ipa3_ctx->cdev.class = class_create(DRV_NAME);
 
 	result = alloc_chrdev_region(&ipa3_ctx->cdev.dev_num, 0, 1, DRV_NAME);
 	if (result) {
@@ -10325,13 +10302,13 @@ static int get_ipa_dts_configuration(struct platform_device *pdev,
 			ipa_drv_res->transport_mem_size);
 
 	/* Get IPA GSI IRQ number */
-	resource = platform_get_resource_byname(pdev, IORESOURCE_IRQ,
-			"gsi-irq");
-	if (!resource) {
-		IPAERR(":get resource failed for gsi-irq\n");
-		return -ENODEV;
+	result = platform_get_irq_byname(pdev, "gsi-irq");
+	if (result < 0) {
+		if (result != -EPROBE_DEFER)
+			IPAERR(":get irq failed for gsi-irq (%d)\n", result);
+		return result;
 	}
-	ipa_drv_res->transport_irq = resource->start;
+	ipa_drv_res->transport_irq = result;
 	IPADBG(": gsi-irq = %d\n", ipa_drv_res->transport_irq);
 
 	/* Get IPA pipe mem start ofst */
@@ -10348,13 +10325,13 @@ static int get_ipa_dts_configuration(struct platform_device *pdev,
 	}
 
 	/* Get IPA IRQ number */
-	resource = platform_get_resource_byname(pdev, IORESOURCE_IRQ,
-			"ipa-irq");
-	if (!resource) {
-		IPAERR(":get resource failed for ipa-irq\n");
-		return -ENODEV;
+	result = platform_get_irq_byname(pdev, "ipa-irq");
+	if (result < 0) {
+		if (result != -EPROBE_DEFER)
+			IPAERR(":get irq failed for ipa-irq (%d)\n", result);
+		return result;
 	}
-	ipa_drv_res->ipa_irq = resource->start;
+	ipa_drv_res->ipa_irq = result;
 	IPADBG(":ipa-irq = %d\n", ipa_drv_res->ipa_irq);
 
 	result = of_property_read_u32(pdev->dev.of_node, "qcom,ee",
@@ -10678,8 +10655,8 @@ static int ipa_smmu_perph_cb_probe(struct device *dev,
 	 * checks to see if they've been set in dtsi.  If so, the logic
 	 * further below acts accordingly...
 	 */
-	iommu_domain_get_attr(cb->iommu_domain, DOMAIN_ATTR_S1_BYPASS, &bypass);
-	iommu_domain_get_attr(cb->iommu_domain, DOMAIN_ATTR_FAST, &fast);
+	bypass = (cb->iommu_domain->type == IOMMU_DOMAIN_IDENTITY);
+	(void)fast;
 
 	IPADBG(
 	  "CB %d PROBE dev=%pK DOMAIN ATTRS bypass=%d fast=%d\n",
@@ -10793,8 +10770,8 @@ static int ipa_smmu_uc_cb_probe(struct device *dev)
 	 * checks to see if they've been set in dtsi.  If so, the logic
 	 * further below acts accordingly...
 	 */
-	iommu_domain_get_attr(cb->iommu_domain, DOMAIN_ATTR_S1_BYPASS, &bypass);
-	iommu_domain_get_attr(cb->iommu_domain, DOMAIN_ATTR_FAST, &fast);
+	bypass = (cb->iommu_domain->type == IOMMU_DOMAIN_IDENTITY);
+	(void)fast;
 
 	IPADBG("UC CB PROBE dev=%pK DOMAIN ATTRS bypass=%d fast=%d\n",
 		   dev, bypass, fast);
@@ -10910,8 +10887,8 @@ static int ipa_smmu_ap_cb_probe(struct device *dev)
 	 * checks to see if they've been set in dtsi.  If so, the logic
 	 * further below acts accordingly...
 	 */
-	iommu_domain_get_attr(cb->iommu_domain, DOMAIN_ATTR_S1_BYPASS, &bypass);
-	iommu_domain_get_attr(cb->iommu_domain, DOMAIN_ATTR_FAST, &fast);
+	bypass = (cb->iommu_domain->type == IOMMU_DOMAIN_IDENTITY);
+	(void)fast;
 
 	IPADBG("AP CB PROBE dev=%pK DOMAIN ATTRS bypass=%d fast=%d\n",
 		   dev, bypass, fast);
@@ -11053,7 +11030,7 @@ static int ipa_smmu_11ad_cb_probe(struct device *dev)
 	IPADBG("11AD CB PROBE dev=%pK va_start=0x%x va_size=0x%x\n",
 		   dev, cb->va_start, cb->va_size);
 
-	iommu_domain_get_attr(cb->iommu_domain, DOMAIN_ATTR_S1_BYPASS, &bypass);
+	bypass = (cb->iommu_domain->type == IOMMU_DOMAIN_IDENTITY);
 
 	IPADBG("11AD CB PROBE dev=%pK DOMAIN ATTRS bypass=%d\n",
 		   dev, bypass);
@@ -11256,8 +11233,12 @@ int ipa3_plat_drv_probe(struct platform_device *pdev_p)
 	}
 
 	if (ipa3_ctx->ipa_hw_type < IPA_HW_v3_0) {
+#ifdef CONFIG_IPA
+		return ipa2_plat_drv_probe(pdev_p, ipa_plat_drv_match);
+#else
 		pr_err(":IPA version below 3.0 not supported\n");
 		return -ENODEV;
+#endif
 	}
 
 	if (ipa3_ctx->ipa_hw_type >= IPA_HW_MAX) {
@@ -11459,6 +11440,11 @@ int ipa3_ap_suspend(struct device *dev)
 {
 	int i;
 
+#ifdef CONFIG_IPA
+	if (ipa3_ctx && ipa3_ctx->ipa_hw_type < IPA_HW_v3_0)
+		return ipa2_ap_suspend(dev);
+#endif
+
 	IPADBG("Enter...\n");
 	if (!of_device_is_compatible(dev->of_node,"qcom,ipa"))
 		return 0;
@@ -11497,6 +11483,10 @@ int ipa3_ap_suspend(struct device *dev)
  */
 int ipa3_ap_resume(struct device *dev)
 {
+#ifdef CONFIG_IPA
+	if (ipa3_ctx && ipa3_ctx->ipa_hw_type < IPA_HW_v3_0)
+		return ipa2_ap_resume(dev);
+#endif
 	return 0;
 }
 
@@ -11665,7 +11655,8 @@ int ipa3_iommu_map(struct iommu_domain *domain,
 	if (cb->is_cache_coherent)
 		prot |= IOMMU_CACHE;
 
-	return iommu_map(domain, iova, paddr, size, prot);
+	return iommu_map(domain, iova, paddr, size, prot,
+			 in_atomic() ? GFP_ATOMIC : GFP_KERNEL);
 }
 EXPORT_SYMBOL(ipa3_iommu_map);
 
@@ -11766,7 +11757,10 @@ EXPORT_SYMBOL(ipa3_get_smmu_params);
 void ipa_pc_qmp_enable(void)
 {
 	char buf[MAX_LEN] = "{class: bcm, res: ipa_pc, val: 1}";
-	struct qmp_pkt pkt;
+	struct {
+		u32 size;
+		void *data;
+	} pkt;
 	int ret = 0;
 	struct ipa3_pc_mbox_data *mbox_data = &ipa3_ctx->pc_mbox;
 
@@ -11802,6 +11796,7 @@ void ipa_pc_qmp_enable(void)
 	}
 }
 
+#ifdef CONFIG_PCI
 /**************************************************************
  *            PCIe Version
  *************************************************************/
@@ -12001,6 +11996,12 @@ uint ipa3_get_emulation_type(void)
 {
 	return emulation_type;
 }
+#else
+uint ipa3_get_emulation_type(void)
+{
+	return 0;
+}
+#endif /* CONFIG_PCI */
 
 static int __init ipa_module_init(void)
 {
@@ -12012,10 +12013,12 @@ static int __init ipa_module_init(void)
 	}
 	mutex_init(&ipa3_ctx->lock);
 
+#ifdef CONFIG_PCI
 	if (running_emulation) {
 		/* Register as a PCI device driver */
 		return pci_register_driver(&ipa_pci_driver);
 	}
+#endif
 
 	register_pm_notifier(&ipa_pm_notifier);
 	/* Register as a platform device driver */
@@ -12025,8 +12028,10 @@ subsys_initcall(ipa_module_init);
 
 static void __exit ipa_module_exit(void)
 {
+#ifdef CONFIG_PCI
 	if (running_emulation)
 		pci_unregister_driver(&ipa_pci_driver);
+#endif
 	platform_driver_unregister(&ipa_plat_drv);
 	if(ipa3_ctx->hw_stats) {
 		kfree(ipa3_ctx->hw_stats);
@@ -12055,7 +12060,9 @@ MODULE_DESCRIPTION("IPA HW device driver");
  *
  */
 
+#ifdef CONFIG_PCI
 module_param(emulation_type, uint, 0000);
 MODULE_PARM_DESC(
 	emulation_type,
 	"emulation_type=N N can be 13 for IPA 3.5.1, 14 for IPA 4.0, 17 for IPA 4.5");
+#endif

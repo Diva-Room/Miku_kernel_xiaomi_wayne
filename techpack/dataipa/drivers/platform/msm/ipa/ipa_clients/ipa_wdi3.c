@@ -351,7 +351,7 @@ static int ipa_wdi_reg_intf_per_inst_internal(
 	}
 
 	INIT_LIST_HEAD(&new_intf->link);
-	strlcpy(new_intf->netdev_name, in->netdev_name,
+	strscpy(new_intf->netdev_name, in->netdev_name,
 		sizeof(new_intf->netdev_name));
 	new_intf->hdr_len = in->hdr_info[0].hdr_len;
 
@@ -409,12 +409,12 @@ static int ipa_wdi_reg_intf_per_inst_internal(
 
  	tx_prop[0].alt_dst_pipe = in->alt_dst_pipe;
  	tx_prop[0].hdr_l2_type = in->hdr_info[0].hdr_type;
- 	strlcpy(tx_prop[0].hdr_name, hdr->hdr[IPA_IP_v4].name,
+ 	strscpy(tx_prop[0].hdr_name, hdr->hdr[IPA_IP_v4].name,
  		sizeof(tx_prop[0].hdr_name));
 
  	tx_prop[1].alt_dst_pipe = in->alt_dst_pipe;
  	tx_prop[1].hdr_l2_type = in->hdr_info[1].hdr_type;
- 	strlcpy(tx_prop[1].hdr_name, hdr->hdr[IPA_IP_v6].name,
+ 	strscpy(tx_prop[1].hdr_name, hdr->hdr[IPA_IP_v6].name,
  		sizeof(tx_prop[1].hdr_name));
 
  	/* populate rx prop */
@@ -489,7 +489,7 @@ static int ipa_wdi_reg_intf_per_inst_internal(
 			tx_prop[2].dst_pipe = IPA_CLIENT_WLAN4_CONS;
 		tx_prop[2].alt_dst_pipe = in->alt_dst_pipe;
 		tx_prop[2].hdr_l2_type = in->hdr_info[2].hdr_type;
-		strlcpy(tx_prop[2].hdr_name, hdr->hdr[IPA_IP_v4_VLAN].name,
+		strscpy(tx_prop[2].hdr_name, hdr->hdr[IPA_IP_v4_VLAN].name,
 				sizeof(tx_prop[2].hdr_name));
 
 		tx_prop[3].ip = IPA_IP_v6;
@@ -499,7 +499,7 @@ static int ipa_wdi_reg_intf_per_inst_internal(
 			tx_prop[3].dst_pipe = IPA_CLIENT_WLAN4_CONS;
 		tx_prop[3].alt_dst_pipe = in->alt_dst_pipe;
 		tx_prop[3].hdr_l2_type = in->hdr_info[3].hdr_type;
-		strlcpy(tx_prop[3].hdr_name, hdr->hdr[IPA_IP_v6_VLAN].name,
+		strscpy(tx_prop[3].hdr_name, hdr->hdr[IPA_IP_v6_VLAN].name,
 				sizeof(tx_prop[3].hdr_name));
 	}
 

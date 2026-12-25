@@ -60,56 +60,56 @@
 	do { \
 		struct ipa_active_client_logging_info log_info; \
 		IPA_ACTIVE_CLIENTS_PREP_EP(log_info, client); \
-		ipa3_inc_client_enable_clks(&log_info); \
+		ipa_common_inc_client_enable_clks(&log_info); \
 	} while (0)
 
 #define IPA_ACTIVE_CLIENTS_DEC_EP(client) \
 	do { \
 		struct ipa_active_client_logging_info log_info; \
 		IPA_ACTIVE_CLIENTS_PREP_EP(log_info, client); \
-		ipa3_dec_client_disable_clks(&log_info); \
+		ipa_common_dec_client_disable_clks(&log_info); \
 	} while (0)
 
 #define IPA_ACTIVE_CLIENTS_INC_SIMPLE() \
 	do { \
 		struct ipa_active_client_logging_info log_info; \
 		IPA_ACTIVE_CLIENTS_PREP_SIMPLE(log_info); \
-		ipa3_inc_client_enable_clks(&log_info); \
+		ipa_common_inc_client_enable_clks(&log_info); \
 	} while (0)
 
 #define IPA_ACTIVE_CLIENTS_DEC_SIMPLE() \
 	do { \
 		struct ipa_active_client_logging_info log_info; \
 		IPA_ACTIVE_CLIENTS_PREP_SIMPLE(log_info); \
-		ipa3_dec_client_disable_clks(&log_info); \
+		ipa_common_dec_client_disable_clks(&log_info); \
 	} while (0)
 
 #define IPA_ACTIVE_CLIENTS_INC_RESOURCE(resource_name) \
 	do { \
 		struct ipa_active_client_logging_info log_info; \
 		IPA_ACTIVE_CLIENTS_PREP_RESOURCE(log_info, resource_name); \
-		ipa3_inc_client_enable_clks(&log_info); \
+		ipa_common_inc_client_enable_clks(&log_info); \
 	} while (0)
 
 #define IPA_ACTIVE_CLIENTS_DEC_RESOURCE(resource_name) \
 	do { \
 		struct ipa_active_client_logging_info log_info; \
 		IPA_ACTIVE_CLIENTS_PREP_RESOURCE(log_info, resource_name); \
-		ipa3_dec_client_disable_clks(&log_info); \
+		ipa_common_dec_client_disable_clks(&log_info); \
 	} while (0)
 
 #define IPA_ACTIVE_CLIENTS_INC_SPECIAL(id_str) \
 	do { \
 		struct ipa_active_client_logging_info log_info; \
 		IPA_ACTIVE_CLIENTS_PREP_SPECIAL(log_info, id_str); \
-		ipa3_inc_client_enable_clks(&log_info); \
+		ipa_common_inc_client_enable_clks(&log_info); \
 	} while (0)
 
 #define IPA_ACTIVE_CLIENTS_DEC_SPECIAL(id_str) \
 	do { \
 		struct ipa_active_client_logging_info log_info; \
 		IPA_ACTIVE_CLIENTS_PREP_SPECIAL(log_info, id_str); \
-		ipa3_dec_client_disable_clks(&log_info); \
+		ipa_common_dec_client_disable_clks(&log_info); \
 	} while (0)
 
 #define IPA_ACTIVE_CLIENTS_INC_EP_NO_BLOCK(client) ({\
@@ -117,7 +117,7 @@
 	do { \
 		struct ipa_active_client_logging_info log_info; \
 		IPA_ACTIVE_CLIENTS_PREP_EP(log_info, client); \
-		__ret = ipa3_inc_client_enable_clks_no_block(&log_info); \
+		__ret = ipa_common_inc_client_enable_clks_no_block(&log_info); \
 	} while (0); \
 	(__ret); \
 })
@@ -536,6 +536,43 @@ void ipa3_inc_client_enable_clks(struct ipa_active_client_logging_info *id);
 void ipa3_dec_client_disable_clks(struct ipa_active_client_logging_info *id);
 int ipa3_inc_client_enable_clks_no_block(
 	struct ipa_active_client_logging_info *id);
+#ifdef CONFIG_IPA
+bool ipa2_is_active(void);
+void ipa2_inc_client_enable_clks(struct ipa_active_client_logging_info *id);
+void ipa2_dec_client_disable_clks(struct ipa_active_client_logging_info *id);
+int ipa2_inc_client_enable_clks_no_block(
+	struct ipa_active_client_logging_info *id);
+
+static inline void ipa_common_inc_client_enable_clks(
+	struct ipa_active_client_logging_info *id)
+{
+	if (ipa2_is_active())
+		ipa2_inc_client_enable_clks(id);
+	else
+		ipa3_inc_client_enable_clks(id);
+}
+
+static inline void ipa_common_dec_client_disable_clks(
+	struct ipa_active_client_logging_info *id)
+{
+	if (ipa2_is_active())
+		ipa2_dec_client_disable_clks(id);
+	else
+		ipa3_dec_client_disable_clks(id);
+}
+
+static inline int ipa_common_inc_client_enable_clks_no_block(
+	struct ipa_active_client_logging_info *id)
+{
+	return ipa2_is_active() ?
+		ipa2_inc_client_enable_clks_no_block(id) :
+		ipa3_inc_client_enable_clks_no_block(id);
+}
+#else
+#define ipa_common_inc_client_enable_clks ipa3_inc_client_enable_clks
+#define ipa_common_dec_client_disable_clks ipa3_dec_client_disable_clks
+#define ipa_common_inc_client_enable_clks_no_block ipa3_inc_client_enable_clks_no_block
+#endif
 int ipa3_suspend_resource_no_block(enum ipa_rm_resource_name resource);
 int ipa3_resume_resource(enum ipa_rm_resource_name name);
 int ipa3_suspend_resource_sync(enum ipa_rm_resource_name resource);

@@ -23,9 +23,7 @@
 #include <linux/ipa_usb.h>
 #include <linux/iommu.h>
 #include <linux/version.h>
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0))
-#include <linux/qcom-iommu-util.h>
-#endif
+#include <linux/dma-mapping.h>
 #include <linux/platform_device.h>
 #include <linux/firmware.h>
 #include "ipa_qmi_service.h"
@@ -38,7 +36,6 @@
 #include "ipa_pm.h"
 #include "ipa_defs.h"
 #include <linux/mailbox_client.h>
-#include <linux/mailbox/qmp.h>
 #include <linux/rmnet_ipa_fd_ioctl.h>
 #include <linux/ipa_fmwk.h>
 #include "ipa_uc_holb_monitor.h"
@@ -2486,7 +2483,7 @@ struct ipa3_context {
 	bool lan_rx_napi_enable;
 	bool tx_napi_enable;
 	bool tx_poll;
-	struct net_device generic_ndev;
+	struct net_device *generic_ndev;
 	struct napi_struct napi_lan_rx;
 	u32 icc_num_cases;
 	u32 icc_num_paths;

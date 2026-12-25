@@ -13,20 +13,87 @@
 
 #define IPA_RM_DRV_NAME "ipa_rm"
 
+#ifdef CONFIG_IPA
+bool ipa2_is_active(void);
+void *ipa2_get_ipc_logbuf(void);
+void *ipa2_get_ipc_logbuf_low(void);
+int ipa2_inc_client_enable_clks_no_block(
+	struct ipa_active_client_logging_info *id);
+int ipa2_suspend_resource_no_block(enum ipa_rm_resource_name resource);
+int ipa2_resume_resource(enum ipa_rm_resource_name resource);
+int ipa2_suspend_resource_sync(enum ipa_rm_resource_name resource);
+int ipa2_set_required_perf_profile(enum ipa_voltage_level floor_voltage,
+	u32 bandwidth_mbps);
+
+static inline void *ipa_rm_get_ipc_logbuf(void)
+{
+	return ipa2_is_active() ? ipa2_get_ipc_logbuf() : ipa3_get_ipc_logbuf();
+}
+
+static inline void *ipa_rm_get_ipc_logbuf_low(void)
+{
+	return ipa2_is_active() ? ipa2_get_ipc_logbuf_low() :
+		ipa3_get_ipc_logbuf_low();
+}
+
+static inline int ipa_rm_inc_client_enable_clks_no_block(
+	struct ipa_active_client_logging_info *id)
+{
+	return ipa2_is_active() ? ipa2_inc_client_enable_clks_no_block(id) :
+		ipa3_inc_client_enable_clks_no_block(id);
+}
+
+static inline int ipa_rm_suspend_resource_no_block(
+	enum ipa_rm_resource_name resource)
+{
+	return ipa2_is_active() ? ipa2_suspend_resource_no_block(resource) :
+		ipa3_suspend_resource_no_block(resource);
+}
+
+static inline int ipa_rm_resume_resource(enum ipa_rm_resource_name resource)
+{
+	return ipa2_is_active() ? ipa2_resume_resource(resource) :
+		ipa3_resume_resource(resource);
+}
+
+static inline int ipa_rm_suspend_resource_sync(
+	enum ipa_rm_resource_name resource)
+{
+	return ipa2_is_active() ? ipa2_suspend_resource_sync(resource) :
+		ipa3_suspend_resource_sync(resource);
+}
+
+static inline int ipa_rm_set_required_perf_profile(
+	enum ipa_voltage_level floor_voltage, u32 bandwidth_mbps)
+{
+	return ipa2_is_active() ?
+		ipa2_set_required_perf_profile(floor_voltage, bandwidth_mbps) :
+		ipa3_set_required_perf_profile(floor_voltage, bandwidth_mbps);
+}
+#else
+#define ipa_rm_get_ipc_logbuf ipa3_get_ipc_logbuf
+#define ipa_rm_get_ipc_logbuf_low ipa3_get_ipc_logbuf_low
+#define ipa_rm_inc_client_enable_clks_no_block ipa3_inc_client_enable_clks_no_block
+#define ipa_rm_suspend_resource_no_block ipa3_suspend_resource_no_block
+#define ipa_rm_resume_resource ipa3_resume_resource
+#define ipa_rm_suspend_resource_sync ipa3_suspend_resource_sync
+#define ipa_rm_set_required_perf_profile ipa3_set_required_perf_profile
+#endif
+
 #define IPA_RM_DBG_LOW(fmt, args...) \
 	do { \
 		pr_debug(IPA_RM_DRV_NAME " %s:%d " fmt, __func__, __LINE__, \
 			## args); \
-		IPA_IPC_LOGGING(ipa3_get_ipc_logbuf_low(), \
+		IPA_IPC_LOGGING(ipa_rm_get_ipc_logbuf_low(), \
 			IPA_RM_DRV_NAME " %s:%d " fmt, ## args); \
 	} while (0)
 #define IPA_RM_DBG(fmt, args...) \
 	do { \
 		pr_debug(IPA_RM_DRV_NAME " %s:%d " fmt, __func__, __LINE__, \
 			## args); \
-		IPA_IPC_LOGGING(ipa3_get_ipc_logbuf(), \
+		IPA_IPC_LOGGING(ipa_rm_get_ipc_logbuf(), \
 			IPA_RM_DRV_NAME " %s:%d " fmt, ## args); \
-		IPA_IPC_LOGGING(ipa3_get_ipc_logbuf_low(), \
+		IPA_IPC_LOGGING(ipa_rm_get_ipc_logbuf_low(), \
 			IPA_RM_DRV_NAME " %s:%d " fmt, ## args); \
 	} while (0)
 
@@ -34,9 +101,9 @@
 	do { \
 		pr_err(IPA_RM_DRV_NAME " %s:%d " fmt, __func__, __LINE__, \
 			## args); \
-		IPA_IPC_LOGGING(ipa3_get_ipc_logbuf(), \
+		IPA_IPC_LOGGING(ipa_rm_get_ipc_logbuf(), \
 			IPA_RM_DRV_NAME " %s:%d " fmt, ## args); \
-		IPA_IPC_LOGGING(ipa3_get_ipc_logbuf_low(), \
+		IPA_IPC_LOGGING(ipa_rm_get_ipc_logbuf_low(), \
 			IPA_RM_DRV_NAME " %s:%d " fmt, ## args); \
 	} while (0)
 
@@ -140,6 +207,10 @@ int ipa_rm_request_resource_with_timer(enum ipa_rm_resource_name resource_name);
 void delayed_release_work_func(struct work_struct *work);
 
 int ipa_rm_add_dependency_from_ioctl(enum ipa_rm_resource_name resource_name,
+	enum ipa_rm_resource_name depends_on_name);
+
+int ipa_rm_add_dependency_sync_from_ioctl(
+	enum ipa_rm_resource_name resource_name,
 	enum ipa_rm_resource_name depends_on_name);
 
 int ipa_rm_delete_dependency_from_ioctl(enum ipa_rm_resource_name resource_name,

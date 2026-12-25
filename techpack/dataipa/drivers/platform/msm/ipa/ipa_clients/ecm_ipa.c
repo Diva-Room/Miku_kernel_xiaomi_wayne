@@ -235,7 +235,7 @@ static void ecm_ipa_debugfs_destroy(struct ecm_ipa_dev *ecm_ipa_ctx);
 static int ecm_ipa_ep_registers_cfg(u32 usb_to_ipa_hdl, u32 ipa_to_usb_hdl,
 	bool is_vlan_mode);
 static int ecm_ipa_set_device_ethernet_addr
-	(u8 *dev_ethaddr, u8 device_ethaddr[]);
+	(struct net_device *net, u8 device_ethaddr[]);
 static enum ecm_ipa_state ecm_ipa_next_state
 	(enum ecm_ipa_state current_state, enum ecm_ipa_operation operation);
 static const char *ecm_ipa_state_string(enum ecm_ipa_state state);
@@ -330,7 +330,7 @@ int ecm_ipa_init(struct ecm_ipa_params *params)
 		ecm_ipa_ctx->netif_rx_function = netif_receive_skb;
 		ECM_IPA_DEBUG("LAN RX NAPI enabled = True");
 	} else {
-		ecm_ipa_ctx->netif_rx_function = netif_rx_ni;
+		ecm_ipa_ctx->netif_rx_function = netif_rx;
 		ECM_IPA_DEBUG("LAN RX NAPI enabled = False");
 	}
 	ECM_IPA_DEBUG("internal data structures were initialized\n");
@@ -342,7 +342,7 @@ int ecm_ipa_init(struct ecm_ipa_params *params)
 	ecm_ipa_debugfs_init(ecm_ipa_ctx);
 
 	result = ecm_ipa_set_device_ethernet_addr
-		(net->dev_addr, params->device_ethaddr);
+		(net, params->device_ethaddr);
 	if (result) {
 		ECM_IPA_ERROR("set device MAC failed\n");
 		goto fail_set_device_ethernet;
@@ -543,7 +543,7 @@ int ecm_ipa_connect(u32 usb_to_ipa_hdl, u32 ipa_to_usb_hdl, void *priv)
 	memset(&msg_meta, 0, sizeof(struct ipa_msg_meta));
 	msg_meta.msg_type = ECM_CONNECT;
 	msg_meta.msg_len = sizeof(struct ipa_ecm_msg);
-	strlcpy(ecm_msg->name, ecm_ipa_ctx->net->name,
+	strscpy(ecm_msg->name, ecm_ipa_ctx->net->name,
 		IPA_RESOURCE_NAME_MAX);
 	ecm_msg->ifindex = ecm_ipa_ctx->net->ifindex;
 
@@ -846,7 +846,7 @@ int ecm_ipa_disconnect(void *priv)
 	memset(&msg_meta, 0, sizeof(struct ipa_msg_meta));
 	msg_meta.msg_type = ECM_DISCONNECT;
 	msg_meta.msg_len = sizeof(struct ipa_ecm_msg);
-	strlcpy(ecm_msg->name, ecm_ipa_ctx->net->name,
+	strscpy(ecm_msg->name, ecm_ipa_ctx->net->name,
 		IPA_RESOURCE_NAME_MAX);
 	ecm_msg->ifindex = ecm_ipa_ctx->net->ifindex;
 
@@ -953,7 +953,7 @@ static void ecm_ipa_prepare_header_insertion(
 	ECM_IPA_LOG_ENTRY();
 
 	add_hdr->is_partial = 0;
-	strlcpy(add_hdr->name, hdr_name, IPA_RESOURCE_NAME_MAX);
+	strscpy(add_hdr->name, hdr_name, IPA_RESOURCE_NAME_MAX);
 	add_hdr->is_eth2_ofst_valid = true;
 	add_hdr->eth2_ofst = 0;
 
@@ -992,7 +992,7 @@ static int ecm_ipa_hdrs_hpc_cfg(struct ecm_ipa_dev *ecm_ipa_ctx)
 		goto fail_mem;
 	}
 	empty_hdr = &hdrs->hdr[0];
-	strlcpy(empty_hdr->name, EMPTY_HDR_NAME, sizeof(empty_hdr->name));
+	strscpy(empty_hdr->name, EMPTY_HDR_NAME, sizeof(empty_hdr->name));
 	empty_hdr->hdr_len = 0;
 	empty_hdr->hdr_hdl = -1;
 	empty_hdr->is_partial = false;
@@ -1014,7 +1014,7 @@ static int ecm_ipa_hdrs_hpc_cfg(struct ecm_ipa_dev *ecm_ipa_ctx)
 
 	ecm_ipa_ctx->empty_hdr_hdl = empty_hdr->hdr_hdl;
 	lookup.ep = IPA_CLIENT_USB_CONS;
-	strlcpy(lookup.name, EMPTY_HDR_NAME, sizeof(lookup.name));
+	strscpy(lookup.name, EMPTY_HDR_NAME, sizeof(lookup.name));
 	if (ipa_set_pkt_init_ex_hdr_ofst(&lookup, true))
 		goto fail_add_hdr;
 
@@ -1151,7 +1151,7 @@ static int ecm_ipa_register_properties(struct ecm_ipa_dev *ecm_ipa_ctx)
 	ipv4_property = &tx_properties.prop[0];
 	ipv4_property->ip = IPA_IP_v4;
 	ipv4_property->dst_pipe = ecm_ipa_ctx->ipa_to_usb_client;
-	strlcpy
+	strscpy
 		(ipv4_property->hdr_name, ECM_IPA_IPV4_HDR_NAME,
 		IPA_RESOURCE_NAME_MAX);
 	ipv4_property->hdr_l2_type = hdr_l2_type;
@@ -1159,7 +1159,7 @@ static int ecm_ipa_register_properties(struct ecm_ipa_dev *ecm_ipa_ctx)
 	ipv6_property->ip = IPA_IP_v6;
 	ipv6_property->dst_pipe = ecm_ipa_ctx->ipa_to_usb_client;
 	ipv6_property->hdr_l2_type = hdr_l2_type;
-	strlcpy
+	strscpy
 		(ipv6_property->hdr_name, ECM_IPA_IPV6_HDR_NAME,
 		IPA_RESOURCE_NAME_MAX);
 	tx_properties.num_props = 2;
@@ -1402,12 +1402,8 @@ static void ecm_ipa_debugfs_init(struct ecm_ipa_dev *ecm_ipa_ctx)
 		goto fail_file;
 	}
 
-	file = debugfs_create_bool("is_vlan_mode", flags_read_only,
+	debugfs_create_bool("is_vlan_mode", flags_read_only,
 		ecm_ipa_ctx->directory, &ecm_ipa_ctx->is_vlan_mode);
-	if (!file) {
-		ECM_IPA_ERROR("could not create is_vlan_mode file\n");
-		goto fail_file;
-	}
 
 	ECM_IPA_DEBUG("debugfs entries were created\n");
 	ECM_IPA_LOG_EXIT();
@@ -1507,12 +1503,12 @@ out:
  * Returns 0 for success, negative otherwise
  */
 static int ecm_ipa_set_device_ethernet_addr
-	(u8 *dev_ethaddr, u8 device_ethaddr[])
+	(struct net_device *net, u8 device_ethaddr[])
 {
 	if (!is_valid_ether_addr(device_ethaddr))
 		return -EINVAL;
-	memcpy(dev_ethaddr, device_ethaddr, ETH_ALEN);
-	ECM_IPA_DEBUG("device ethernet address: %pM\n", dev_ethaddr);
+	eth_hw_addr_set(net, device_ethaddr);
+	ECM_IPA_DEBUG("device ethernet address: %pM\n", net->dev_addr);
 	return 0;
 }
 

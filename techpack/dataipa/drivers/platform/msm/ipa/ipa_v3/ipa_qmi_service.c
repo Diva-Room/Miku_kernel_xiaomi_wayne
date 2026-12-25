@@ -1770,7 +1770,7 @@ static void ipa3_q6_clnt_svc_arrive(struct work_struct *work)
 	}
 
 	rc = kernel_connect(ipa_q6_clnt->sock,
-		(struct sockaddr *) &ipa3_qmi_ctx->server_sq,
+		(struct sockaddr_unsized *) &ipa3_qmi_ctx->server_sq,
 		sizeof(ipa3_qmi_ctx->server_sq),
 		0);
 

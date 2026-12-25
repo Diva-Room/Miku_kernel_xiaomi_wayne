@@ -475,7 +475,7 @@ static struct ipahal_imm_cmd_pyld *ipa_imm_cmd_construct_ip_packet_init_ex(
 	return pyld;
 }
 
-int ipa_imm_cmd_modify_ip_packet_init_ex(
+static int ipa_imm_cmd_modify_ip_packet_init_ex(
 	enum ipahal_imm_cmd_name cmd,
 	const void *cmd_data,
 	const void *params,
@@ -1179,8 +1179,8 @@ static enum ipahal_pkt_status_exception pkt_status_parse_exception(
 		exception_type = IPAHAL_PKT_STATUS_EXCEPTION_CSUM;
 		break;
 	default:
-		IPAHAL_ERR("unsupported Status Exception type 0x%x\n",
-			exception);
+		IPAHAL_ERR("unsupported Status Exception type 0x%llx\n",
+			(unsigned long long)exception);
 		WARN_ON(1);
 	}
 

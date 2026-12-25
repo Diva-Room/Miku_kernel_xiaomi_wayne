@@ -126,7 +126,7 @@ static int ipa_stats_ioctl_open(struct inode *inode, struct file *filp)
 	return 0;
 }
 
-static bool ipa_stats_struct_mismatch()
+static bool ipa_stats_struct_mismatch(void)
 {
 	if (IPA_LNX_EACH_INST_ALLOC_INFO_STRUCT_LEN_INT != IPA_LNX_EACH_INST_ALLOC_INFO_STRUCT_LEN ||
 		IPA_LNX_STATS_ALL_INFO_STRUCT_LEN_INT != IPA_LNX_STATS_ALL_INFO_STRUCT_LEN ||
@@ -1325,7 +1325,7 @@ success:
 	return 0;
 }
 
-static int ipa_get_mhip_inst_stats(unsigned long arg)
+static int __maybe_unused ipa_get_mhip_inst_stats(unsigned long arg)
 {
 	struct ipa_lnx_mhip_inst_stats *mhip_stats;
 	int i, j;
@@ -1930,7 +1930,7 @@ static int ipa_spearhead_stats_ioctl_init(void)
 	}
 	ipa_lnx_stats_ioctl_major = MAJOR(device);
 
-	class = class_create(THIS_MODULE, DRIVER_NAME);
+	class = class_create(DRIVER_NAME);
 	if (IS_ERR(class)) {
 		IPA_STATS_ERR(":class_create err.\n");
 		goto class_err;
@@ -1964,7 +1964,7 @@ dev_alloc_err:
 	return -ENODEV;
 }
 
-int ipa_spearhead_stats_init()
+int ipa_spearhead_stats_init(void)
 {
 	int ret;
 
