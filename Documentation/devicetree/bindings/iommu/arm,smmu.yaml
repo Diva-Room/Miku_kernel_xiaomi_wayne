@@ -250,6 +250,10 @@ properties:
     minItems: 1
     maxItems: 3
 
+  interconnects:
+    minItems: 1
+    maxItems: 2
+
   nvidia,memory-controller:
     description: |
       A phandle to the memory controller on NVIDIA Tegra186 and later SoCs.
