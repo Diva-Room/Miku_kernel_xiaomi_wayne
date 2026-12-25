@@ -15,6 +15,7 @@
 #include <linux/string.h>
 #include <linux/stringify.h>
 #include <linux/sys_soc.h>
+#include <linux/sysfs.h>
 #include <linux/types.h>
 
 #include <linux/unaligned.h>
@@ -237,13 +238,117 @@ struct smem_image_version {
 };
 #endif /* CONFIG_DEBUG_FS */
 
+static const char *const qcom_hw_platform[] = {
+	[0]  = "Unknown",
+	[1]  = "Surf",
+	[2]  = "FFA",
+	[3]  = "Fluid",
+	[4]  = "SVLTE_FFA",
+	[5]  = "SLVTE_SURF",
+	[7]  = "MDM_MTP_NO_DISPLAY",
+	[8]  = "MTP",
+	[9]  = "Liquid",
+	[10] = "Dragon",
+	[11] = "QRD",
+	[13] = "HRD",
+	[14] = "DTV",
+	[21] = "RCM",
+	[23] = "STP",
+	[24] = "SBC",
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+	[30] = "SAGIT",
+#endif
+	[31] = "HDK",
+#ifdef CONFIG_MACH_XIAOMI_MSM8998
+	[32] = "CHIRON",
+	[33] = "CHIRON_S",
+#endif
+	[34] = "IDP",
+};
+
 struct qcom_socinfo {
 	struct soc_device *soc_dev;
 	struct soc_device_attribute attr;
+	u32 hw_plat;
+	u32 plat_ver;
+	u32 hw_plat_subtype;
+	bool has_hw_plat;
+	bool has_plat_ver;
+	bool has_hw_plat_subtype;
 #ifdef CONFIG_DEBUG_FS
 	struct dentry *dbg_root;
 	struct socinfo_params info;
 #endif /* CONFIG_DEBUG_FS */
+};
+
+static struct qcom_socinfo *qcom_socinfo_dev;
+
+static ssize_t hw_platform_show(struct device *dev,
+				struct device_attribute *attr, char *buf)
+{
+	u32 id;
+
+	if (!qcom_socinfo_dev)
+		return -ENODEV;
+
+	id = qcom_socinfo_dev->hw_plat;
+	if (id < ARRAY_SIZE(qcom_hw_platform) && qcom_hw_platform[id])
+		return sysfs_emit(buf, "%s\n", qcom_hw_platform[id]);
+
+	return sysfs_emit(buf, "Unknown\n");
+}
+static DEVICE_ATTR_RO(hw_platform);
+
+static ssize_t platform_version_show(struct device *dev,
+				     struct device_attribute *attr, char *buf)
+{
+	if (!qcom_socinfo_dev)
+		return -ENODEV;
+
+	return sysfs_emit(buf, "%u\n", qcom_socinfo_dev->plat_ver);
+}
+static DEVICE_ATTR_RO(platform_version);
+
+static ssize_t platform_subtype_id_show(struct device *dev,
+					struct device_attribute *attr,
+					char *buf)
+{
+	if (!qcom_socinfo_dev)
+		return -ENODEV;
+
+	return sysfs_emit(buf, "%u\n", qcom_socinfo_dev->hw_plat_subtype);
+}
+static DEVICE_ATTR_RO(platform_subtype_id);
+
+static struct attribute *qcom_socinfo_attrs[] = {
+	&dev_attr_hw_platform.attr,
+	&dev_attr_platform_version.attr,
+	&dev_attr_platform_subtype_id.attr,
+	NULL
+};
+
+static umode_t qcom_socinfo_attr_is_visible(struct kobject *kobj,
+					    struct attribute *attr, int index)
+{
+	if (!qcom_socinfo_dev)
+		return 0;
+
+	if (attr == &dev_attr_hw_platform.attr &&
+	    qcom_socinfo_dev->has_hw_plat)
+		return attr->mode;
+	if (attr == &dev_attr_platform_version.attr &&
+	    qcom_socinfo_dev->has_plat_ver)
+		return attr->mode;
+	if (attr == &dev_attr_platform_subtype_id.attr &&
+	    qcom_socinfo_dev->has_hw_plat_subtype)
+		return attr->mode;
+
+	return 0;
+}
+
+static const struct attribute_group qcom_socinfo_attr_group = {
+	.attrs = qcom_socinfo_attrs,
+	.is_visible = qcom_socinfo_attr_is_visible,
 };
 
 struct soc_id {
@@ -897,6 +1002,7 @@ static int qcom_socinfo_probe(struct platform_device *pdev)
 	struct qcom_socinfo *qs;
 	struct socinfo *info;
 	size_t item_size;
+	u32 fmt;
 
 	info = qcom_smem_get(QCOM_SMEM_HOST_ANY, SMEM_HW_SW_BUILD_ID,
 			      &item_size);
@@ -928,9 +1034,33 @@ static int qcom_socinfo_probe(struct platform_device *pdev)
 			return -ENOMEM;
 	}
 
+	fmt = le32_to_cpu(info->fmt);
+	if (fmt >= SOCINFO_VERSION(0, 3) &&
+	    offsetofend(struct socinfo, hw_plat) <= item_size) {
+		qs->hw_plat = le32_to_cpu(info->hw_plat);
+		qs->has_hw_plat = true;
+	}
+	if (fmt >= SOCINFO_VERSION(0, 4) &&
+	    offsetofend(struct socinfo, plat_ver) <= item_size) {
+		qs->plat_ver = le32_to_cpu(info->plat_ver);
+		qs->has_plat_ver = true;
+	}
+	if (fmt >= SOCINFO_VERSION(0, 6) &&
+	    offsetofend(struct socinfo, hw_plat_subtype) <= item_size) {
+		qs->hw_plat_subtype = le32_to_cpu(info->hw_plat_subtype);
+		qs->has_hw_plat_subtype = true;
+	}
+
+	if (IS_ENABLED(CONFIG_MACH_XIAOMI)) {
+		qs->attr.custom_attr_group = &qcom_socinfo_attr_group;
+		qcom_socinfo_dev = qs;
+	}
+
 	qs->soc_dev = soc_device_register(&qs->attr);
-	if (IS_ERR(qs->soc_dev))
+	if (IS_ERR(qs->soc_dev)) {
+		qcom_socinfo_dev = NULL;
 		return PTR_ERR(qs->soc_dev);
+	}
 
 	socinfo_debugfs_init(qs, info, item_size);
 
@@ -947,6 +1077,7 @@ static void qcom_socinfo_remove(struct platform_device *pdev)
 	struct qcom_socinfo *qs = platform_get_drvdata(pdev);
 
 	soc_device_unregister(qs->soc_dev);
+	qcom_socinfo_dev = NULL;
 
 	socinfo_debugfs_exit(qs);
 }
