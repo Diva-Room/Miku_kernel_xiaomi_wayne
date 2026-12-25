@@ -6513,7 +6513,7 @@ void ipa3_disable_clks(void)
 	 * issue on GSI FW side. We need to capture before
 	 * turn off the ipa clock.
 	 */
-	if (!ipa3_ctx->ipa_config_is_mhi) {
+	if (!ipa3_ctx->ipa_config_is_mhi && ipa3_ctx->ipa_initialization_complete) {
 		type = gsi_pending_irq_type();
 		if (type) {
 			IPAERR("unexpected gsi irq type: %d\n", type);
@@ -9636,8 +9636,19 @@ static int get_ipa_dts_pm_info(struct platform_device *pdev,
 	/* this interconnects entry must be presented */
 	if (!of_find_property(pdev->dev.of_node,
 			"interconnects", NULL)) {
-		IPAERR("No interconnect info\n");
-		return -EFAULT;
+		if (ipa_drv_res->ipa_hw_type != IPA_HW_v3_1) {
+			IPAERR("No interconnect info\n");
+			return -EFAULT;
+		}
+		IPADBG("No interconnect info; using default PM thresholds\n");
+		ipa_drv_res->icc_num_paths = 0;
+		ipa_drv_res->icc_num_cases = IPA_ICC_LVL_MAX;
+		ipa_drv_res->pm_init.threshold_size = 3;
+		ipa_drv_res->pm_init.default_threshold[0] = 310;
+		ipa_drv_res->pm_init.default_threshold[1] = 600;
+		ipa_drv_res->pm_init.default_threshold[2] = 1000;
+		ipa_drv_res->pm_init.exception_size = 0;
+		return 0;
 	}
 
 	result = of_property_read_u32(pdev->dev.of_node,
@@ -10672,7 +10683,7 @@ static int ipa_smmu_perph_cb_probe(struct device *dev,
 	/* MAP ipa-uc ram */
 	add_map = of_get_property(dev->of_node,
 		"qcom,additional-mapping", &add_map_size);
-	if (add_map) {
+	if (!bypass && add_map) {
 		/* mapping size is an array of 3-tuple of u32 */
 		if (add_map_size % (3 * sizeof(u32))) {
 			IPAERR("wrong additional mapping format\n");
@@ -10897,7 +10908,7 @@ static int ipa_smmu_ap_cb_probe(struct device *dev)
 
 	add_map = of_get_property(dev->of_node,
 		"qcom,additional-mapping", &add_map_size);
-	if (add_map) {
+	if (!bypass && add_map) {
 		/* mapping size is an array of 3-tuple of u32 */
 		if (add_map_size % (3 * sizeof(u32))) {
 			IPAERR("wrong additional mapping format\n");
@@ -10968,9 +10979,10 @@ static int ipa_smmu_ap_cb_probe(struct device *dev)
 				iova_p, pa_p, size_p);
 		IPADBG("mapping 0x%lx to 0x%pa size %d\n",
 				iova_p, &pa_p, size_p);
-		ipa3_iommu_map(cb->iommu_domain,
-				iova_p, pa_p, size_p,
-				IOMMU_READ | IOMMU_WRITE);
+		if (!bypass)
+			ipa3_iommu_map(cb->iommu_domain,
+					iova_p, pa_p, size_p,
+					IOMMU_READ | IOMMU_WRITE);
 
 		ipa3_ctx->per_stats_smem_pa = iova;
 		ipa3_ctx->per_stats_smem_va = smem_addr;
