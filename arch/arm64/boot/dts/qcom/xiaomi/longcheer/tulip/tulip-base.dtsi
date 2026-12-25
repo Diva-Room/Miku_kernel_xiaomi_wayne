@@ -214,3 +214,13 @@
 		};
 	};
 };
+
+&blsp_i2c2 {
+	status = "okay";
+
+	smb1351@1d {
+		compatible = "qcom,smb1351-charger";
+		reg = <0x1d>;
+		status = "okay";
+	};
+};
