@@ -1291,6 +1291,7 @@ static int spi_qup_resume(struct device *device)
 {
 	struct spi_controller *host = dev_get_drvdata(device);
 	struct spi_qup *controller = spi_controller_get_devdata(host);
+	bool was_suspended = pm_runtime_suspended(device);
 	int ret;
 
 	ret = clk_prepare_enable(controller->iclk);
@@ -1307,9 +1308,18 @@ static int spi_qup_resume(struct device *device)
 	if (ret)
 		goto disable_clk;
 
+	if (was_suspended) {
+		ret = spi_qup_pm_suspend_runtime(device);
+		if (ret)
+			goto disable_clk;
+	}
+
 	ret = spi_controller_resume(host);
-	if (ret)
-		goto disable_clk;
+	if (ret) {
+		if (!was_suspended)
+			goto disable_clk;
+		return ret;
+	}
 
 	return 0;
 
