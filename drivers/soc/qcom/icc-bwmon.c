@@ -661,6 +661,7 @@ static irqreturn_t bwmon_intr_thread(int irq, void *dev_id)
 	unsigned int irq_enable = 0;
 	struct dev_pm_opp *opp, *target_opp;
 	unsigned int bw_kbps, up_kbps, down_kbps, meas_kbps;
+	int ret;
 
 	bw_kbps = bwmon->target_kbps;
 	meas_kbps = bwmon->target_kbps;
@@ -697,6 +698,30 @@ static irqreturn_t bwmon_intr_thread(int irq, void *dev_id)
 	else
 		irq_enable = BWMON_IRQ_ENABLE_MASK;
 
+	if (bwmon->target_kbps != bwmon->current_kbps) {
+		ret = dev_pm_opp_set_opp(bwmon->dev, target_opp);
+		if (ret) {
+			unsigned int cur_irq_enable;
+
+			dev_warn_ratelimited(bwmon->dev,
+					     "Failed to set OPP for %u kBps: %d\n",
+					     bwmon->target_kbps, ret);
+			if (bwmon->current_kbps >= bwmon->max_bw_kbps)
+				cur_irq_enable = BIT(1);
+			else if (bwmon->current_kbps &&
+				 bwmon->current_kbps <= bwmon->min_bw_kbps)
+				cur_irq_enable = BIT(3);
+			else
+				cur_irq_enable = BWMON_IRQ_ENABLE_MASK;
+
+			bwmon_clear_counters(bwmon, false);
+			bwmon_clear_irq(bwmon);
+			bwmon_enable(bwmon, cur_irq_enable);
+			goto out;
+		}
+		bwmon->current_kbps = bwmon->target_kbps;
+	}
+
 	bwmon_set_threshold(bwmon, bwmon->regs[F_THRESHOLD_HIGH],
 			    up_kbps);
 	bwmon_set_threshold(bwmon, bwmon->regs[F_THRESHOLD_MED],
@@ -706,11 +731,6 @@ static irqreturn_t bwmon_intr_thread(int irq, void *dev_id)
 	bwmon_enable(bwmon, irq_enable);
 
 	trace_qcom_bwmon_update(dev_name(bwmon->dev), meas_kbps, up_kbps, down_kbps);
-	if (bwmon->target_kbps == bwmon->current_kbps)
-		goto out;
-
-	dev_pm_opp_set_opp(bwmon->dev, target_opp);
-	bwmon->current_kbps = bwmon->target_kbps;
 
 out:
 	dev_pm_opp_put(target_opp);
