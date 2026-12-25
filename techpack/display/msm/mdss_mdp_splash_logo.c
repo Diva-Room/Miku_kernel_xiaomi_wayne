@@ -130,7 +130,7 @@ static int mdss_mdp_splash_iommu_attach(struct msm_fb_data_type *mfd)
 {
 	struct mdss_overlay_private *mdp5_data = mfd_to_mdp5_data(mfd);
 	struct mdss_data_type *mdata = mdss_mdp_get_mdata();
-	int ret;
+	int ret, attr_ret;
 
 	/*
 	 * iommu dynamic attach for following conditions.
@@ -171,9 +171,12 @@ static int mdss_mdp_splash_iommu_attach(struct msm_fb_data_type *mfd)
 		mfd->splash_info.iommu_dynamic_attached = true;
 	}
 
-	ret = mdss_smmu_set_attribute(MDSS_IOMMU_DOMAIN_UNSECURE, EARLY_MAP, 0);
-	if (ret)
+	attr_ret = mdss_smmu_set_attribute(MDSS_IOMMU_DOMAIN_UNSECURE, EARLY_MAP, 0);
+	if (attr_ret) {
 		pr_err("mdss reset attribute failed for early map\n");
+		if (!ret)
+			ret = attr_ret;
+	}
 
 end:
 	mdata->handoff_pending = true;
