@@ -889,7 +889,7 @@ static bool check_ext_ctrls(struct v4l2_ext_controls *c, unsigned long ioctl)
 		 * Only when passed in through VIDIOC_G_CTRL and VIDIOC_S_CTRL
 		 * is it allowed for backwards compatibility.
 		 */
-		if (ioctl == VIDIOC_G_CTRL || ioctl == VIDIOC_S_CTRL)
+		if (ioctl != VIDIOC_G_CTRL && ioctl != VIDIOC_S_CTRL)
 			return false;
 		break;
 	case V4L2_CTRL_WHICH_DEF_VAL:
