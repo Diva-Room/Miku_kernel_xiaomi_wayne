@@ -2447,6 +2447,23 @@
 				<&rpmpd RPMPD_VDDCX>,
 				<&rpmpd RPMPD_VDDMX>;
 		power-domain-names = "mdss", "cx", "mx";
+
+		interconnects = <&mnoc MASTER_MDP_P0 RPM_ALWAYS_TAG
+				 &bimc SLAVE_EBI RPM_ALWAYS_TAG>,
+				<&mnoc MASTER_MDP_P1 RPM_ALWAYS_TAG
+				 &bimc SLAVE_EBI RPM_ALWAYS_TAG>,
+				<&mnoc MASTER_ROTATOR RPM_ALWAYS_TAG
+				 &bimc SLAVE_EBI RPM_ALWAYS_TAG>,
+				<&mnoc MASTER_MDP_P0 RPM_ALWAYS_TAG
+				 &bimc SLAVE_EBI RPM_ALWAYS_TAG>,
+				<&gnoc MASTER_APSS_PROC RPM_ALWAYS_TAG
+				 &mnoc_ahb SLAVE_DISPLAY_CFG RPM_ALWAYS_TAG>;
+		interconnect-names = "mdp0-mem",
+				     "mdp1-mem",
+				     "rotator-mem",
+				     "mdp-rt",
+				     "reg-bus";
+
 		qcom,mdss-pref-prim-intf = "dsi";
 
 		qcom,mdss-ab-factor = <1 1>;
@@ -2617,6 +2634,9 @@
 				<&rpmpd RPMPD_VDDCX>,
 				<&rpmpd RPMPD_VDDMX>;
 		power-domain-names = "mdss", "cx", "mx";
+		interconnects = <&mnoc MASTER_MDP_P0 RPM_ALWAYS_TAG
+				 &bimc SLAVE_EBI RPM_ALWAYS_TAG>;
+		interconnect-names = "dsi-mem";
 		vdda-1p2-supply = <&vreg_l2a_1p2>;
 		vdda-0p9-supply = <&vreg_l1a_0p875>;
 		ranges = <0x0c994000 0x0c994000 0x400
