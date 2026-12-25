@@ -32,6 +32,9 @@
 
 #include <linux/input/mt.h>
 #include <linux/interrupt.h>
+#ifdef CONFIG_TOUCHSCREEN_COMMON
+#include <linux/input/tp_common.h>
+#endif
 #include "synaptics_tcm_core.h"
 
 #define TYPE_B_PROTOCOL
@@ -779,6 +782,39 @@ static int touch_get_input_params(void)
  * input events to be reported, and register the input device with the input
  * subsystem.
  */
+#if defined(WAKEUP_GESTURE) && defined(CONFIG_TOUCHSCREEN_COMMON)
+static ssize_t double_tap_show(struct kobject *kobj,
+		struct kobj_attribute *attr, char *buf)
+{
+	if (!touch_hcd || !touch_hcd->tcm_hcd)
+		return -ENODEV;
+
+	return sprintf(buf, "%d\n",
+			READ_ONCE(touch_hcd->tcm_hcd->wakeup_gesture_enabled));
+}
+
+static ssize_t double_tap_store(struct kobject *kobj,
+		struct kobj_attribute *attr, const char *buf, size_t count)
+{
+	int rc, val;
+
+	if (!touch_hcd || !touch_hcd->tcm_hcd)
+		return -ENODEV;
+
+	rc = kstrtoint(buf, 10, &val);
+	if (rc)
+		return -EINVAL;
+
+	WRITE_ONCE(touch_hcd->tcm_hcd->wakeup_gesture_enabled, !!val);
+	return count;
+}
+
+static struct tp_common_ops double_tap_ops = {
+	.show = double_tap_show,
+	.store = double_tap_store,
+};
+#endif
+
 static int touch_set_input_dev(void)
 {
 	int retval;
@@ -810,6 +846,11 @@ static int touch_set_input_dev(void)
 #ifdef WAKEUP_GESTURE
 	set_bit(KEY_WAKEUP, touch_hcd->input_dev->keybit);
 	input_set_capability(touch_hcd->input_dev, EV_KEY, KEY_WAKEUP);
+#ifdef CONFIG_TOUCHSCREEN_COMMON
+	if (tp_common_set_double_tap_ops(&double_tap_ops) < 0)
+		LOGE(tcm_hcd->pdev->dev.parent,
+				"Failed to create double_tap node\n");
+#endif
 #endif
 
 	retval = touch_set_input_params();
