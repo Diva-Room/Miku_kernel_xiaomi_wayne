@@ -2472,7 +2472,7 @@ static int clk_osm_setup_irq(struct platform_device *pdev, struct clk_osm *c,
 	return rc;
 }
 
-static u32 find_voltage(struct clk_osm *c, unsigned long rate)
+static int find_voltage(struct clk_osm *c, unsigned long rate, u32 *uv)
 {
 	struct osm_entry *table = c->osm_table;
 	int entries = c->num_entries, i;
@@ -2480,7 +2480,8 @@ static u32 find_voltage(struct clk_osm *c, unsigned long rate)
 	for (i = 0; i < entries; i++) {
 		if (rate == table[i].frequency) {
 			/* OPP table voltages have units of mV */
-			return table[i].open_loop_volt * 1000;
+			*uv = table[i].open_loop_volt * 1000;
+			return 0;
 		}
 	}
 
@@ -2489,20 +2490,19 @@ static u32 find_voltage(struct clk_osm *c, unsigned long rate)
 
 static int add_opp(struct clk_osm *c, struct device *dev)
 {
-	unsigned long rate = 0;
-	u32 uv;
-	long rc;
-	int j = 0;
-	unsigned long min_rate = c->rate_max[0];
-	unsigned long max_rate =
-			c->rate_max[c->num_rate_max - 1];
+	unsigned long rate = 0, prev_rate = 0, last_rate = 0;
+	u32 uv = 0, last_uv = 0;
+	int j, rc, added = 0;
 
-	while (1) {
-		rate = c->rate_max[j++];
-		uv = find_voltage(c, rate);
-		if (uv <= 0) {
+	for (j = 0; j < c->num_rate_max; j++) {
+		rate = c->rate_max[j];
+		if (!rate || rate == prev_rate)
+			continue;
+
+		rc = find_voltage(c, rate, &uv);
+		if (rc || !uv) {
 			pr_warn("No voltage for %lu.\n", rate);
-			return -EINVAL;
+			return rc ? rc : -EINVAL;
 		}
 
 		rc = dev_pm_opp_add(dev, rate, uv);
@@ -2517,19 +2517,22 @@ static int add_opp(struct clk_osm *c, struct device *dev)
 		 * this information will be used by thermal mitigation and the
 		 * scheduler.
 		 */
-		if (rate == min_rate)
-			pr_info("Set OPP pair (%lu Hz, %d uv) on %s\n",
-				rate, uv, dev_name(dev));
+		if (!added)
+			pr_debug("Set OPP pair (%lu Hz, %u uv) on %s\n",
+				 rate, uv, dev_name(dev));
 
-		if (rate == max_rate && max_rate != min_rate) {
-			pr_info("Set OPP pair (%lu Hz, %d uv) on %s\n",
-				rate, uv, dev_name(dev));
-			break;
-		}
-
-		if (min_rate == max_rate)
-			break;
+		prev_rate = rate;
+		last_rate = rate;
+		last_uv = uv;
+		added++;
 	}
+
+	if (!added)
+		return -EINVAL;
+
+	if (added > 1)
+		pr_debug("Set OPP pair (%lu Hz, %u uv) on %s\n",
+			 last_rate, last_uv, dev_name(dev));
 
 	return 0;
 }
