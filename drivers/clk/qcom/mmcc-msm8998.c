@@ -2611,6 +2611,7 @@ static struct gdsc camss_cpp_gdsc = {
 	},
 	.parent = &camss_top_gdsc.pd,
 	.pwrsts = PWRSTS_OFF_ON,
+	.flags = HW_CTRL_TRIGGER,
 };
 
 static struct gdsc bimc_smmu_gdsc = {
