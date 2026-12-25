@@ -26,6 +26,9 @@
 #include <linux/of_platform.h>
 #include <linux/msm-bus.h>
 #include <linux/clk.h>
+#include <linux/clk/qcom.h>
+#include <linux/pm_domain.h>
+#include <linux/pm_runtime.h>
 #include "cam_soc_api.h"
 
 struct msm_cam_bus_pscale_data {
@@ -414,7 +417,7 @@ int msm_camera_set_clk_flags(struct clk *clk, unsigned long flags)
 
 	CDBG("clk : %pK, flags : %ld\n", clk, flags);
 
-	return clk_set_flags(clk, flags);
+	return 0;
 }
 EXPORT_SYMBOL(msm_camera_set_clk_flags);
 
@@ -537,10 +540,32 @@ int msm_camera_get_regulator_info(struct platform_device *pdev,
 		if (rc < 0) {
 			pr_err("Fail to fetch regulators: %d\n", i);
 			rc = -EINVAL;
-			goto err1;
+			goto err_pd;
 		}
 
 		CDBG("regulator-names[%d] = %s\n", i, tmp_reg[i].name);
+
+		if (of_property_match_string(of_node, "power-domain-names",
+					     tmp_reg[i].name) >= 0) {
+			if (pdev->dev.pm_domain) {
+				tmp_reg[i].pd_dev = &pdev->dev;
+				if (!pm_runtime_enabled(&pdev->dev))
+					pm_runtime_enable(&pdev->dev);
+			} else {
+				tmp_reg[i].pd_dev = dev_pm_domain_attach_by_name(
+					&pdev->dev, tmp_reg[i].name);
+				if (IS_ERR_OR_NULL(tmp_reg[i].pd_dev)) {
+					rc = IS_ERR(tmp_reg[i].pd_dev) ?
+						PTR_ERR(tmp_reg[i].pd_dev) : -EINVAL;
+					pr_err("Fail to attach power domain %s: %d\n",
+						tmp_reg[i].name, rc);
+					tmp_reg[i].pd_dev = NULL;
+					goto err_pd;
+				}
+				tmp_reg[i].pd_attached = true;
+			}
+			continue;
+		}
 
 		snprintf(prop_name, 32, "%s-supply", tmp_reg[i].name);
 
@@ -550,13 +575,13 @@ int msm_camera_get_regulator_info(struct platform_device *pdev,
 			if (IS_ERR(tmp_reg[i].vdd)) {
 				rc = -EINVAL;
 				pr_err("Fail to get regulator :%d\n", i);
-				goto err1;
+				goto err_pd;
 			}
 		} else {
 			pr_err("Regulator phandle not found :%s\n",
 				tmp_reg[i].name);
 			rc = -EINVAL;
-			goto err1;
+			goto err_pd;
 		}
 		CDBG("vdd ptr[%d] :%pK\n", i, tmp_reg[i].vdd);
 	}
@@ -566,7 +591,14 @@ int msm_camera_get_regulator_info(struct platform_device *pdev,
 
 	return 0;
 
-err1:
+err_pd:
+	while (--i >= 0) {
+		if (tmp_reg[i].pd_attached && tmp_reg[i].pd_dev) {
+			dev_pm_domain_detach(tmp_reg[i].pd_dev, true);
+			tmp_reg[i].pd_dev = NULL;
+			tmp_reg[i].pd_attached = false;
+		}
+	}
 	return rc;
 }
 EXPORT_SYMBOL(msm_camera_get_regulator_info);
@@ -587,7 +619,21 @@ int msm_camera_regulator_enable(struct msm_cam_regulator *vdd_info,
 	CDBG("cnt : %d\n", cnt);
 
 	for (i = 0; i < cnt; i++) {
-		if (tmp && !IS_ERR_OR_NULL(tmp->vdd)) {
+		if (tmp->pd_dev) {
+			if (enable) {
+				rc = pm_runtime_resume_and_get(tmp->pd_dev);
+				if (rc < 0) {
+					pr_err("pd enable failed %d (%s)\n",
+						i, tmp->name);
+					goto error;
+				}
+			} else {
+				rc = pm_runtime_put_sync(tmp->pd_dev);
+				if (rc < 0)
+					pr_err("pd disable failed %d (%s)\n",
+						i, tmp->name);
+			}
+		} else if (!IS_ERR_OR_NULL(tmp->vdd)) {
 			if (enable) {
 				rc = regulator_enable(tmp->vdd);
 				if (rc < 0) {
@@ -607,9 +653,11 @@ int msm_camera_regulator_enable(struct msm_cam_regulator *vdd_info,
 
 	return 0;
 error:
-	for (--i; i > 0; i--) {
+	for (--i; i >= 0; i--) {
 		--tmp;
-		if (!IS_ERR_OR_NULL(tmp->vdd))
+		if (tmp->pd_dev)
+			pm_runtime_put_sync(tmp->pd_dev);
+		else if (!IS_ERR_OR_NULL(tmp->vdd))
 			regulator_disable(tmp->vdd);
 	}
 	return rc;
@@ -630,11 +678,20 @@ int msm_camera_regulator_disable(struct msm_cam_regulator *vdd_info,
 	}
 
 	for (i = cnt; i > 0; i--) {
-		if (disable) {
-			rc = regulator_disable(tmp[i-1].vdd);
+		if (!disable)
+			continue;
+		if (tmp[i - 1].pd_dev) {
+			rc = pm_runtime_put_sync(tmp[i - 1].pd_dev);
+			if (rc < 0) {
+				pr_debug("%s: %s pd failed %d\n",
+					__func__, tmp[i - 1].name, i);
+				return rc;
+			}
+		} else if (!IS_ERR_OR_NULL(tmp[i - 1].vdd)) {
+			rc = regulator_disable(tmp[i - 1].vdd);
 			if (rc < 0) {
 				pr_debug("%s: %s failed %d\n",
-					__func__, tmp[i-1].name, i);
+					__func__, tmp[i - 1].name, i);
 				return rc;
 			}
 		}
@@ -659,7 +716,11 @@ int msm_camera_regulator_set_mode(struct msm_cam_regulator *vdd_info,
 	CDBG("cnt : %d\n", cnt);
 
 	for (i = 0; i < cnt; i++) {
-		if (tmp && !IS_ERR_OR_NULL(tmp->vdd)) {
+		if (tmp->pd_dev) {
+			tmp++;
+			continue;
+		}
+		if (!IS_ERR_OR_NULL(tmp->vdd)) {
 			CDBG("name : %s, enable : %d\n", tmp->name, mode);
 			if (mode) {
 				rc = regulator_set_mode(tmp->vdd,
@@ -692,6 +753,7 @@ EXPORT_SYMBOL(msm_camera_regulator_set_mode);
 void msm_camera_put_regulators(struct platform_device *pdev,
 	struct msm_cam_regulator **vdd_info, int cnt)
 {
+	struct msm_cam_regulator *regs;
 	int i;
 
 	if (!vdd_info || !*vdd_info) {
@@ -699,9 +761,15 @@ void msm_camera_put_regulators(struct platform_device *pdev,
 		return;
 	}
 
+	regs = *vdd_info;
 	for (i = cnt - 1; i >= 0; i--) {
-		if (vdd_info[i] && !IS_ERR_OR_NULL(vdd_info[i]->vdd))
-			CDBG("vdd ptr[%d] :%pK\n", i, vdd_info[i]->vdd);
+		if (regs[i].pd_attached && regs[i].pd_dev) {
+			dev_pm_domain_detach(regs[i].pd_dev, true);
+			regs[i].pd_dev = NULL;
+			regs[i].pd_attached = false;
+		} else if (!IS_ERR_OR_NULL(regs[i].vdd)) {
+			CDBG("vdd ptr[%d] :%pK\n", i, regs[i].vdd);
+		}
 	}
 
 	*vdd_info = NULL;
@@ -950,6 +1018,10 @@ uint32_t msm_camera_register_bus_client(struct platform_device *pdev,
 		}
 		bus_client = msm_bus_scale_register_client(pdata);
 		if (!bus_client) {
+			msm_bus_cl_clear_pdata(pdata);
+			g_cv[id].dyn_vote = false;
+			if (!msm_bus_scale_driver_ready())
+				return -EPROBE_DEFER;
 			pr_err("Unable to register bus client :%d\n", id);
 			return -EINVAL;
 		}

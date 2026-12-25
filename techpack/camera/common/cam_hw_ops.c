@@ -16,10 +16,20 @@
 #include <linux/module.h>
 #include <linux/msm-bus.h>
 #include <linux/msm-bus-board.h>
+#include <linux/of.h>
 #include <linux/of_platform.h>
 #include <linux/pm_opp.h>
-#include <linux/regulator/rpm-smd-regulator.h>
 #include "cam_hw_ops.h"
+
+enum rpm_regulator_voltage_corner {
+	RPM_REGULATOR_CORNER_NONE = 1,
+	RPM_REGULATOR_CORNER_RETENTION,
+	RPM_REGULATOR_CORNER_SVS_KRAIT,
+	RPM_REGULATOR_CORNER_SVS_SOC,
+	RPM_REGULATOR_CORNER_NORMAL,
+	RPM_REGULATOR_CORNER_TURBO,
+	RPM_REGULATOR_CORNER_SUPER_TURBO,
+};
 
 #ifdef CONFIG_CAM_AHB_DBG
 #define CDBG(fmt, args...) pr_err(fmt, ##args)
@@ -167,24 +177,28 @@ int cam_ahb_clk_init(struct platform_device *pdev)
 		.usecase = data.usecases,
 	};
 
-	data.ahb_client =
-		msm_bus_scale_register_client(data.pbus_data);
-	if (!data.ahb_client) {
-		pr_err("ahb vote registering failed\n");
-		rc = -EINVAL;
-		goto err5;
-	}
-
 	index = get_vector_index("suspend");
 	if (index < 0) {
 		pr_err("svs vector not supported\n");
 		rc = -EINVAL;
-		goto err6;
+		goto err5;
 	}
 
-	/* request for svs in init */
-	msm_bus_scale_client_update_request(data.ahb_client,
-		index);
+	data.ahb_client =
+		msm_bus_scale_register_client(data.pbus_data);
+	if (!data.ahb_client) {
+		if (!msm_bus_scale_driver_ready()) {
+			pr_debug("msm_bus not ready yet, deferring ahb vote registration\n");
+		} else {
+			pr_err("ahb vote registering failed\n");
+			rc = -EINVAL;
+			goto err5;
+		}
+	} else {
+		/* request for svs in init */
+		msm_bus_scale_client_update_request(data.ahb_client,
+			index);
+	}
 	data.ahb_clk_state = CAM_AHB_SUSPEND_VOTE;
 	data.probe_done = TRUE;
 	mutex_init(&data.lock);
@@ -194,8 +208,6 @@ int cam_ahb_clk_init(struct platform_device *pdev)
 		data.ahb_clk_state, data.probe_done);
 	return rc;
 
-err6:
-	msm_bus_scale_unregister_client(data.ahb_client);
 err5:
 	data.votes = NULL;
 err4:
@@ -218,6 +230,14 @@ static int cam_consolidate_ahb_vote(enum cam_ahb_clk_client id,
 
 	CDBG("dbg: id :%u, vote : 0x%x\n", id, vote);
 	mutex_lock(&data.lock);
+	if (!data.ahb_client && data.pbus_data) {
+		data.ahb_client = msm_bus_scale_register_client(data.pbus_data);
+		if (!data.ahb_client) {
+			pr_err("ahb vote lazy registering failed\n");
+			mutex_unlock(&data.lock);
+			return -EPROBE_DEFER;
+		}
+	}
 	data.clients[id].vote = vote;
 
 	if (vote == data.ahb_clk_state) {

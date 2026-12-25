@@ -16,8 +16,8 @@
 #include <linux/ktime.h>
 #include <linux/mutex.h>
 #include <soc/qcom/camera2.h>
-#include <soc/qcom/scm.h>
-#include "qseecom_kernel.h"
+#include <linux/firmware/qcom/qcom_scm.h>
+#include <misc/qseecom_kernel.h>
 #include "msm_camera_io_util.h"
 #include "msm_camera_tz_util.h"
 
@@ -188,34 +188,11 @@ uint32_t msm_camera_tz_region_to_hw_block(
 static uint32_t msm_camera_tz_get_tzbsp_status(uint32_t status_mask)
 {
 	if (msm_camera_tz_ctrl.tzbsp_status == 0) {
-		struct scm_desc desc = {
-			.arginfo = SCM_ARGS(0),
-		};
-		ktime_t startTime = ktime_get();
-
-		int32_t scmcall_status = scm_call2(
-			SCM_SIP_FNID(
-				MSM_CAMERA_TZ_SVC_CAMERASS_CALL_ID,
-				MSM_CAMERA_TZ_SVC_CAMERASS_SECURITY_STATUS),
-			&desc);
-		if (scmcall_status) {
-			CDBG("SCM call %s failed - %d\n",
-				msm_camera_tz_scm_call_name(
-				MSM_CAMERA_TZ_SVC_CAMERASS_SECURITY_STATUS),
-				scmcall_status);
-			msm_camera_tz_ctrl.tzbsp_status = 0xFFFFFFFF;
-		} else {
-			msm_camera_tz_ctrl.tzbsp_status = desc.ret[0];
-		}
-		CDBG("Done: status=0x%08X, - %lluus\n",
-		msm_camera_tz_ctrl.tzbsp_status,
-			ktime_us_delta(ktime_get(), startTime));
+		CDBG("SCM call %s unsupported in 5.10\n",
+			msm_camera_tz_scm_call_name(
+			MSM_CAMERA_TZ_SVC_CAMERASS_SECURITY_STATUS));
+		msm_camera_tz_ctrl.tzbsp_status = 0xFFFFFFFF;
 	}
-	if ((msm_camera_tz_ctrl.tzbsp_status != 0xFFFFFFFF) &&
-		(msm_camera_tz_ctrl.tzbsp_status & status_mask))
-		return MSM_CAMERA_TZ_TRUE;
-
-	/* TZBSP implementation is not available */
 	return MSM_CAMERA_TZ_FALSE;
 }
 
@@ -525,76 +502,11 @@ uint32_t msm_camera_tz_set_mode(uint32_t mode,
 static int32_t msm_camera_tz_tzbsp_reg_write_bulk(
 	enum msm_camera_tz_io_region_t region)
 {
-	int32_t rc = 0;
-	struct scm_desc desc = {0};
-	uint32_t *offsets = NULL;
-	uint32_t *data = NULL;
-	uint32_t index;
-	uint32_t buffer_size = 0;
-	ktime_t startTime = ktime_get();
-
-	if (msm_camera_tz_reg_ctrl.num_of_deffered_registers == 0 ||
-		msm_camera_tz_reg_ctrl.num_of_deffered_registers >
-			MSM_CAMERA_TZ_DEFERRED_SIZE) {
-		pr_err("%s:%d - Bad parameters\n",
-			__func__, __LINE__);
-		return -EINVAL;
-	}
-
-	buffer_size = sizeof(uint32_t) *
-		msm_camera_tz_reg_ctrl.num_of_deffered_registers;
-	offsets = kzalloc(buffer_size, GFP_KERNEL);
-	if (!offsets)
-		return -ENOMEM;
-
-	data = kzalloc(buffer_size, GFP_KERNEL);
-	if (!data) {
-		kfree(offsets);
-		return -ENOMEM;
-	}
-
-	for (index = 0;
-		index < msm_camera_tz_reg_ctrl.num_of_deffered_registers;
-		index++) {
-		offsets[index] =
-			msm_camera_tz_reg_ctrl.deferred_registers[index].offset;
-		data[index] =
-			msm_camera_tz_reg_ctrl.deferred_registers[index].data;
-	}
-
-	desc.arginfo = SCM_ARGS(6,
-		SCM_VAL, SCM_VAL, SCM_RO, SCM_VAL, SCM_RO, SCM_VAL);
-	desc.args[0] = region;
-	desc.args[1] = msm_camera_tz_reg_ctrl.num_of_deffered_registers;
-	desc.args[2] = SCM_BUFFER_PHYS(offsets);
-	desc.args[3] = buffer_size;
-	desc.args[4] = SCM_BUFFER_PHYS(data);
-	desc.args[5] = buffer_size;
-
-	dmac_flush_range(offsets, offsets +
-		msm_camera_tz_reg_ctrl.num_of_deffered_registers);
-	dmac_flush_range(data, data +
-		msm_camera_tz_reg_ctrl.num_of_deffered_registers);
-	rc = scm_call2(
-		SCM_SIP_FNID(
-			MSM_CAMERA_TZ_SVC_CAMERASS_CALL_ID,
+	CDBG("SCM call %s unsupported for region=%s in 5.10\n",
+		msm_camera_tz_scm_call_name(
 			MSM_CAMERA_TZ_SVC_CAMERASS_REG_WRITE_BULK),
-		&desc);
-	kfree(offsets);
-	kfree(data);
-	if (rc) {
-		CDBG("SCM call %s failed - %d\n",
-			msm_camera_tz_scm_call_name(
-				MSM_CAMERA_TZ_SVC_CAMERASS_REG_WRITE_BULK),
-			rc);
-	}
-
-	CDBG("Done: rc=%d, region=%s, num_of=%d - %lluus\n", rc,
-		msm_camera_tz_region_name(region),
-		msm_camera_tz_reg_ctrl.num_of_deffered_registers,
-		ktime_us_delta(ktime_get(), startTime));
-
-	return rc;
+		msm_camera_tz_region_name(region));
+	return -EOPNOTSUPP;
 }
 
 static void msm_camera_tz_flush_deferred(void)
@@ -643,32 +555,11 @@ static void msm_camera_tz_flush_deferred(void)
 static int32_t msm_camera_tz_tzbsp_reg_read(uint32_t offset, uint32_t *data,
 	enum msm_camera_tz_io_region_t region)
 {
-	ktime_t startTime = ktime_get();
-	struct scm_desc desc = {
-			.args[0] = region,
-			.args[1] = offset,
-			.arginfo = SCM_ARGS(2),
-	};
-
-	int32_t rc = scm_call2(
-		SCM_SIP_FNID(
-			MSM_CAMERA_TZ_SVC_CAMERASS_CALL_ID,
+	CDBG("SCM call %s unsupported for region=%s offset=0x%08X in 5.10\n",
+		msm_camera_tz_scm_call_name(
 			MSM_CAMERA_TZ_SVC_CAMERASS_REG_READ),
-		&desc);
-	if (rc)
-		CDBG("SCM call %s failed - %d\n",
-			msm_camera_tz_scm_call_name(
-				MSM_CAMERA_TZ_SVC_CAMERASS_REG_READ),
-			rc);
-	else
-		*data = desc.ret[0];
-
-	CDBG("Done: rc=%d, region=%s, offset=0x%08X, data=0x%08X - %lluus\n",
-		rc, msm_camera_tz_region_name(region),
-		offset, *data,
-		ktime_us_delta(ktime_get(), startTime));
-
-	return rc;
+		msm_camera_tz_region_name(region), offset);
+	return -EOPNOTSUPP;
 }
 
 uint32_t msm_camera_tz_r(void __iomem *base_addr, uint32_t offset,
@@ -695,31 +586,11 @@ uint32_t msm_camera_tz_r(void __iomem *base_addr, uint32_t offset,
 static int32_t msm_camera_tz_tzbsp_reg_write(uint32_t data, uint32_t offset,
 	enum msm_camera_tz_io_region_t region)
 {
-	ktime_t startTime = ktime_get();
-	struct scm_desc desc = {
-			.args[0] = region,
-			.args[1] = offset,
-			.args[2] = data,
-			.arginfo = SCM_ARGS(3),
-	};
-
-	int32_t rc = scm_call2(
-		SCM_SIP_FNID(
-			MSM_CAMERA_TZ_SVC_CAMERASS_CALL_ID,
+	CDBG("SCM call %s unsupported for region=%s offset=0x%08X in 5.10\n",
+		msm_camera_tz_scm_call_name(
 			MSM_CAMERA_TZ_SVC_CAMERASS_REG_WRITE),
-		&desc);
-	if (rc)
-		CDBG("SCM call %s failed - %d\n",
-			msm_camera_tz_scm_call_name(
-			MSM_CAMERA_TZ_SVC_CAMERASS_REG_WRITE),
-			rc);
-
-	CDBG("Done: rc=%d, region=%s, offset=0x%08X, data=0x%08X - %lluus\n",
-		rc, msm_camera_tz_region_name(region),
-		offset, data,
-		ktime_us_delta(ktime_get(), startTime));
-
-	return rc;
+		msm_camera_tz_region_name(region), offset);
+	return -EOPNOTSUPP;
 }
 
 static void msm_camera_tz_write(uint32_t data,
@@ -815,42 +686,11 @@ void msm_camera_tz_w_deferred(uint32_t data,
 static int32_t msm_camera_tz_tzbsp_reset_hw_block(uint32_t mask,
 	enum msm_camera_tz_io_region_t region)
 {
-	uint32_t status = -1;
-	ktime_t startTime = ktime_get();
-	struct scm_desc desc = {
-			.args[0] = region,
-			.args[1] = mask,
-			.arginfo = SCM_ARGS(2),
-	};
-
-	int32_t rc = scm_call2(
-		SCM_SIP_FNID(
-			MSM_CAMERA_TZ_SVC_CAMERASS_CALL_ID,
+	CDBG("SCM call %s unsupported for region=%s in 5.10\n",
+		msm_camera_tz_scm_call_name(
 			MSM_CAMERA_TZ_SVC_CAMERASS_RESET_HW_BLOCK),
-		&desc);
-	if (rc) {
-		CDBG("SCM call %s failed - %d\n",
-			msm_camera_tz_scm_call_name(
-				MSM_CAMERA_TZ_SVC_CAMERASS_RESET_HW_BLOCK),
-			rc);
-		status = rc;
-	} else {
-		status = desc.ret[0];
-		CDBG("SCM call returned: %d\n", status);
-		if (!status) {
-			/* To emulate success by wait_for_completion_timeout
-			 * the return value should be > 0
-			 */
-			status = 1;
-		}
-	}
-
-	CDBG("Done: staus=%d, region=%s - %lluus\n",
-		status,
-		msm_camera_tz_region_name(region),
-		ktime_us_delta(ktime_get(), startTime));
-
-	return status;
+		msm_camera_tz_region_name(region));
+	return -EOPNOTSUPP;
 }
 
 int32_t msm_camera_tz_reset_hw_block(

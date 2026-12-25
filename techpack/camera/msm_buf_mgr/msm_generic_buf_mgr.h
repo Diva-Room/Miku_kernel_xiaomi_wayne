@@ -15,6 +15,7 @@
 #define __MSM_BUF_GENERIC_MNGR_H__
 
 #include <linux/io.h>
+#include <linux/iosys-map.h>
 #include <linux/of.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
@@ -51,6 +52,7 @@ struct msm_buf_mngr_user_buf_cont_info {
 	struct msm_camera_user_buf_cont_t *paddr;
 	uint32_t cnt;
 	struct dma_buf *dmabuf;
+	struct iosys_map vmap;
 };
 
 /* kernel space functions*/

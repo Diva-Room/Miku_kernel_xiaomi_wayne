@@ -23,7 +23,7 @@
 #include <linux/atomic.h>
 #include <linux/wait.h>
 #include <linux/videodev2.h>
-#include <linux/msm_ion.h>
+#include <uapi/linux/msm_ion.h>
 #include <linux/iommu.h>
 #include <linux/platform_device.h>
 #include <media/v4l2-fh.h>
@@ -109,16 +109,20 @@ static int camera_v4l2_querycap(struct file *filep, void *fh,
 	return rc;
 }
 
-static int camera_v4l2_s_crop(struct file *filep, void *fh,
-	const struct v4l2_crop *crop)
+static int camera_v4l2_s_selection(struct file *filep, void *fh,
+	struct v4l2_selection *s)
 {
 	int rc = 0;
 	struct v4l2_event event;
 
+	if (s->target != V4L2_SEL_TGT_CROP)
+		return -EINVAL;
+
 	if (!msm_is_daemon_present())
 		return 0;
 
-	if (crop->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
+	if (s->type == V4L2_BUF_TYPE_VIDEO_CAPTURE ||
+		s->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
 
 		camera_pack_event(filep, MSM_CAMERA_SET_PARM,
 			MSM_CAMERA_PRIV_S_CROP, -1, &event);
@@ -133,16 +137,20 @@ static int camera_v4l2_s_crop(struct file *filep, void *fh,
 	return rc;
 }
 
-static int camera_v4l2_g_crop(struct file *filep, void *fh,
-	struct v4l2_crop *crop)
+static int camera_v4l2_g_selection(struct file *filep, void *fh,
+	struct v4l2_selection *s)
 {
 	int rc = 0;
 	struct v4l2_event event;
 
+	if (s->target != V4L2_SEL_TGT_CROP)
+		return -EINVAL;
+
 	if (!msm_is_daemon_present())
 		return 0;
 
-	if (crop->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
+	if (s->type == V4L2_BUF_TYPE_VIDEO_CAPTURE ||
+		s->type == V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) {
 		camera_pack_event(filep, MSM_CAMERA_GET_PARM,
 			MSM_CAMERA_PRIV_G_CROP, -1, &event);
 
@@ -265,7 +273,7 @@ static int camera_v4l2_qbuf(struct file *filep, void *fh,
 	if (WARN_ON(!session))
 		return -EIO;
 	mutex_lock(&sp->lock);
-	ret = vb2_qbuf(&sp->vb2_q, pb);
+	ret = vb2_qbuf(&sp->vb2_q, NULL, pb);
 	mutex_unlock(&sp->lock);
 	return ret;
 }
@@ -525,13 +533,85 @@ static long camera_v4l2_vidioc_private_ioctl(struct file *filep, void *fh,
 	return rc;
 }
 
+static int camera_v4l2_query_ext_ctrl(struct file *filep, void *fh,
+	struct v4l2_query_ext_ctrl *qec)
+{
+	void *efh = fh ?: filep->private_data;
+	struct v4l2_queryctrl qc = {
+		.id = qec->id,
+		.type = qec->type,
+	};
+	int rc;
+
+	rc = camera_v4l2_queryctrl(filep, efh, &qc);
+	if (rc)
+		return rc;
+
+	qec->type = qc.type;
+	qec->minimum = qc.minimum;
+	qec->maximum = qc.maximum;
+	qec->step = qc.step;
+	qec->default_value = qc.default_value;
+	qec->flags = qc.flags;
+	strscpy(qec->name, qc.name, sizeof(qec->name));
+	qec->elem_size = sizeof(s32);
+	qec->elems = 1;
+	return 0;
+}
+
+static int camera_v4l2_g_ext_ctrls(struct file *filep, void *fh,
+	struct v4l2_ext_controls *ctrls)
+{
+	void *efh = fh ?: filep->private_data;
+	unsigned int i;
+	int rc = 0;
+
+	for (i = 0; i < ctrls->count; i++) {
+		struct v4l2_control ctrl = {
+			.id = ctrls->controls[i].id,
+			.value = ctrls->controls[i].value,
+		};
+
+		rc = camera_v4l2_g_ctrl(filep, efh, &ctrl);
+		if (rc) {
+			ctrls->error_idx = i;
+			break;
+		}
+		ctrls->controls[i].value = ctrl.value;
+	}
+	return rc;
+}
+
+static int camera_v4l2_s_ext_ctrls(struct file *filep, void *fh,
+	struct v4l2_ext_controls *ctrls)
+{
+	void *efh = fh ?: filep->private_data;
+	unsigned int i;
+	int rc = 0;
+
+	for (i = 0; i < ctrls->count; i++) {
+		struct v4l2_control ctrl = {
+			.id = ctrls->controls[i].id,
+			.value = ctrls->controls[i].value,
+		};
+
+		rc = camera_v4l2_s_ctrl(filep, efh, &ctrl);
+		if (rc) {
+			ctrls->error_idx = i;
+			break;
+		}
+		ctrls->controls[i].value = ctrl.value;
+	}
+	return rc;
+}
+
 static const struct v4l2_ioctl_ops camera_v4l2_ioctl_ops = {
 	.vidioc_querycap = camera_v4l2_querycap,
-	.vidioc_s_crop = camera_v4l2_s_crop,
-	.vidioc_g_crop = camera_v4l2_g_crop,
-	.vidioc_queryctrl = camera_v4l2_queryctrl,
-	.vidioc_g_ctrl = camera_v4l2_g_ctrl,
-	.vidioc_s_ctrl = camera_v4l2_s_ctrl,
+	.vidioc_s_selection = camera_v4l2_s_selection,
+	.vidioc_g_selection = camera_v4l2_g_selection,
+	.vidioc_query_ext_ctrl = camera_v4l2_query_ext_ctrl,
+	.vidioc_g_ext_ctrls = camera_v4l2_g_ext_ctrls,
+	.vidioc_s_ext_ctrls = camera_v4l2_s_ext_ctrls,
 	.vidioc_reqbufs = camera_v4l2_reqbufs,
 	.vidioc_querybuf = camera_v4l2_querybuf,
 	.vidioc_qbuf = camera_v4l2_qbuf,
@@ -573,7 +653,7 @@ static int camera_v4l2_fh_open(struct file *filep)
 	mutex_init(&sp->lock);
 
 	v4l2_fh_init(&sp->fh, pvdev->vdev);
-	v4l2_fh_add(&sp->fh);
+	v4l2_fh_add(&sp->fh, filep);
 
 	return 0;
 }
@@ -583,10 +663,10 @@ static int camera_v4l2_fh_release(struct file *filep)
 	struct camera_v4l2_private *sp = fh_to_private(filep->private_data);
 
 	if (sp) {
-		v4l2_fh_del(&sp->fh);
+		v4l2_fh_del(&sp->fh, filep);
 		v4l2_fh_exit(&sp->fh);
 		mutex_destroy(&sp->lock);
-		kzfree(sp);
+		kfree_sensitive(sp);
 	}
 
 	return 0;
@@ -608,7 +688,7 @@ static int camera_v4l2_vb2_q_init(struct file *filep)
 	}
 	q->lock = kzalloc(sizeof(struct mutex), GFP_KERNEL);
 	if (!q->lock) {
-		kzfree(q->drv_priv);
+		kfree_sensitive(q->drv_priv);
 		return -ENOMEM;
 	}
 	mutex_init(q->lock);
@@ -628,11 +708,11 @@ static void camera_v4l2_vb2_q_release(struct file *filep)
 {
 	struct camera_v4l2_private *sp = filep->private_data;
 
-	kzfree(sp->vb2_q.drv_priv);
+	kfree_sensitive(sp->vb2_q.drv_priv);
 	mutex_lock(&sp->lock);
 	vb2_queue_release(&sp->vb2_q);
 	mutex_destroy(sp->vb2_q.lock);
-	kzfree(sp->vb2_q.lock);
+	kfree_sensitive(sp->vb2_q.lock);
 	mutex_unlock(&sp->lock);
 }
 
@@ -920,7 +1000,7 @@ int camera_init_v4l2(struct device *dev, unsigned int *session)
 		goto mdev_fail;
 	}
 	media_device_init(v4l2_dev->mdev);
-	strlcpy(v4l2_dev->mdev->model, MSM_CAMERA_NAME,
+	strscpy(v4l2_dev->mdev->model, MSM_CAMERA_NAME,
 			sizeof(v4l2_dev->mdev->model));
 
 	v4l2_dev->mdev->dev = dev;
@@ -942,15 +1022,16 @@ int camera_init_v4l2(struct device *dev, unsigned int *session)
 	if (WARN_ON(rc < 0))
 		goto register_fail;
 
-	strlcpy(pvdev->vdev->name, "msm-sensor", sizeof(pvdev->vdev->name));
+	strscpy(pvdev->vdev->name, "msm-sensor", sizeof(pvdev->vdev->name));
 	pvdev->vdev->release  = video_device_release;
 	pvdev->vdev->fops     = &camera_v4l2_fops;
 	pvdev->vdev->ioctl_ops = &camera_v4l2_ioctl_ops;
 	pvdev->vdev->minor     = -1;
-	pvdev->vdev->vfl_type  = VFL_TYPE_GRABBER;
-	pvdev->vdev->device_caps = V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_STREAMING;
+	pvdev->vdev->vfl_type  = VFL_TYPE_VIDEO;
+	pvdev->vdev->device_caps = V4L2_CAP_VIDEO_CAPTURE |
+		V4L2_CAP_VIDEO_CAPTURE_MPLANE | V4L2_CAP_STREAMING;
 	rc = video_register_device(pvdev->vdev,
-		VFL_TYPE_GRABBER, -1);
+		VFL_TYPE_VIDEO, -1);
 	if (WARN_ON(rc < 0))
 		goto video_register_fail;
 #if defined(CONFIG_MEDIA_CONTROLLER)
@@ -973,7 +1054,7 @@ register_fail:
 entity_fail:
 	media_device_unregister(v4l2_dev->mdev);
 media_fail:
-	kzfree(v4l2_dev->mdev);
+	kfree_sensitive(v4l2_dev->mdev);
 mdev_fail:
 #endif
 	kfree(v4l2_dev);

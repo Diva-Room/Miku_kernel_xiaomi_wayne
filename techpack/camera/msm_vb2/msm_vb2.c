@@ -222,9 +222,8 @@ struct vb2_ops *msm_vb2_get_q_ops(void)
 	return &msm_vb2_get_q_op;
 }
 
-static void *msm_vb2_dma_contig_get_userptr(struct device *alloc_ctx,
-	unsigned long vaddr, unsigned long size,
-	enum dma_data_direction dma_dir)
+static void *msm_vb2_dma_contig_get_userptr(struct vb2_buffer *vb,
+	struct device *alloc_ctx, unsigned long vaddr, unsigned long size)
 {
 	struct msm_vb2_private_data *priv;
 
@@ -239,7 +238,7 @@ static void *msm_vb2_dma_contig_get_userptr(struct device *alloc_ctx,
 
 static void msm_vb2_dma_contig_put_userptr(void *buf_priv)
 {
-	kzfree(buf_priv);
+	kfree_sensitive(buf_priv);
 }
 
 static struct vb2_mem_ops msm_vb2_get_q_mem_op = {
@@ -408,7 +407,7 @@ static int msm_vb2_put_buf(struct vb2_v4l2_buffer *vb, int session_id,
 
 static int msm_vb2_buf_done(struct vb2_v4l2_buffer *vb, int session_id,
 				unsigned int stream_id, uint32_t sequence,
-				struct timeval *ts, uint32_t buf_type,
+				struct __kernel_old_timeval *ts, uint32_t buf_type,
 				enum vb2_buffer_state state)
 {
 	unsigned long flags, rl_flags;
@@ -473,7 +472,7 @@ static int msm_vb2_buf_done(struct vb2_v4l2_buffer *vb, int session_id,
 
 static int msm_vb2_buf_error(struct vb2_v4l2_buffer *vb, int session_id,
 				unsigned int stream_id, uint32_t sequence,
-				struct timeval *ts, uint32_t buf_type)
+				struct __kernel_old_timeval *ts, uint32_t buf_type)
 {
 	unsigned long flags, rl_flags;
 	struct msm_vb2_buffer *msm_vb2;

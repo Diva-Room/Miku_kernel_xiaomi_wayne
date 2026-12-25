@@ -26,6 +26,13 @@
 #include <linux/reset.h>
 #include <soc/qcom/camera2.h>
 
+#ifndef CLKFLAG_NORETAIN_PERIPH
+#define CLKFLAG_NORETAIN_PERIPH 0
+#endif
+#ifndef CLKFLAG_NORETAIN_MEM
+#define CLKFLAG_NORETAIN_MEM 0
+#endif
+
 enum cam_bus_client {
 	CAM_BUS_CLIENT_VFE,
 	CAM_BUS_CLIENT_CPP,
@@ -40,6 +47,8 @@ enum cam_bus_client {
 struct msm_cam_regulator {
 	const char *name;
 	struct regulator *vdd;
+	struct device *pd_dev;
+	bool pd_attached;
 };
 
 /**

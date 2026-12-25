@@ -80,11 +80,11 @@ struct msm_sd_req_vb2_q {
 	int (*put_buf)(struct vb2_v4l2_buffer *vb2_buf, int session_id,
 		unsigned int stream_id);
 	int (*buf_done)(struct vb2_v4l2_buffer *vb2_v4l2_buf, int session_id,
-		unsigned int stream_id, uint32_t sequence, struct timeval *ts,
+		unsigned int stream_id, uint32_t sequence, struct __kernel_old_timeval *ts,
 		uint32_t reserved, enum vb2_buffer_state state);
 	int (*flush_buf)(int session_id, unsigned int stream_id);
 	int (*buf_error)(struct vb2_v4l2_buffer *vb2_v4l2_buf, int session_id,
-		unsigned int stream_id, uint32_t sequence, struct timeval *ts,
+		unsigned int stream_id, uint32_t sequence, struct __kernel_old_timeval *ts,
 		uint32_t reserved);
 };
 

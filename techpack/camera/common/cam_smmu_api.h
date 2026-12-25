@@ -16,14 +16,13 @@
 #include <linux/dma-direction.h>
 #include <linux/module.h>
 #include <linux/dma-buf.h>
-#include <asm/dma-iommu.h>
 #include <linux/dma-direction.h>
 #include <linux/of_platform.h>
 #include <linux/iommu.h>
 #include <linux/random.h>
 #include <linux/spinlock_types.h>
 #include <linux/mutex.h>
-#include <linux/msm_ion.h>
+#include <uapi/linux/msm_ion.h>
 
 
 /*
@@ -75,6 +74,10 @@ int cam_smmu_get_handle(char *identifier, int *handle_ptr);
  * @data             : Value of attribute
  * @return Status of operation. Negative in case of error. Zero otherwise.
  */
+#ifndef DOMAIN_ATTR_FAULT_MODEL_NO_STALL
+#define DOMAIN_ATTR_FAULT_MODEL_NO_STALL 0
+#endif
+
 int cam_smmu_set_attr(int handle, uint32_t flags, int32_t *data);
 
 

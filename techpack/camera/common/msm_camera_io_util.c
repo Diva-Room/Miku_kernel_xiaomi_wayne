@@ -15,6 +15,8 @@
 #include <linux/clk.h>
 #include <linux/gpio.h>
 #include <linux/regulator/consumer.h>
+#include <linux/pm_domain.h>
+#include <linux/pm_runtime.h>
 #include <linux/io.h>
 #include <linux/err.h>
 #include <soc/qcom/camera2.h>
@@ -397,6 +399,13 @@ cam_clk_get_err:
 	return rc;
 }
 
+static inline bool msm_camera_vreg_is_pd(struct device *dev, const char *name)
+{
+	return dev && dev->of_node && name &&
+	       of_property_match_string(dev->of_node,
+					"power-domain-names", name) >= 0;
+}
+
 int msm_camera_config_vreg(struct device *dev, struct camera_vreg_t *cam_vreg,
 		int num_vreg, enum msm_camera_vreg_name_t *vreg_seq,
 		int num_vreg_seq, struct regulator **reg_ptr, int config)
@@ -427,6 +436,27 @@ int msm_camera_config_vreg(struct device *dev, struct camera_vreg_t *cam_vreg,
 			} else
 				j = i;
 			curr_vreg = &cam_vreg[j];
+			if (msm_camera_vreg_is_pd(dev, curr_vreg->reg_name)) {
+				struct device *pd_dev;
+
+				if (dev->pm_domain) {
+					pd_dev = dev;
+					if (!pm_runtime_enabled(dev))
+						pm_runtime_enable(dev);
+				} else {
+					pd_dev = dev_pm_domain_attach_by_name(
+						dev, curr_vreg->reg_name);
+					if (IS_ERR_OR_NULL(pd_dev)) {
+						pr_err("%s: %s pd attach failed\n",
+							__func__,
+							curr_vreg->reg_name);
+						reg_ptr[j] = NULL;
+						goto vreg_get_fail;
+					}
+				}
+				reg_ptr[j] = (struct regulator *)pd_dev;
+				continue;
+			}
 			reg_ptr[j] = regulator_get(dev,
 				curr_vreg->reg_name);
 			if (IS_ERR_OR_NULL(reg_ptr[j])) {
@@ -471,6 +501,16 @@ int msm_camera_config_vreg(struct device *dev, struct camera_vreg_t *cam_vreg,
 			} else
 				j = i;
 			curr_vreg = &cam_vreg[j];
+			if (reg_ptr[j] &&
+			    msm_camera_vreg_is_pd(dev, curr_vreg->reg_name)) {
+				struct device *pd_dev =
+					(struct device *)reg_ptr[j];
+
+				if (pd_dev != dev)
+					dev_pm_domain_detach(pd_dev, true);
+				reg_ptr[j] = NULL;
+				continue;
+			}
 			if (reg_ptr[j]) {
 				if (regulator_count_voltages(reg_ptr[j]) > 0) {
 					if (curr_vreg->op_mode >= 0) {
@@ -489,17 +529,25 @@ int msm_camera_config_vreg(struct device *dev, struct camera_vreg_t *cam_vreg,
 	return 0;
 
 vreg_unconfig:
-if (regulator_count_voltages(reg_ptr[j]) > 0)
-	regulator_set_load(reg_ptr[j], 0);
+if (reg_ptr[j] && msm_camera_vreg_is_pd(dev, curr_vreg->reg_name)) {
+	struct device *pd_dev = (struct device *)reg_ptr[j];
+
+	if (pd_dev != dev)
+		dev_pm_domain_detach(pd_dev, true);
+	reg_ptr[j] = NULL;
+} else if (reg_ptr[j]) {
+	if (regulator_count_voltages(reg_ptr[j]) > 0)
+		regulator_set_load(reg_ptr[j], 0);
 
 vreg_set_opt_mode_fail:
-if (regulator_count_voltages(reg_ptr[j]) > 0)
-	regulator_set_voltage(reg_ptr[j], 0,
-		curr_vreg->max_voltage);
+	if (regulator_count_voltages(reg_ptr[j]) > 0)
+		regulator_set_voltage(reg_ptr[j], 0,
+			curr_vreg->max_voltage);
 
 vreg_set_voltage_fail:
 	regulator_put(reg_ptr[j]);
 	reg_ptr[j] = NULL;
+}
 
 vreg_get_fail:
 	for (i--; i >= 0; i--) {
@@ -541,11 +589,21 @@ int msm_camera_enable_vreg(struct device *dev, struct camera_vreg_t *cam_vreg,
 					__func__, cam_vreg[j].reg_name);
 				goto disable_vreg;
 			}
-			rc = regulator_enable(reg_ptr[j]);
-			if (rc < 0) {
-				pr_err("%s: %s enable failed\n",
-					__func__, cam_vreg[j].reg_name);
-				goto disable_vreg;
+			if (msm_camera_vreg_is_pd(dev, cam_vreg[j].reg_name)) {
+				rc = pm_runtime_resume_and_get(
+					(struct device *)reg_ptr[j]);
+				if (rc < 0) {
+					pr_err("%s: %s pd enable failed\n",
+						__func__, cam_vreg[j].reg_name);
+					goto disable_vreg;
+				}
+			} else {
+				rc = regulator_enable(reg_ptr[j]);
+				if (rc < 0) {
+					pr_err("%s: %s enable failed\n",
+						__func__, cam_vreg[j].reg_name);
+					goto disable_vreg;
+				}
 			}
 			if (cam_vreg[j].delay > 20)
 				msleep(cam_vreg[j].delay);
@@ -562,7 +620,12 @@ int msm_camera_enable_vreg(struct device *dev, struct camera_vreg_t *cam_vreg,
 			} else
 				j = i;
 			if (reg_ptr[j]) {
-				regulator_disable(reg_ptr[j]);
+				if (msm_camera_vreg_is_pd(dev,
+						cam_vreg[j].reg_name))
+					pm_runtime_put_sync(
+						(struct device *)reg_ptr[j]);
+				else
+					regulator_disable(reg_ptr[j]);
 				if (cam_vreg[j].delay > 20)
 					msleep(cam_vreg[j].delay);
 				else if (cam_vreg[j].delay)
@@ -582,10 +645,16 @@ disable_vreg:
 				continue;
 		} else
 			j = i;
+		if (msm_camera_vreg_is_pd(dev, cam_vreg[j].reg_name)) {
+			if (reg_ptr[j])
+				pm_runtime_put_sync(
+					(struct device *)reg_ptr[j]);
+		} else {
 #ifdef CONFIG_MACH_LONGCHEER
-		if (reg_ptr[j] != NULL)
+			if (reg_ptr[j] != NULL)
 #endif
-		regulator_disable(reg_ptr[j]);
+			regulator_disable(reg_ptr[j]);
+		}
 		if (cam_vreg[j].delay > 20)
 			msleep(cam_vreg[j].delay);
 		else if (cam_vreg[j].delay)
@@ -750,7 +819,7 @@ vreg_get_fail:
 	return -ENODEV;
 }
 
-int msm_camera_request_gpio_table(struct gpio *gpio_tbl, uint8_t size,
+int msm_camera_request_gpio_table(struct msm_cam_gpio *gpio_tbl, uint8_t size,
 	int gpio_en)
 {
 	int rc = 0, i = 0, err = 0;
@@ -780,7 +849,8 @@ int msm_camera_request_gpio_table(struct gpio *gpio_tbl, uint8_t size,
 			}
 		}
 	} else {
-		gpio_free_array(gpio_tbl, size);
+		for (i = 0; i < size; i++)
+			gpio_free(gpio_tbl[i].gpio);
 	}
 	return rc;
 }

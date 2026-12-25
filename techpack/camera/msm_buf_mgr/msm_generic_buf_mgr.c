@@ -227,7 +227,7 @@ static int32_t msm_generic_buf_mngr_flush(
 	unsigned long flags;
 	struct msm_get_bufs *bufs, *save;
 	int32_t ret = -EINVAL;
-	struct timeval ts;
+	struct __kernel_old_timeval ts;
 
 	spin_lock_irqsave(&buf_mngr_dev->buf_q_spinlock, flags);
 	/*
@@ -285,9 +285,8 @@ static void msm_buf_mngr_contq_listdel(struct msm_buf_mngr_device *dev,
 		if ((cont_bufs->sessid == session) &&
 		(cont_bufs->strid == stream)) {
 			if (cnt == 1 && unmap) {
-				/* dma_buf_vunmap ignored vaddr(2nd argument) */
-				dma_buf_vunmap(cont_bufs->dmabuf,
-					cont_bufs->paddr);
+				dma_buf_vunmap_unlocked(cont_bufs->dmabuf,
+					&cont_bufs->vmap);
 				rc = dma_buf_end_cpu_access(cont_bufs->dmabuf,
 					DMA_BIDIRECTIONAL);
 				if (rc) {
@@ -360,7 +359,8 @@ static int msm_buf_mngr_handle_cont_cmd(struct msm_buf_mngr_device *dev,
 {
 	int rc = 0, i = 0;
 	struct dma_buf *dmabuf = NULL;
-	struct msm_camera_user_buf_cont_t *iaddr, *temp_addr;
+	struct iosys_map vmap = IOSYS_MAP_INIT_VADDR(NULL);
+	struct msm_camera_user_buf_cont_t *iaddr = NULL, *temp_addr;
 	struct msm_buf_mngr_user_buf_cont_info *new_entry, *bufs, *save;
 	size_t size;
 
@@ -417,12 +417,13 @@ static int msm_buf_mngr_handle_cont_cmd(struct msm_buf_mngr_device *dev,
 			pr_err("dma begin access failed rc=%d\n", rc);
 			return rc;
 		}
-		iaddr = dma_buf_vmap(dmabuf);
-		if (IS_ERR_OR_NULL(iaddr)) {
-			pr_err("dma_buf_vmap failed\n");
+		rc = dma_buf_vmap_unlocked(dmabuf, &vmap);
+		if (rc || iosys_map_is_null(&vmap)) {
+			pr_err("dma_buf_vmap_unlocked failed\n");
 			rc = -EINVAL;
 			goto free_ion_handle;
 		}
+		iaddr = vmap.vaddr;
 		for (i = 0; i < cont_cmd->cnt; i++) {
 			temp_addr = iaddr + i;
 			if (temp_addr->buf_cnt >
@@ -446,6 +447,7 @@ static int msm_buf_mngr_handle_cont_cmd(struct msm_buf_mngr_device *dev,
 			new_entry->index = i;
 			new_entry->main_fd = cont_cmd->cont_fd;
 			new_entry->dmabuf = dmabuf;
+			new_entry->vmap = vmap;
 			new_entry->cnt = cont_cmd->cnt;
 			new_entry->paddr = temp_addr;
 			list_add_tail(&new_entry->entry, &dev->cont_qhead);
@@ -461,6 +463,9 @@ static int msm_buf_mngr_handle_cont_cmd(struct msm_buf_mngr_device *dev,
 			rc = -EINVAL;
 		}
 		goto end;
+	} else {
+		rc = -EINVAL;
+		goto end;
 	}
 
 free_list:
@@ -471,7 +476,7 @@ free_list:
 		}
 	}
 	// ion_unmap_kernel(dev->ion_client, ion_handle);
-	dma_buf_vunmap(dmabuf, iaddr);
+	dma_buf_vunmap_unlocked(dmabuf, &vmap);
 	rc = dma_buf_end_cpu_access(dmabuf, DMA_BIDIRECTIONAL);
 	if (rc) {
 		pr_err("Failed in end cpu access, dmabuf=%pK\n", dmabuf);
@@ -948,3 +953,4 @@ module_init(msm_buf_mngr_init);
 module_exit(msm_buf_mngr_exit);
 MODULE_DESCRIPTION("MSM Buffer Manager");
 MODULE_LICENSE("GPL v2");
+MODULE_IMPORT_NS("DMA_BUF");
