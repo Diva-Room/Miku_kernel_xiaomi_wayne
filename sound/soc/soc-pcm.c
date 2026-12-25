@@ -1167,7 +1167,8 @@ static int soc_pcm_hw_clean(struct snd_soc_pcm_runtime *rtd,
 	}
 
 	/* run the stream event */
-	snd_soc_dapm_stream_stop(rtd, substream->stream);
+	if (!rtd->dai_link->dynamic && !rtd->dai_link->no_pcm)
+		snd_soc_dapm_stream_stop(rtd, substream->stream);
 
 	/* free any machine hw params */
 	snd_soc_link_hw_free(substream, rollback);
