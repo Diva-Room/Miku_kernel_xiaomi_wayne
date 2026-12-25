@@ -587,7 +587,7 @@ static void dwc3_qcom_set_role_notifier(struct dwc3 *dwc, enum usb_role next_rol
 		dwc3_gadget_vbus_disconnect(dwc);
 
 	pm_runtime_mark_last_busy(qcom->dev);
-	pm_runtime_put_sync(qcom->dev);
+	pm_runtime_put_autosuspend(qcom->dev);
 
 	/*
 	 * Current role changes via usb_role_switch_set_role callback protected
@@ -733,6 +733,11 @@ static int dwc3_qcom_probe(struct platform_device *pdev)
 	device_init_wakeup(&pdev->dev, wakeup_source);
 
 	qcom->is_suspended = false;
+
+	if (device_property_read_bool(dev, "usb-role-switch")) {
+		pm_runtime_mark_last_busy(dev);
+		pm_runtime_allow(dev);
+	}
 
 	return 0;
 
