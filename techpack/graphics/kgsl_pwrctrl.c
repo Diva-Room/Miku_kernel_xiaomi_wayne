@@ -2442,10 +2442,25 @@ static int kgsl_pwrctrl_enable(struct kgsl_device *device)
 
 	kgsl_pwrctrl_pwrlevel_change(device, level);
 
+	/*
+	 * kgsl_pwrctrl_disable() clears the active OPP on slumber. If level
+	 * already equals active_pwrlevel, kgsl_pwrctrl_pwrlevel_change()
+	 * returns early, so restore the OPP before enabling the GX power rail.
+	 */
+	if (!gmu_core_gpmu_isenabled(device) && pwr->pwrlevels[0].opp &&
+			device->ftbl->gpu_clock_set) {
+		status = device->ftbl->gpu_clock_set(device, pwr->active_pwrlevel);
+		if (status)
+			return status;
+	}
+
 	/* Order pwrrail/clk sequence based upon platform */
 	status = kgsl_pwrctrl_pwrrail(device, true);
-	if (status)
+	if (status) {
+		if (!gmu_core_gpmu_isenabled(device) && pwr->pwrlevels[0].opp)
+			dev_pm_opp_set_opp(&device->pdev->dev, NULL);
 		return status;
+	}
 	kgsl_pwrctrl_clk(device, true, KGSL_STATE_ACTIVE);
 	kgsl_pwrctrl_axi(device, true);
 
