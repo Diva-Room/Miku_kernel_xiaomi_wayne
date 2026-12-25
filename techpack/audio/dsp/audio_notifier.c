@@ -159,6 +159,9 @@ static int audio_notifer_reg_service(int service, int domain)
 		handle = audio_ssr_register(
 			service_data[service][domain].domain_id,
 			service_data[service][domain].nb);
+		if (!IS_ERR_OR_NULL(handle) &&
+		    audio_ssr_is_running(service_data[service][domain].domain_id))
+			curr_state = AUDIO_NOTIFIER_SERVICE_UP;
 		break;
 	case AUDIO_NOTIFIER_PDR_SERVICE:
 		handle = audio_pdr_service_register(
@@ -271,10 +274,12 @@ static int audio_notifer_reg_client_service(struct client_data *client_data,
 		service_data[service][domain].state);
 
 	/*
-	 * PDR registration returns current state
-	 * Force callback of client with current state for PDR
+	 * PDR registration returns current state, and an already-running SSR
+	 * remoteproc will not emit an initial power-up event after probe.
+	 * Replay the current state to the newly registered client.
 	 */
-	if (client_data->service == AUDIO_NOTIFIER_PDR_SERVICE) {
+	if (client_data->service == AUDIO_NOTIFIER_PDR_SERVICE ||
+	    service_data[service][domain].state == AUDIO_NOTIFIER_SERVICE_UP) {
 		data.service = service;
 		data.domain = domain;
 		(void)client_data->nb->notifier_call(client_data->nb,

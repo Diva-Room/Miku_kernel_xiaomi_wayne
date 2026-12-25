@@ -38,6 +38,7 @@ void *audio_ssr_register(int domain_id, struct notifier_block *nb);
  *          Failure: Error code
  */
 int audio_ssr_deregister(void *handle, struct notifier_block *nb);
+bool audio_ssr_is_running(int domain_id);
 
 
 /*
@@ -59,6 +60,11 @@ static inline void *audio_ssr_register(int domain_id,
 static inline int audio_ssr_deregister(void *handle, struct notifier_block *nb)
 {
 	return 0;
+}
+
+static inline bool audio_ssr_is_running(int domain_id)
+{
+	return false;
 }
 
 static inline void audio_ssr_send_nmi(void *ssr_cb_data)
