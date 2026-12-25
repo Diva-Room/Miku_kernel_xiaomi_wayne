@@ -149,7 +149,8 @@ static int gdsc_toggle_logic(struct gdsc *sc, enum gdsc_status status,
 {
 	int ret;
 
-	if (status == GDSC_ON && sc->rsupply) {
+	if (status == GDSC_ON && sc->rsupply &&
+	    !(sc->flags & GDSC_SUPPLY_BEFORE_ENABLE)) {
 		ret = regulator_enable(sc->rsupply);
 		if (ret < 0)
 			return ret;
@@ -197,7 +198,8 @@ static int gdsc_toggle_logic(struct gdsc *sc, enum gdsc_status status,
 			return ret;
 	}
 
-	if (!ret && status == GDSC_OFF && sc->rsupply) {
+	if (!ret && status == GDSC_OFF && sc->rsupply &&
+	    !(sc->flags & GDSC_SUPPLY_BEFORE_ENABLE)) {
 		ret = regulator_disable(sc->rsupply);
 		if (ret < 0)
 			return ret;
@@ -206,7 +208,8 @@ static int gdsc_toggle_logic(struct gdsc *sc, enum gdsc_status status,
 	return ret;
 
 err_disable_supply:
-	if (status == GDSC_ON && sc->rsupply)
+	if (status == GDSC_ON && sc->rsupply &&
+	    !(sc->flags & GDSC_SUPPLY_BEFORE_ENABLE))
 		regulator_disable(sc->rsupply);
 
 	return ret;
@@ -290,6 +293,12 @@ static int gdsc_enable(struct generic_pm_domain *domain)
 	if (sc->pwrsts == PWRSTS_ON)
 		return gdsc_deassert_reset(sc);
 
+	if (sc->rsupply && (sc->flags & GDSC_SUPPLY_BEFORE_ENABLE)) {
+		ret = regulator_enable(sc->rsupply);
+		if (ret < 0)
+			return ret;
+	}
+
 	if (sc->flags & SW_RESET) {
 		gdsc_assert_reset(sc);
 		udelay(1);
@@ -303,8 +312,15 @@ static int gdsc_enable(struct generic_pm_domain *domain)
 	}
 
 	ret = gdsc_toggle_logic(sc, GDSC_ON, false);
-	if (ret)
+	if (ret) {
+		if (sc->flags & GDSC_SUPPLY_BEFORE_ENABLE) {
+			if (sc->flags & CLAMP_IO)
+				gdsc_assert_clamp_io(sc);
+			if (sc->rsupply)
+				regulator_disable(sc->rsupply);
+		}
 		return ret;
+	}
 
 	if (sc->pwrsts & PWRSTS_OFF)
 		gdsc_force_mem_on(sc);
@@ -386,6 +402,12 @@ static int gdsc_disable(struct generic_pm_domain *domain)
 	if (sc->flags & CLAMP_IO)
 		gdsc_assert_clamp_io(sc);
 
+	if (sc->rsupply && (sc->flags & GDSC_SUPPLY_BEFORE_ENABLE)) {
+		ret = regulator_disable(sc->rsupply);
+		if (ret < 0)
+			return ret;
+	}
+
 	return 0;
 }
 
@@ -456,9 +478,18 @@ static int gdsc_init(struct gdsc *sc)
 
 	/* Force gdsc ON if only ON state is supported */
 	if (sc->pwrsts == PWRSTS_ON) {
+		if (sc->rsupply && (sc->flags & GDSC_SUPPLY_BEFORE_ENABLE)) {
+			ret = regulator_enable(sc->rsupply);
+			if (ret < 0)
+				return ret;
+		}
+
 		ret = gdsc_toggle_logic(sc, GDSC_ON, false);
-		if (ret)
+		if (ret) {
+			if (sc->rsupply && (sc->flags & GDSC_SUPPLY_BEFORE_ENABLE))
+				regulator_disable(sc->rsupply);
 			return ret;
+		}
 	}
 
 	on = gdsc_check_status(sc, GDSC_ON);
@@ -467,7 +498,7 @@ static int gdsc_init(struct gdsc *sc)
 
 	if (on) {
 		/* The regulator must be on, sync the kernel state */
-		if (sc->rsupply) {
+		if (sc->rsupply && !(sc->pwrsts == PWRSTS_ON && (sc->flags & GDSC_SUPPLY_BEFORE_ENABLE))) {
 			ret = regulator_enable(sc->rsupply);
 			if (ret < 0)
 				return ret;
