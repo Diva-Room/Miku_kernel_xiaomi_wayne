@@ -1243,7 +1243,8 @@ static int smb_probe(struct platform_device *pdev)
 		return rc;
 
 
-	if (of_device_is_compatible(chip->dev->of_node, "qcom,pm660-charger")) {
+	if (of_device_is_compatible(chip->dev->of_node, "qcom,pm660-charger") ||
+	    of_device_is_compatible(chip->dev->of_node, "qcom,pmi8998-charger")) {
 		struct device_node *vbus_node;
 
 		vbus_node = of_get_child_by_name(chip->dev->of_node,
