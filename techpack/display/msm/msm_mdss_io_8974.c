@@ -2585,11 +2585,6 @@ int mdss_dsi_post_clkon_cb(void *priv,
 				goto error;
 			}
 
-			/* toggle the resync FIFO everytime clock changes */
-			if ((ctrl->shared_data->phy_rev == DSI_PHY_REV_30) &&
-					!pdata->panel_info.cont_splash_enabled)
-				mdss_dsi_phy_v3_toggle_resync_fifo(ctrl);
-
 			rc = mdss_dsi_ulps_config(ctrl, 0, false);
 			if (rc) {
 				pr_err("%s: failed to disable ulps, rc= %d\n",
@@ -2603,11 +2598,16 @@ int mdss_dsi_post_clkon_cb(void *priv,
 
 		/* enable split link for cmn clk cfg1 */
 		mdss_dsi_split_link_clk_cfg(ctrl, 1);
+	}
+
+	if ((clk & MDSS_DSI_LINK_CLK) && (l_type == MDSS_DSI_LINK_HS_CLK)) {
+		/* toggle the resync FIFO everytime clock changes */
+		if ((ctrl->shared_data->phy_rev == DSI_PHY_REV_30) &&
+				!pdata->panel_info.cont_splash_enabled)
+			mdss_dsi_phy_v3_toggle_resync_fifo(ctrl);
 
 		/* Enable HS TX driver in DSI PHY if applicable */
-		if ((clk & MDSS_DSI_LINK_CLK) &&
-				(l_type == MDSS_DSI_LINK_HS_CLK))
-			mdss_dsi_phy_hstx_drv_ctrl(ctrl, true);
+		mdss_dsi_phy_hstx_drv_ctrl(ctrl, true);
 	}
 
 

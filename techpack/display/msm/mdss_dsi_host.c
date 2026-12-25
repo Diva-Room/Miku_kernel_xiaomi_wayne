@@ -1883,7 +1883,7 @@ static int mdss_dsi_cmds2buf_tx(struct mdss_dsi_ctrl_pdata *ctrl,
 		if (!len) {
 			pr_err("%s: failed to add cmd = 0x%x\n",
 				__func__,  cm->payload[0]);
-			return 0;
+			return -EINVAL;
 		}
 		tot += len;
 		if (dchdr->last) {
@@ -1900,7 +1900,7 @@ static int mdss_dsi_cmds2buf_tx(struct mdss_dsi_ctrl_pdata *ctrl,
 				mdss_dsi_disable_irq(ctrl, DSI_CMD_TERM);
 				pr_err("%s: failed to call cmd_dma_tx for cmd = 0x%x\n",
 					__func__,  cm->payload[0]);
-				return 0;
+				return len;
 			}
 			pr_debug("%s: cmd_dma_tx for cmd = 0x%x, len = %d\n",
 					__func__,  cm->payload[0], len);
@@ -1992,8 +1992,8 @@ do_send:
 	ctrl->cmd_cfg_restore = __mdss_dsi_cmd_mode_config(ctrl, 1);
 
 	len = mdss_dsi_cmds2buf_tx(ctrl, cmds, cnt, use_dma_tpg);
-	if (!len)
-		pr_err("%s: failed to call\n", __func__);
+	if (len <= 0)
+		pr_err("%s: failed to call rc=%d\n", __func__, len);
 
 	if (!ctrl->do_unicast) {
 		if (mctrl && mctrl->cmd_cfg_restore) {
@@ -2358,6 +2358,10 @@ static int mdss_dsi_cmd_dma_tx(struct mdss_dsi_ctrl_pdata *ctrl,
 				__func__);
 		} else {
 			ret = -ETIMEDOUT;
+			if (mctrl)
+				mdss_dsi_sw_reset(mctrl, true);
+			mdss_dsi_sw_reset(ctrl, true);
+			MIPI_INP(ctrl->ctrl_base + 0x118);
 		}
 	}
 
@@ -3040,7 +3044,7 @@ static int dsi_event_thread(void *data)
 	spin_lock_init(&ev->event_lock);
 
 	while (1) {
-		wait_event(ev->event_q, (ev->event_pndx != ev->event_gndx));
+		wait_event_idle(ev->event_q, (ev->event_pndx != ev->event_gndx));
 		spin_lock_irqsave(&ev->event_lock, flag);
 		evq = &ev->todo_list[ev->event_gndx++];
 		todo = evq->todo;
