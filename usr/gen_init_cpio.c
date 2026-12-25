@@ -456,6 +456,14 @@ static int cpio_mkfile(const char *name, const char *location,
 		    push_pad(namepadlen ? namepadlen : padlen(offset, 4)) < 0)
 			goto error;
 
+#if !defined(__GLIBC__)
+#define CPIO_HAVE_COPY_FILE_RANGE 1
+#elif defined(__GLIBC_PREREQ)
+#if __GLIBC_PREREQ(2, 27)
+#define CPIO_HAVE_COPY_FILE_RANGE 1
+#endif
+#endif
+#ifdef CPIO_HAVE_COPY_FILE_RANGE
 		if (size) {
 			this_read = copy_file_range(file, NULL, outfd, NULL, size, 0);
 			if (this_read > 0) {
@@ -466,6 +474,8 @@ static int cpio_mkfile(const char *name, const char *location,
 			}
 			/* short or failed copy falls back to read/write... */
 		}
+#undef CPIO_HAVE_COPY_FILE_RANGE
+#endif
 
 		while (size) {
 			unsigned char filebuf[65536];
