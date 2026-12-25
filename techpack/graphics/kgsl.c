@@ -5323,6 +5323,7 @@ int kgsl_iommu_probe_standard(struct kgsl_device *device, struct platform_device
 int kgsl_device_platform_probe(struct kgsl_device *device)
 {
 	struct platform_device *pdev = device->pdev;
+	bool mmu_probed = false;
 	int status = -EINVAL;
 
 	status = _register_device(device);
@@ -5334,6 +5335,7 @@ int kgsl_device_platform_probe(struct kgsl_device *device)
 		status = kgsl_iommu_probe_standard(device, pdev);
 		if (status)
 			goto error;
+		mmu_probed = true;
 	}
 
 	/* Can return -EPROBE_DEFER */
@@ -5384,12 +5386,16 @@ error_pwrctrl_close:
 
 	kgsl_pwrctrl_close(device);
 error:
+	if (mmu_probed && MMU_OP_VALID(&device->mmu, mmu_close))
+		device->mmu.mmu_ops->mmu_close(&device->mmu);
 	_unregister_device(device);
 	return status;
 }
 
 void kgsl_device_platform_remove(struct kgsl_device *device)
 {
+	struct platform_device *pdev = device->pdev;
+
 	kgsl_delete_timer(&device->work_period_timer);
 
 	kthread_destroy_worker(device->events_worker);
@@ -5404,6 +5410,10 @@ void kgsl_device_platform_remove(struct kgsl_device *device)
 	kgsl_free_globals(device);
 
 	kgsl_pwrctrl_close(device);
+
+	if (pdev && of_device_is_compatible(pdev->dev.of_node, "qcom,adreno") &&
+	    MMU_OP_VALID(&device->mmu, mmu_close))
+		device->mmu.mmu_ops->mmu_close(&device->mmu);
 
 	kgsl_device_debugfs_close(device);
 	_unregister_device(device);

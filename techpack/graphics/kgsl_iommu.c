@@ -1367,13 +1367,16 @@ static void kgsl_iommu_set_ttbr0(struct kgsl_iommu_context *context,
 	struct kgsl_device *device = KGSL_MMU_DEVICE(mmu);
 
 	/* Quietly return if the context doesn't have a domain */
-	if (!context->domain)
+	if (!context->domain || !test_bit(KGSL_MMU_IOPGTABLE, &mmu->features))
 		return;
 
 	if (of_device_is_compatible(device->pdev->dev.of_node, "qcom,adreno"))
 		adreno_smmu = kgsl_get_prvdata(device->dev);
 	else
 		adreno_smmu = dev_get_drvdata(&context->pdev->dev);
+
+	if (!adreno_smmu || !adreno_smmu->cookie || !adreno_smmu->set_ttbr0_cfg)
+		return;
 
 	/* Enable CX and clocks before we call into SMMU to setup registers */
 	kgsl_iommu_enable_clk(mmu);
@@ -1975,9 +1978,11 @@ static int kgsl_iommu_start(struct kgsl_mmu *mmu)
 	 * So, enable page table walk in user and lpac contexts during boot. It is not needed
 	 * for secure context, as per process page table is not enabled for secure context.
 	 */
-	kgsl_iommu_enable_ptwalk(&iommu->user_context);
-	if (iommu->lpac_context.domain)
-		kgsl_iommu_enable_ptwalk(&iommu->lpac_context);
+	if (test_bit(KGSL_MMU_IOPGTABLE, &mmu->features)) {
+		kgsl_iommu_enable_ptwalk(&iommu->user_context);
+		if (iommu->lpac_context.domain)
+			kgsl_iommu_enable_ptwalk(&iommu->lpac_context);
+	}
 
 	kgsl_iommu_disable_clk(mmu);
 	return 0;
@@ -3080,15 +3085,23 @@ int kgsl_iommu_probe_standard(struct kgsl_device *device, struct platform_device
 		of_device_is_compatible(smmu_node, "arm,mmu-500"))
 		mmu->subtype = KGSL_IOMMU_SMMU_V500;
 
-	if (of_device_is_compatible(smmu_node, "qcom,adreno-smmu"))
-		set_bit(KGSL_MMU_IOPGTABLE, &mmu->features);
-
 	/* Setup iommu default non secure context */
 	of_node_get(node);
 	ret = kgsl_iommu_setup_context_standard(mmu, node, &iommu->user_context,
 		"gfx3d_user", kgsl_iommu_default_fault_handler);
 	if (ret)
 		goto err;
+
+	if (of_device_is_compatible(smmu_node, "qcom,adreno-smmu") &&
+	    iommu->user_context.adreno_smmu.cookie &&
+	    iommu->user_context.adreno_smmu.get_ttbr1_cfg) {
+		const struct io_pgtable_cfg *cfg =
+			iommu->user_context.adreno_smmu.get_ttbr1_cfg(
+				iommu->user_context.adreno_smmu.cookie);
+
+		if (cfg && (cfg->quirks & IO_PGTABLE_QUIRK_ARM_TTBR1))
+			set_bit(KGSL_MMU_IOPGTABLE, &mmu->features);
+	}
 
 	/* Make the default pagetable */
 	mmu->defaultpagetable = kgsl_iommu_default_pagetable(mmu);
@@ -3097,16 +3110,12 @@ int kgsl_iommu_probe_standard(struct kgsl_device *device, struct platform_device
 		goto err;
 	}
 
-	/* If IOPGTABLE isn't enabled then we are done */
-	if (!test_bit(KGSL_MMU_IOPGTABLE, &mmu->features)) {
-		of_node_put(smmu_node);
-		return 0;
+	if (test_bit(KGSL_MMU_IOPGTABLE, &mmu->features)) {
+		pt = to_iommu_pt(mmu->defaultpagetable);
+
+		/* Enable TTBR0 on the default context */
+		kgsl_iommu_set_ttbr0(&iommu->user_context, mmu, &pt->cfg);
 	}
-
-	pt = to_iommu_pt(mmu->defaultpagetable);
-
-	/* Enable TTBR0 on the default context */
-	kgsl_iommu_set_ttbr0(&iommu->user_context, mmu, &pt->cfg);
 
 	/* Map any globals that might have been created early */
 	kgsl_iommu_map_globals(device, mmu);
@@ -3124,6 +3133,8 @@ int kgsl_iommu_probe_standard(struct kgsl_device *device, struct platform_device
 	 * marker register to ignore writes to the zero page
 	 */
 	kgsl_iommu_setup_vbo(mmu);
+
+	rwlock_init(&iommu->pf_stats_lock);
 	of_node_put(smmu_node);
 	return 0;
 
