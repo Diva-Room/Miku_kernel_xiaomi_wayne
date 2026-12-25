@@ -32,7 +32,7 @@ int gf_parse_dts(struct gf_dev *gf_dev)
 		return gf_dev->reset_gpio;
 	}
 
-	rc = devm_gpio_request(dev, gf_dev->reset_gpio, "goodix_reset");
+	rc = gpio_request(gf_dev->reset_gpio, "goodix_reset");
 	if (rc) {
 		pr_err("failed to request reset gpio, rc = %d\n", rc);
 		goto err_reset;
@@ -45,15 +45,16 @@ int gf_parse_dts(struct gf_dev *gf_dev)
 		return gf_dev->irq_gpio;
 	}
 
-	rc = devm_gpio_request(dev, gf_dev->irq_gpio, "goodix_irq");
+	rc = gpio_request(gf_dev->irq_gpio, "goodix_irq");
 	if (rc) {
 		pr_err("failed to request irq gpio, rc = %d\n", rc);
 		goto err_irq;
 	}
 	gpio_direction_input(gf_dev->irq_gpio);
+	return 0;
 
 err_irq:
-	devm_gpio_free(dev, gf_dev->reset_gpio);
+	gpio_free(gf_dev->reset_gpio);
 err_reset:
 	return rc;
 }

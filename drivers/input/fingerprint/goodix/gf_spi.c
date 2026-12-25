@@ -34,14 +34,19 @@
 #include <linux/interrupt.h>
 #include <linux/irq.h>
 #include <linux/gpio.h>
+#include <linux/init.h>
 #include <linux/regulator/consumer.h>
 #include <linux/of_gpio.h>
 #include <linux/timer.h>
 #include <linux/notifier.h>
+#ifdef CONFIG_FB_MSM
 #include <linux/fb.h>
+#endif
 #include <linux/pm_qos.h>
 #include <linux/cpufreq.h>
+#ifdef CONFIG_FB_MSM
 #include <linux/mdss_io_util.h>
+#endif
 #include "gf_spi.h"
 
 #if defined(USE_SPI_BUS)
@@ -418,9 +423,9 @@ static long gf_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		return -ENODEV;
 
 	if (_IOC_DIR(cmd) & _IOC_READ)
-		retval = !access_ok(VERIFY_WRITE, (void __user *)arg, _IOC_SIZE(cmd));
+		retval = !access_ok((void __user *)arg, _IOC_SIZE(cmd));
 	else if (_IOC_DIR(cmd) & _IOC_WRITE)
-		retval = !access_ok(VERIFY_READ, (void __user *)arg, _IOC_SIZE(cmd));
+		retval = !access_ok((void __user *)arg, _IOC_SIZE(cmd));
 	if (retval)
 		return -EFAULT;
 
@@ -545,7 +550,9 @@ static long gf_compat_ioctl(struct file *filp, unsigned int cmd, unsigned long a
  static void notification_work(struct work_struct *work)
 {
 	pr_debug("notification_work\n");
+#ifdef CONFIG_FB_MSM
 	mdss_prim_panel_fb_unblank(FP_UNLOCK_REJECTION_TIMEOUT);
+#endif
 	pr_debug("unblank\n");
 }
 
@@ -647,6 +654,7 @@ static const struct file_operations gf_fops = {
 #endif
 };
 
+#ifdef CONFIG_FB_MSM
 static int goodix_fb_state_chg_callback(struct notifier_block *nb,
 		unsigned long val, void *data)
 {
@@ -705,6 +713,7 @@ static int goodix_fb_state_chg_callback(struct notifier_block *nb,
 static struct notifier_block goodix_noti_block = {
 	.notifier_call = goodix_fb_state_chg_callback,
 };
+#endif
 
 static ssize_t proximity_state_set(struct device *dev,
 	struct device_attribute *attr, const char *buf, size_t count)
@@ -752,9 +761,16 @@ static int gf_probe(struct platform_device *pdev)
 	int status = -EINVAL;
 	unsigned long minor;
 	int i;
-#if defined CONFIG_MACH_XIAOMI_LAVENDER || defined CONFIG_MACH_XIAOMI_WAYNE
 	struct regulator *vreg;
+
+	if (strstr(saved_command_line, "androidboot.fpsensor=fpc")) {
+#if defined(USE_SPI_BUS)
+		dev_dbg(&spi->dev, "skipping goodix_fp probe for FPC fpsensor\n");
+#elif defined(USE_PLATFORM_BUS)
+		dev_dbg(&pdev->dev, "skipping goodix_fp probe for FPC fpsensor\n");
 #endif
+		return -ENODEV;
+	}
 
 	/* Initialize the driver data */
 	INIT_LIST_HEAD(&gf_dev->device_entry);
@@ -771,24 +787,23 @@ static int gf_probe(struct platform_device *pdev)
 	gf_dev->wait_finger_down = false;
 	INIT_WORK(&gf_dev->work, notification_work);
 
-#if defined CONFIG_MACH_XIAOMI_LAVENDER || defined CONFIG_MACH_XIAOMI_WAYNE
-	vreg = regulator_get(&gf_dev->spi->dev,"vcc_ana");
-	if (!vreg) {
-		dev_err(&gf_dev->spi->dev, "Unable to get vdd_ana\n");
-		goto error_hw;
-	}
+	if (of_find_property(gf_dev->spi->dev.of_node, "vcc_ana-supply", NULL)) {
+		vreg = regulator_get(&gf_dev->spi->dev, "vcc_ana");
+		if (IS_ERR(vreg)) {
+			status = PTR_ERR(vreg);
+			dev_err(&gf_dev->spi->dev, "Unable to get vcc_ana: %d\n", status);
+			goto error_hw;
+		}
 
-	status = regulator_enable(vreg);
-	if (status) {
-		dev_err(&gf_dev->spi->dev, "error enabling vdd_ana %d\n", status);
-		regulator_put(vreg);
-		vreg = NULL;
-		goto error_hw;
+		status = regulator_enable(vreg);
+		if (status) {
+			dev_err(&gf_dev->spi->dev, "error enabling vcc_ana %d\n", status);
+			regulator_put(vreg);
+			vreg = NULL;
+			goto error_hw;
+		}
+		msleep(11);
 	}
-	pr_info("Macle Set voltage on vdd_ana for goodix fingerprint");
-
-	msleep(11);
-#endif
 
 	/* If we can allocate a minor number, hook up this device.
 	 * Reusing minors is fine so long as udev or mdev is working.
@@ -846,8 +861,10 @@ static int gf_probe(struct platform_device *pdev)
 	spi_clock_set(gf_dev, 1000000);
 #endif
 
+#ifdef CONFIG_FB_MSM
 	gf_dev->notifier = goodix_noti_block;
 	fb_register_client(&gf_dev->notifier);
+#endif
 
 	dev_set_drvdata(&gf_dev->spi->dev, gf_dev);
 
@@ -890,18 +907,21 @@ error_hw:
 }
 
 #if defined(USE_SPI_BUS)
-static int gf_remove(struct spi_device *spi)
+static void gf_remove(struct spi_device *spi)
 #elif defined(USE_PLATFORM_BUS)
-static int gf_remove(struct platform_device *pdev)
+static void gf_remove(struct platform_device *pdev)
 #endif
 {
 	struct gf_dev *gf_dev = &gf;
 
 	wakeup_source_unregister(gf_dev->fp_wakelock);
+#ifdef CONFIG_FB_MSM
 	fb_unregister_client(&gf_dev->notifier);
-	if (gf_dev->input)
+#endif
+	if (gf_dev->input) {
 		input_unregister_device(gf_dev->input);
-	input_free_device(gf_dev->input);
+		gf_dev->input = NULL;
+	}
 
 	/* prevent new opens */
 	mutex_lock(&device_list_lock);
@@ -909,8 +929,6 @@ static int gf_remove(struct platform_device *pdev)
 	device_destroy(gf_class, gf_dev->devt);
 	clear_bit(MINOR(gf_dev->devt), minors);
 	mutex_unlock(&device_list_lock);
-
-	return 0;
 }
 
 static const struct of_device_id gx_match_table[] = {
@@ -948,7 +966,7 @@ static int __init gf_init(void)
 		return status;
 	}
 	SPIDEV_MAJOR = status;
-	gf_class = class_create(THIS_MODULE, CLASS_NAME);
+	gf_class = class_create(CLASS_NAME);
 	if (IS_ERR(gf_class)) {
 		unregister_chrdev(SPIDEV_MAJOR, gf_driver.driver.name);
 		pr_warn("Failed to create class.\n");
