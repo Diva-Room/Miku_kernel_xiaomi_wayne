@@ -2078,6 +2078,16 @@ static int nvt_fb_notifier_callback(struct notifier_block *self, unsigned long e
 			if (*blank == FB_BLANK_POWERDOWN) {
 				NVT_LOG("event=%lu, *blank=%d\n", event, *blank);
 				nvt_ts_suspend(&ts->client->dev);
+			} else if (*blank == FB_BLANK_UNBLANK) {
+#if WAKEUP_GESTURE
+				if (gesture_mode_suspended) {
+					if (ts->gesture_irq_wake) {
+						disable_irq_wake(ts->client->irq);
+						ts->gesture_irq_wake = false;
+					}
+					nvt_irq_enable(false);
+				}
+#endif
 			}
 		} else if (event == FB_EVENT_BLANK) {
 			if (*blank == FB_BLANK_UNBLANK) {
