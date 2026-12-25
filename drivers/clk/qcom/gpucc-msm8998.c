@@ -266,7 +266,9 @@ static struct gdsc gpu_gx_gdsc = {
 	},
 	.parent = &gpu_cx_gdsc.pd,
 	.pwrsts = PWRSTS_OFF_ON | PWRSTS_RET,
-	.flags = CLAMP_IO | SW_RESET | AON_RESET | NO_RET_PERIPH,
+	.flags = CLAMP_IO | SW_RESET | AON_RESET | NO_RET_PERIPH |
+		 GDSC_SUPPLY_BEFORE_ENABLE,
+	.supply = "vdd-gfx",
 };
 
 static struct clk_regmap *gpucc_msm8998_clocks[] = {
