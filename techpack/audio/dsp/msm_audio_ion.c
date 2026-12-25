@@ -78,7 +78,11 @@ static struct dma_buf *msm_audio_ion_alloc_dmabuf(size_t bufsz)
 	struct dma_heap *heap;
 	struct dma_buf *dmabuf;
 
-	heap = dma_heap_find("qcom,system");
+	heap = dma_heap_find("qcom,system-uncached");
+	if (!heap)
+		heap = dma_heap_find("system-uncached");
+	if (!heap)
+		heap = dma_heap_find("qcom,system");
 	if (!heap)
 		heap = dma_heap_find("system");
 	if (!heap)
