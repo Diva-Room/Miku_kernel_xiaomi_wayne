@@ -449,7 +449,7 @@ static int mem_acc_efuse_init(struct platform_device *pdev,
 	mem_acc_vreg->efuse_addr = res->start;
 	len = resource_size(res);
 
-	pr_info("efuse_addr = %pa (len=0x%x)\n", &res->start, len);
+	pr_debug("efuse_addr = %pa (len=0x%x)\n", &res->start, len);
 
 	mem_acc_vreg->efuse_base = devm_ioremap(&pdev->dev,
 						mem_acc_vreg->efuse_addr, len);
