@@ -105,6 +105,13 @@ static int msm_dma_get_device_address(struct dma_buf *dbuf, unsigned long align,
 			rc = -EIO;
 			goto mem_map_failed;
 		}
+		if (!cb->domain) {
+			dprintk(VIDC_ERR,
+				"%s: Context bank %s has no HLOS IOMMU domain\n",
+				__func__, cb->name);
+			rc = -EOPNOTSUPP;
+			goto mem_map_failed;
+		}
 
 		/* Check if the dmabuf size matches expected size */
 		if (dbuf->size < *buffer_size) {

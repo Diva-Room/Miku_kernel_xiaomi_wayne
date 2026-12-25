@@ -1595,6 +1595,14 @@ static int msm_vidc_populate_context_bank(struct device *dev,
 		cb->name, cb->addr_range.start,
 		cb->addr_range.size, cb->buffer_type);
 
+	if (cb->is_secure && !of_property_present(np, "iommus")) {
+		cb->dev = dev;
+		dprintk(VIDC_DBG,
+			"context bank %s : metadata-only secure CB (TZ-owned SIDs)\n",
+			cb->name);
+		return 0;
+	}
+
 	rc = msm_vidc_setup_context_bank(cb, dev);
 	if (rc) {
 		dprintk(VIDC_ERR, "Cannot setup context bank %d\n", rc);
