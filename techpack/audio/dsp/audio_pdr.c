@@ -166,7 +166,7 @@ static int __init audio_pdr_late_init(void)
 					 AUDIO_PDR_FRAMEWORK_DOWN, NULL);
 	}
 
-	return ret;
+	return 0;
 }
 module_init(audio_pdr_late_init);
 
