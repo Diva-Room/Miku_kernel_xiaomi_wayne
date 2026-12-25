@@ -1692,6 +1692,7 @@ static struct qcom_icc_desc msm8998_a1noc = {
 	.bus_clk_desc = &aggre1_clk,
 	.intf_clocks = a1noc_intf_clocks,
 	.num_intf_clocks = ARRAY_SIZE(a1noc_intf_clocks),
+	.keep_alive = true,
 	.qos_offset = 0x9000,
 };
 
@@ -1725,6 +1726,7 @@ static struct qcom_icc_desc msm8998_a2noc = {
 	.bus_clk_desc = &aggre2_clk,
 	.intf_clocks = a2noc_intf_clocks,
 	.num_intf_clocks = ARRAY_SIZE(a2noc_intf_clocks),
+	.keep_alive = true,
 	.qos_offset = 0x5000,
 };
 
@@ -1763,6 +1765,7 @@ static struct qcom_icc_desc msm8998_bimc = {
 	 */
 	.bus_clk_desc = &bimc_clk,
 	.ab_coeff = 153,
+	.keep_alive = true,
 	.qos_offset = -0x300,
 };
 
@@ -1880,6 +1883,7 @@ static struct qcom_icc_desc msm8998_mnoc = {
 	.intf_clocks = mnoc_intf_clocks,
 	.num_intf_clocks = ARRAY_SIZE(mnoc_intf_clocks),
 	.ab_coeff = 153,
+	.keep_alive = true,
 	.qos_offset = 0x4000,
 };
 
@@ -1942,6 +1946,7 @@ static struct qcom_icc_desc msm8998_snoc = {
 	.bus_clk_desc = &bus_1_clk,
 	.intf_clocks = cnoc_snoc_intf_clocks,
 	.num_intf_clocks = ARRAY_SIZE(cnoc_snoc_intf_clocks),
+	.keep_alive = true,
 	.qos_offset = 0x5000,
 };
 
