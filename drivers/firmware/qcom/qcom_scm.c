@@ -1554,7 +1554,7 @@ int qcom_scm_ice_set_key(u32 index, const u8 *key, u32 key_size,
 
 	void *keybuf __free(qcom_tzmem) = qcom_tzmem_alloc(__scm->mempool,
 							   key_size,
-							   GFP_KERNEL);
+							   GFP_KERNEL | GFP_DMA32);
 	if (!keybuf)
 		return -ENOMEM;
 	memcpy(keybuf, key, key_size);
