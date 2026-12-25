@@ -1324,7 +1324,7 @@ static int swrm_get_logical_dev_num(struct swr_master *mstr, u64 dev_id,
 						*dev_num = i;
 						ret = 0;
 					}
-					dev_dbg(swrm->dev, "%s: devnum %d is assigned for dev addr %lx\n",
+					dev_dbg(swrm->dev, "%s: devnum %d is assigned for dev addr %llx\n",
 						__func__, i, swr_dev->addr);
 				}
 			}
@@ -1597,7 +1597,7 @@ err_memory_fail:
 	return ret;
 }
 
-static int swrm_remove(struct platform_device *pdev)
+static void swrm_remove(struct platform_device *pdev)
 {
 	struct swr_mstr_ctrl *swrm = platform_get_drvdata(pdev);
 
@@ -1618,7 +1618,6 @@ static int swrm_remove(struct platform_device *pdev)
 	mutex_destroy(&swrm->reslock);
 	mutex_destroy(&swrm->force_down_lock);
 	kfree(swrm);
-	return 0;
 }
 
 static int swrm_clk_pause(struct swr_mstr_ctrl *swrm)

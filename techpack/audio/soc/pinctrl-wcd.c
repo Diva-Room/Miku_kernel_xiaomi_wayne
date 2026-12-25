@@ -9,6 +9,8 @@
 #include <linux/pinctrl/pinconf-generic.h>
 #include <linux/pinctrl/pinconf.h>
 #include <linux/pinctrl/pinmux.h>
+#include <linux/pinctrl/pinctrl.h>
+#include <linux/gpio/driver.h>
 #include <linux/platform_device.h>
 #include <linux/regmap.h>
 #include <linux/slab.h>
@@ -132,7 +134,7 @@ static int wcd_config_get(struct pinctrl_dev *pctldev,
 	case PIN_CONFIG_INPUT_ENABLE:
 		arg = pad->output_enabled;
 		break;
-	case PIN_CONFIG_OUTPUT:
+	case PIN_CONFIG_LEVEL:
 		arg = pad->value;
 		break;
 	default:
@@ -176,7 +178,7 @@ static int wcd_config_set(struct pinctrl_dev *pctldev, unsigned int pin,
 		case PIN_CONFIG_INPUT_ENABLE:
 			pad->output_enabled = false;
 			break;
-		case PIN_CONFIG_OUTPUT:
+		case PIN_CONFIG_LEVEL:
 			pad->output_enabled = true;
 			pad->value = arg;
 			break;
@@ -225,7 +227,7 @@ static int wcd_gpio_direction_output(struct gpio_chip *chip,
 	struct wcd_gpio_priv *priv_data = gpiochip_get_data(chip);
 	unsigned long config;
 
-	config = pinconf_to_config_packed(PIN_CONFIG_OUTPUT, val);
+	config = pinconf_to_config_packed(PIN_CONFIG_LEVEL, val);
 
 	return wcd_config_set(priv_data->ctrl, pin, &config, 1);
 }
@@ -245,14 +247,14 @@ static int wcd_gpio_get(struct gpio_chip *chip, unsigned int pin)
 	return value;
 }
 
-static void wcd_gpio_set(struct gpio_chip *chip, unsigned int pin, int value)
+static int wcd_gpio_set(struct gpio_chip *chip, unsigned int pin, int value)
 {
 	struct wcd_gpio_priv *priv_data = gpiochip_get_data(chip);
 	unsigned long config;
 
-	config = pinconf_to_config_packed(PIN_CONFIG_OUTPUT, value);
+	config = pinconf_to_config_packed(PIN_CONFIG_LEVEL, value);
 
-	wcd_config_set(priv_data->ctrl, pin, &config, 1);
+	return wcd_config_set(priv_data->ctrl, pin, &config, 1);
 }
 
 static const struct gpio_chip wcd_gpio_chip = {
@@ -396,13 +398,12 @@ err_priv_alloc:
 	return ret;
 }
 
-static int wcd_pinctrl_remove(struct platform_device *pdev)
+static void wcd_pinctrl_remove(struct platform_device *pdev)
 {
 	struct wcd_gpio_priv *priv_data = platform_get_drvdata(pdev);
 
 	gpiochip_remove(&priv_data->chip);
 
-	return 0;
 }
 
 static const struct of_device_id wcd_pinctrl_of_match[] = {

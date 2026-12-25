@@ -10,6 +10,7 @@
 #include <linux/slab.h>
 #include <linux/init.h>
 #include <linux/types.h>
+#include <linux/of.h>
 #include <linux/of_device.h>
 #include <linux/completion.h>
 #include <linux/idr.h>
@@ -28,6 +29,7 @@ static DEFINE_IDR(master_idr);
 static DEFINE_MUTEX(swr_lock);
 
 static struct device_type swr_dev_type;
+static bool soundwire_registered;
 
 #define SOUNDWIRE_NAME_SIZE	32
 
@@ -117,7 +119,7 @@ struct swr_device *swr_new_device(struct swr_master *master,
 	}
 	swr->master = master;
 	swr->addr = info->addr;
-	strlcpy(swr->name, info->name, sizeof(swr->name));
+	strscpy(swr->name, info->name, sizeof(swr->name));
 	swr->dev.type = &swr_dev_type;
 	swr->dev.parent = &master->dev;
 	swr->dev.bus = &soundwire_type;
@@ -169,7 +171,7 @@ int of_register_swr_devices(struct swr_master *master)
 
 		dev_dbg(&master->dev, "of_swr:register %s\n", node->full_name);
 
-		if (of_modalias_node(node, info.name, sizeof(info.name)) < 0) {
+		if (of_alias_from_compatible(node, info.name, sizeof(info.name)) < 0) {
 			dev_err(&master->dev, "of_swr:modalias failure %s\n",
 				node->full_name);
 			continue;
@@ -762,7 +764,8 @@ static int swr_drv_remove(struct device *dev)
 
 	if (sdrv->remove)
 		return sdrv->remove(to_swr_device(dev));
-	return -ENODEV;
+
+	return 0;
 }
 
 static void swr_drv_shutdown(struct device *dev)
@@ -952,7 +955,7 @@ int swr_register_master(struct swr_master *master)
 
 	master->bus_num = id;
 	/* Can't register until driver model init */
-	if (WARN_ON(!soundwire_type.p)) {
+	if (WARN_ON(!soundwire_registered)) {
 		status = -EAGAIN;
 		goto done;
 	}
@@ -995,10 +998,10 @@ static const struct swr_device_id *swr_match(const struct swr_device_id *id,
 	return NULL;
 }
 
-static int swr_device_match(struct device *dev, struct device_driver *driver)
+static int swr_device_match(struct device *dev, const struct device_driver *driver)
 {
 	struct swr_device *swr_dev;
-	struct swr_driver *drv = to_swr_driver(driver);
+	const struct swr_driver *drv = container_of_const(driver, struct swr_driver, driver);
 
 	if (!drv)
 		return -EINVAL;
@@ -1104,6 +1107,7 @@ static void __exit soundwire_exit(void)
 {
 	device_unregister(&soundwire_dev);
 	bus_unregister(&soundwire_type);
+	soundwire_registered = false;
 }
 
 static int __init soundwire_init(void)
@@ -1111,11 +1115,15 @@ static int __init soundwire_init(void)
 	int retval;
 
 	retval = bus_register(&soundwire_type);
-	if (!retval)
+	if (!retval) {
+		soundwire_registered = true;
 		retval = device_register(&soundwire_dev);
+	}
 
-	if (retval)
+	if (retval) {
 		bus_unregister(&soundwire_type);
+		soundwire_registered = false;
+	}
 
 	return retval;
 }

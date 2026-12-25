@@ -174,11 +174,10 @@ static unsigned int wcd_spi_ac_status_poll(struct file *file,
 	return ret;
 }
 
-static const struct file_operations wcd_spi_ac_status_ops = {
-	.owner = THIS_MODULE,
-	.open = wcd_spi_ac_status_open,
-	.read = wcd_spi_ac_status_read,
-	.poll = wcd_spi_ac_status_poll,
+static const struct proc_ops wcd_spi_ac_status_ops = {
+	.proc_open = wcd_spi_ac_status_open,
+	.proc_read = wcd_spi_ac_status_read,
+	.proc_poll = wcd_spi_ac_status_poll,
 };
 
 static int wcd_spi_ac_procfs_init(struct wcd_spi_ac_priv *ac)
@@ -679,7 +678,7 @@ static int wcd_spi_ac_reg_chardev(struct wcd_spi_ac_priv *ac)
 		return ret;
 	}
 
-	ac->cls = class_create(THIS_MODULE, WCD_SPI_AC_CLIENT_CDEV_NAME);
+	ac->cls = class_create(WCD_SPI_AC_CLIENT_CDEV_NAME);
 	if (IS_ERR(ac->cls)) {
 		ret = PTR_ERR(ac->cls);
 		dev_err(ac->dev, "%s: class_create failed %d\n",
@@ -947,7 +946,7 @@ unreg_chardev:
 	return ret;
 }
 
-static int wcd_spi_ac_remove(struct platform_device *pdev)
+static void wcd_spi_ac_remove(struct platform_device *pdev)
 {
 	struct wcd_spi_ac_priv *ac;
 
@@ -965,7 +964,6 @@ static int wcd_spi_ac_remove(struct platform_device *pdev)
 	mutex_destroy(&ac->state_lock);
 	mutex_destroy(&ac->svc_lock);
 
-	return 0;
 }
 
 static const struct of_device_id wcd_spi_ac_of_match[] = {
