@@ -1339,7 +1339,8 @@ static int handle_ingress_format(struct net_device *dev,
  * later
  * -EFAULT: Error while transmitting the skb
  */
-static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
+static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr,
+			  void __user *data, int cmd)
 {
 	int rc = 0;
 	int mru = 1000, epid = 1, mux_index, len;
@@ -1359,7 +1360,7 @@ static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 	/*  Get link protocol  */
 	case RMNET_IOCTL_GET_LLP:
 		ioctl_data.u.operation_mode = RMNET_MODE_LLP_IP;
-		if (copy_to_user(ifr->ifr_ifru.ifru_data, &ioctl_data,
+		if (copy_to_user(data, &ioctl_data,
 			sizeof(struct rmnet_ioctl_data_s)))
 			rc = -EFAULT;
 		break;
@@ -1372,14 +1373,14 @@ static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 	/*  Get QoS header state  */
 	case RMNET_IOCTL_GET_QOS:
 		ioctl_data.u.operation_mode = RMNET_MODE_NONE;
-		if (copy_to_user(ifr->ifr_ifru.ifru_data, &ioctl_data,
+		if (copy_to_user(data, &ioctl_data,
 			sizeof(struct rmnet_ioctl_data_s)))
 			rc = -EFAULT;
 		break;
 	/*  Get operation mode  */
 	case RMNET_IOCTL_GET_OPMODE:
 		ioctl_data.u.operation_mode = RMNET_MODE_LLP_IP;
-		if (copy_to_user(ifr->ifr_ifru.ifru_data, &ioctl_data,
+		if (copy_to_user(data, &ioctl_data,
 			sizeof(struct rmnet_ioctl_data_s)))
 			rc = -EFAULT;
 		break;
@@ -1391,8 +1392,10 @@ static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 		break;
 	/*  Flow enable  */
 	case RMNET_IOCTL_FLOW_ENABLE:
+		if (!ns_capable(dev_net(dev)->user_ns, CAP_NET_ADMIN))
+			return -EPERM;
 		IPAWANDBG("Received flow enable\n");
-		if (copy_from_user(&ioctl_data, ifr->ifr_ifru.ifru_data,
+		if (copy_from_user(&ioctl_data, data,
 			sizeof(struct rmnet_ioctl_data_s))) {
 			rc = -EFAULT;
 			break;
@@ -1402,8 +1405,10 @@ static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 		break;
 	/*  Flow disable  */
 	case RMNET_IOCTL_FLOW_DISABLE:
+		if (!ns_capable(dev_net(dev)->user_ns, CAP_NET_ADMIN))
+			return -EPERM;
 		IPAWANDBG("Received flow disable\n");
-		if (copy_from_user(&ioctl_data, ifr->ifr_ifru.ifru_data,
+		if (copy_from_user(&ioctl_data, data,
 			sizeof(struct rmnet_ioctl_data_s))) {
 			rc = -EFAULT;
 			break;
@@ -1420,8 +1425,7 @@ static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 		if (!ns_capable(dev_net(dev)->user_ns, CAP_NET_ADMIN))
 			return -EPERM;
 		IPAWANDBG("get ioctl: RMNET_IOCTL_EXTENDED\n");
-		if (copy_from_user(&extend_ioctl_data,
-			(const void __user *)ifr->ifr_ifru.ifru_data,
+		if (copy_from_user(&extend_ioctl_data, data,
 			sizeof(struct rmnet_ioctl_extended_s))) {
 			IPAWANERR("failed to copy extended ioctl data\n");
 			rc = -EFAULT;
@@ -1435,7 +1439,7 @@ static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 				(RMNET_IOCTL_FEAT_NOTIFY_MUX_CHANNEL |
 				RMNET_IOCTL_FEAT_SET_EGRESS_DATA_FORMAT |
 				RMNET_IOCTL_FEAT_SET_INGRESS_DATA_FORMAT);
-			if (copy_to_user((void __user *)ifr->ifr_ifru.ifru_data,
+			if (copy_to_user(data,
 				&extend_ioctl_data,
 				sizeof(struct rmnet_ioctl_extended_s)))
 				rc = -EFAULT;
@@ -1449,7 +1453,7 @@ static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 		/*  Get MRU  */
 		case RMNET_IOCTL_GET_MRU:
 			extend_ioctl_data.u.data = mru;
-			if (copy_to_user((void __user *)ifr->ifr_ifru.ifru_data,
+			if (copy_to_user(data,
 				&extend_ioctl_data,
 				sizeof(struct rmnet_ioctl_extended_s)))
 				rc = -EFAULT;
@@ -1458,7 +1462,7 @@ static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 		case RMNET_IOCTL_GET_SG_SUPPORT:
 			extend_ioctl_data.u.data =
 				ipa_rmnet_res.ipa_advertise_sg_support;
-			if (copy_to_user((void __user *)ifr->ifr_ifru.ifru_data,
+			if (copy_to_user(data,
 				&extend_ioctl_data,
 				sizeof(struct rmnet_ioctl_extended_s)))
 				rc = -EFAULT;
@@ -1467,12 +1471,11 @@ static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 		case RMNET_IOCTL_GET_EPID:
 			IPAWANDBG("get ioctl: RMNET_IOCTL_GET_EPID\n");
 			extend_ioctl_data.u.data = epid;
-			if (copy_to_user((void __user *)ifr->ifr_ifru.ifru_data,
+			if (copy_to_user(data,
 				&extend_ioctl_data,
 				sizeof(struct rmnet_ioctl_extended_s)))
 				rc = -EFAULT;
-			if (copy_from_user(&extend_ioctl_data,
-				(const void __user *)ifr->ifr_ifru.ifru_data,
+			if (copy_from_user(&extend_ioctl_data, data,
 				sizeof(struct rmnet_ioctl_extended_s))) {
 				IPAWANERR("copy extended ioctl data failed\n");
 				rc = -EFAULT;
@@ -1488,12 +1491,11 @@ static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 			ipa2_get_ep_mapping(IPA_CLIENT_APPS_LAN_WAN_PROD);
 			extend_ioctl_data.u.ipa_ep_pair.producer_pipe_num =
 			ipa2_get_ep_mapping(IPA_CLIENT_APPS_WAN_CONS);
-			if (copy_to_user((void __user *)ifr->ifr_ifru.ifru_data,
+			if (copy_to_user(data,
 				&extend_ioctl_data,
 				sizeof(struct rmnet_ioctl_extended_s)))
 				rc = -EFAULT;
-			if (copy_from_user(&extend_ioctl_data,
-				(const void __user *)ifr->ifr_ifru.ifru_data,
+			if (copy_from_user(&extend_ioctl_data, data,
 				sizeof(struct rmnet_ioctl_extended_s))) {
 				IPAWANERR("copy extended ioctl data failed\n");
 				rc = -EFAULT;
@@ -1508,7 +1510,7 @@ static int ipa_wwan_ioctl(struct net_device *dev, struct ifreq *ifr, int cmd)
 			memcpy(&extend_ioctl_data.u.if_name,
 						ipa_netdevs[0]->name, IFNAMSIZ);
 			extend_ioctl_data.u.if_name[IFNAMSIZ - 1] = '\0';
-			if (copy_to_user((void __user *)ifr->ifr_ifru.ifru_data,
+			if (copy_to_user(data,
 					&extend_ioctl_data,
 					sizeof(struct rmnet_ioctl_extended_s)))
 				rc = -EFAULT;
@@ -1701,7 +1703,7 @@ static const struct net_device_ops ipa_wwan_ops_ip = {
 	.ndo_stop = ipa_wwan_stop,
 	.ndo_start_xmit = ipa_wwan_xmit,
 	.ndo_tx_timeout = ipa_wwan_tx_timeout,
-	.ndo_do_ioctl = ipa_wwan_ioctl,
+	.ndo_siocdevprivate = ipa_wwan_ioctl,
 	.ndo_change_mtu = ipa_wwan_change_mtu,
 	.ndo_set_mac_address = NULL,
 	.ndo_validate_addr = NULL,
