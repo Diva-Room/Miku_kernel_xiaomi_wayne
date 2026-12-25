@@ -1103,6 +1103,7 @@ static const struct smb_init_register smb_init_seq[] = {
 	  .mask = SOC_LT_CHG_RECHARGE_THRESH_SEL_BIT |
 		  VBT_LT_CHG_RECHARGE_THRESH_SEL_BIT,
 	  .val = SOC_LT_CHG_RECHARGE_THRESH_SEL_BIT },
+	/* Disable HVDCP */
 	{ .addr = USBIN_OPTIONS_1_CFG, .mask = HVDCP_EN_BIT, .val = 0 },
 	/*
 	 * Match downstream defaults
@@ -1123,13 +1124,6 @@ static const struct smb_init_register smb_init_seq[] = {
 		  AUTO_RECHG_BIT | EN_ANALOG_DROP_IN_VBATT_BIT |
 		  CHARGER_INHIBIT_BIT,
 	  .val = 0 },
-	/*
-	 * Set the enable command only once CHGR_CFG2 has selected software
-	 * control, or a charger its watchdog has disabled stays disabled.
-	 */
-	{ .addr = CHARGING_ENABLE_CMD,
-	  .mask = CHARGING_ENABLE_CMD_BIT,
-	  .val = CHARGING_ENABLE_CMD_BIT },
 	/* STAT pin software override, match downstream. Parallel charging? */
 	{ .addr = STAT_CFG,
 	  .mask = STAT_SW_OVERRIDE_CFG_BIT,
@@ -1358,6 +1352,25 @@ static int smb_probe(struct platform_device *pdev)
 	if (rc < 0)
 		return dev_err_probe(chip->dev, rc,
 				     "Couldn't write fast charge current cfg");
+
+	/*
+	 * Toggle charging enable after CHGR_CFG2, FLOAT_VOLTAGE_CFG, and
+	 * FAST_CHARGE_CURRENT_CFG are programmed so SW charge control takes
+	 * effect and any bootloader-latched inhibit, termination, or watchdog
+	 * disable state is cleared.
+	 */
+	rc = regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
+				CHARGING_ENABLE_CMD_BIT, 0);
+	if (rc < 0)
+		return dev_err_probe(chip->dev, rc,
+				     "Couldn't disable charging\n");
+
+	rc = regmap_update_bits(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
+				CHARGING_ENABLE_CMD_BIT,
+				CHARGING_ENABLE_CMD_BIT);
+	if (rc < 0)
+		return dev_err_probe(chip->dev, rc,
+				     "Couldn't enable charging\n");
 
 	/* Initialise charger state */
 	schedule_delayed_work(&chip->status_change_work, 0);
