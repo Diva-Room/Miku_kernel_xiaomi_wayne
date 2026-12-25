@@ -1287,7 +1287,7 @@ static int adreno_of_parse_pwrlevels(struct adreno_device *adreno_dev)
 	static const char * const gfx_reg_names[] = { "vdd_gfx", NULL };
 	struct dev_pm_opp_config opp_config = {};
 	struct dev_pm_opp *opp;
-	u32 index = 0, count = 0, i;
+	u32 index = 0, count = 0, i, default_level;
 	unsigned long freq = ULONG_MAX;
 	int ret;
 
@@ -1356,9 +1356,17 @@ static int adreno_of_parse_pwrlevels(struct adreno_device *adreno_dev)
 
 	pwr->num_pwrlevels = index;
 
+	default_level = pwr->num_pwrlevels - 1;
+	for (i = 0; i < pwr->num_pwrlevels; i++) {
+		if (pwr->pwrlevels[i].gpu_freq >= 266000000U)
+			default_level = i;
+		else
+			break;
+	}
+
 	/* Set the initial power level */
-	pwr->active_pwrlevel = pwr->num_pwrlevels - 1;
-	pwr->default_pwrlevel = pwr->num_pwrlevels - 1;
+	pwr->active_pwrlevel = default_level;
+	pwr->default_pwrlevel = default_level;
 
 	/* Set the max power level */
 	pwr->max_pwrlevel = 0;

@@ -70,6 +70,34 @@ static void _gpu_clk_prepare_enable(struct kgsl_device *device,
 static void _bimc_clk_prepare_enable(struct kgsl_device *device,
 				struct clk *clk, const char *name);
 
+static u32 kgsl_pwrctrl_pmqos_min_pwrlevel(struct kgsl_pwrctrl *pwr)
+{
+	struct kgsl_device *device = container_of(pwr, struct kgsl_device, pwrctrl);
+	s32 qos_min_khz;
+	u64 min_freq_hz;
+	u32 level;
+	int i;
+
+	if (!pwr->num_pwrlevels)
+		return 0;
+
+	qos_min_khz = dev_pm_qos_read_value(&device->pdev->dev,
+					    DEV_PM_QOS_MIN_FREQUENCY);
+	if (qos_min_khz <= 0)
+		return pwr->num_pwrlevels - 1;
+
+	min_freq_hz = (u64)qos_min_khz * HZ_PER_KHZ;
+	level = 0;
+	for (i = 0; i < pwr->num_pwrlevels; i++) {
+		if (pwr->pwrlevels[i].gpu_freq >= min_freq_hz)
+			level = i;
+		else
+			break;
+	}
+
+	return level;
+}
+
 /**
  * _adjust_pwrlevel() - Given a requested power level do bounds checking on the
  * constraints and return the nearest possible level
@@ -86,8 +114,11 @@ static u32 _adjust_pwrlevel(struct kgsl_pwrctrl *pwr, u32 level, struct kgsl_pwr
 			READ_ONCE(pwr->pmqos_max_pwrlevel));
 	/* Ensure that max pwrlevel is within pmqos max limit */
 	u32 max_pwrlevel = max_t(u32, pwr->max_pwrlevel, thermal_pwrlevel);
-	/* Ensure that min pwrlevel is within thermal limit */
-	u32 min_pwrlevel = max_t(u32, pwr->min_pwrlevel, thermal_pwrlevel);
+	u32 pmqos_min_pwrlevel = kgsl_pwrctrl_pmqos_min_pwrlevel(pwr);
+	/* Apply devfreq min frequency floor, while max/thermal cap always wins */
+	u32 min_pwrlevel = max_t(u32,
+			min_t(u32, pwr->min_pwrlevel, pmqos_min_pwrlevel),
+			max_pwrlevel);
 
 	switch (pwrc->type) {
 	case KGSL_CONSTRAINT_PWRLEVEL: {
@@ -213,6 +244,7 @@ void kgsl_pwrctrl_pwrlevel_change(struct kgsl_device *device,
 	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
 	struct kgsl_pwrlevel *pwrlevel;
 	unsigned int old_level = pwr->active_pwrlevel;
+	int ret;
 
 	new_level = kgsl_pwrctrl_adjust_pwrlevel(device, new_level);
 
@@ -247,7 +279,16 @@ void kgsl_pwrctrl_pwrlevel_change(struct kgsl_device *device,
 	pwrlevel = &pwr->pwrlevels[pwr->active_pwrlevel];
 	/* Change register settings if any  BEFORE pwrlevel change*/
 	kgsl_pwrctrl_pwrlevel_change_settings(device, 0);
-	device->ftbl->gpu_clock_set(device, pwr->active_pwrlevel);
+	ret = device->ftbl->gpu_clock_set(device, pwr->active_pwrlevel);
+	if (ret) {
+		pwr->previous_pwrlevel = new_level;
+		pwr->active_pwrlevel = old_level;
+		if (new_level < old_level)
+			kgsl_bus_update(device, KGSL_BUS_VOTE_ON);
+		kgsl_pwrctrl_pwrlevel_change_settings(device, 1);
+		pwr->previous_pwrlevel = old_level;
+		return;
+	}
 	_isense_clk_set_rate(pwr, pwr->active_pwrlevel);
 
 	/*  Update the bus after GPU clock decreases. */
