@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-only
 config QCOM_KGSL
 	tristate "Qualcomm Technologies, Inc. 3D Graphics driver"
-	depends on ARCH_QCOM
+	depends on ARCH_QCOM && IOMMU_SUPPORT
 	depends on NVMEM_QCOM_QFPROM || QCOM_QFPROM
+	select PM_DEVFREQ
+	select DEVFREQ_GOV_SIMPLE_ONDEMAND
 	select QCOM_MDT_LOADER
 	select INTERVAL_TREE
+	select QCOM_UBWC_CONFIG if QCOM_SMEM
+	select SYNC_FILE
 	select TRACE_GPU_MEM
 	help
 	  3D graphics driver for the Adreno family of GPUs from QTI.
@@ -22,6 +26,7 @@ config QCOM_KGSL_FENCE_TRACE
 
 config QCOM_ADRENO_DEFAULT_GOVERNOR
 	string "devfreq governor for the adreno core"
+	default "simple_ondemand" if QCOM_KGSL_UPSTREAM
 	default "msm-adreno-tz"
 
 config QCOM_KGSL_CORESIGHT

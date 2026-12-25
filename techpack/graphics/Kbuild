@@ -3,10 +3,11 @@
 KDIR := $(TOP)/kernel_platform/common
 
 ifeq ($(KGSL_PATH),)
-KGSL_PATH=$(src)
+KGSL_PATH=$(if $(M),$(src),$(srctree)/techpack/graphics)
 endif
 
-# If we're not GVM and not in an Android tree, select KGSL config
+# Out-of-tree standalone module config includes
+ifneq ($(M),)
 ifeq ($(CONFIG_QTI_QUIN_GVM),)
 	ifeq ($(ANDROID_BUILD_TOP),)
 		CONFIG_QCOM_KGSL = m
@@ -83,7 +84,14 @@ ifeq ($(CONFIG_ARCH_SM6150), y)
 	subdir-ccflags-y += $(LE_EXTRA_CFLAGS)
 endif
 
-ccflags-y += -I$(KGSL_PATH) -I$(KGSL_PATH)/include/linux -I$(KGSL_PATH)/include -I$(KERNEL_SRC)/drivers/devfreq
+endif
+
+ifeq ($(KERNEL_SRC),)
+KERNEL_SRC := $(srctree)
+endif
+
+ccflags-y += -Wno-missing-prototypes -Wno-unused-variable -I$(KGSL_PATH) -I$(KGSL_PATH)/include/linux -I$(KGSL_PATH)/include -I$(KERNEL_SRC)/drivers/devfreq
+ccflags-$(CONFIG_QCOM_KGSL_UPSTREAM) += -idirafter $(KGSL_PATH)/downstream_dependencies
 
 obj-$(CONFIG_QCOM_KGSL) += msm_kgsl.o
 
@@ -116,18 +124,20 @@ ifndef CONFIG_QCOM_KGSL_USE_SHMEM
 	msm_kgsl-y += kgsl_pool.o
 endif
 
-ifeq ($(CONFIG_QCOM_ADRENO_DEFAULT_GOVERNOR),\"simple_ondemand\")
+ADRENO_DEFAULT_GOVERNOR := $(patsubst "%",%,$(CONFIG_QCOM_ADRENO_DEFAULT_GOVERNOR))
+
+ifeq ($(ADRENO_DEFAULT_GOVERNOR),simple_ondemand)
 ccflags-y += -DQCOM_KGSL_SKIP_MSM_GOVERNORS
 endif
 
 ifndef CONFIG_DEVFREQ_GOV_QCOM_ADRENO_TZ
-ifneq ($(CONFIG_QCOM_ADRENO_DEFAULT_GOVERNOR),\"simple_ondemand\")
+ifneq ($(ADRENO_DEFAULT_GOVERNOR),simple_ondemand)
 	msm_kgsl-y += governor_msm_adreno_tz.o
 endif
 endif
 
 ifndef CONFIG_DEVFREQ_GOV_QCOM_GPUBW_MON
-ifneq ($(CONFIG_QCOM_ADRENO_DEFAULT_GOVERNOR),\"simple_ondemand\")
+ifneq ($(ADRENO_DEFAULT_GOVERNOR),simple_ondemand)
 	msm_kgsl-y += governor_gpubw_mon.o
 endif
 endif
