@@ -2227,7 +2227,7 @@ int dsi_pll_clock_register_10nm(struct platform_device *pdev,
 				of_clk_src_onecell_get, clk_data);
 	}
 	if (!rc) {
-		pr_info("Registered DSI PLL ndx=%d, clocks successfully", ndx);
+		pr_debug("Registered DSI PLL ndx=%d, clocks successfully\n", ndx);
 
 		return rc;
 	}
