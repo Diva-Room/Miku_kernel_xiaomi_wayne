@@ -3368,6 +3368,8 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 			return -ENOMEM;
 	}
 
+	dev_set_drvdata(&pdev->dev, led);
+
 	temp = NULL;
 	i = 0;
 	j = 0;
@@ -3435,8 +3437,6 @@ static int qpnp_flash_led_probe(struct platform_device *pdev)
 		}
 	}
 
-	dev_set_drvdata(&pdev->dev, led);
-
 	return 0;
 
 sysfs_fail:
@@ -3495,6 +3495,7 @@ static void qpnp_flash_led_remove(struct platform_device *pdev)
 }
 
 const struct of_device_id qpnp_flash_led_match_table[] = {
+	{ .compatible = "qcom,qpnp-flash-led-v2", .data = (void *)PM660L},
 	{ .compatible = "qcom,pm6150l-flash-led-v2", .data = (void *)PM6150L},
 	{ .compatible = "qcom,pmi632-flash-led-v2", .data = (void *)PMI632},
 	{ },
