@@ -1,3 +1,4 @@
 # SPDX-License-Identifier: GPL-2.0-only
 source "techpack/audio/Kconfig"
 source "techpack/wlan/platform/Kconfig"
+source "techpack/wlan/qcacld-3.0/Kconfig"

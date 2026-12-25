@@ -2,6 +2,8 @@ comment "Qualcomm Atheros CLD WLAN module"
 
 config QCA_CLD_WLAN
 	tristate "Qualcomm Atheros CLD WLAN module"
+	select CRYPTO_LIB_AES
+	select RTC_LIB
 	default n
 	help
 	Add support for the Qualcomm Atheros CLD WLAN module
@@ -158,10 +160,6 @@ config INCLUDE_HAL_FIG
 config CNSS_UTILS_MODULE
 	bool "Enable CNSS_UTILS_MODULE"
 	default n
-
-config CNSS_UTILS
-    tristate "Enable CNSS_UTILS"
-    default n
 
 config CONNECTIVITY_PKTLOG
 	bool "Enable CONNECTIVITY_PKTLOG"
@@ -532,11 +530,6 @@ config FEATURE_SAR_LIMITS
 
 config FEATURE_SET
 	bool "Enable FEATURE_SET"
-	default n
-
-config FEATURE_SMEM_MAILBOX
-	bool "Enable FEATURE_SMEM_MAILBOX"
-	depends on FEATURE_OEM_DATA
 	default n
 
 config FEATURE_STATION_INFO
@@ -1312,10 +1305,6 @@ config WAPI_BIG_ENDIAN
 
 config WCNSS_MEM_PRE_ALLOC_MODULE
 	bool "Enable WCNSS_MEM_PRE_ALLOC_MODULE"
-	default n
-
-config WCNSS_MEM_PRE_ALLOC
-	tristate "Enable WCNSS_MEM_PRE_ALLOC"
 	default n
 
 config WDI_EVENT_ENABLE
@@ -2226,10 +2215,6 @@ config CFG80211_EXT_FEATURE_SECURE_NAN
 	bool "enable CFG80211_EXT_FEATURE_SECURE_NAN"
 	default n
 
-config CNSS_OUT_OF_TREE
-    bool "enable CNSS_OUT_OF_TREE"
-    default n
-
 config CFG80211_MLD_AP_STA_CONNECT_UPSTREAM_SUPPORT
 	bool "enable CFG80211_MLD_AP_STA_CONNECT_UPSTREAM_SUPPORT"
 	default n
@@ -2443,10 +2428,6 @@ config WLAN_SYSFS_WDS_MODE
 
 config WLAN_TRACE_HIDE_MAC_ADDRESS
 	bool "Enable WLAN_TRACE_HIDE_MAC_ADDRESS"
-	default n
-
-config CNSS_QCA6750
-	bool "Enable CNSS_QCA6750"
 	default n
 
 config QMI_COMPONENT_ENABLE
@@ -2932,10 +2913,6 @@ config QCN7605_PCIE_SHADOW_REG_SUPPORT
 	bool "ENable pcie shadow register for genoa"
 	default n
 
-config IPA3
-    bool "Enable IPA3"
-    default n
-
 config IPA_WDI_UNIFIED_API
     bool "ipa wdi unified API"
     default n
@@ -3018,10 +2995,6 @@ config DRIVER_PASSTHRU_MODE
 
 config ICNSS2_MODULE
 	bool "Enable ICNSS2 module"
-	default n
-
-config ICNSS2_HELIUM
-	bool "Enable ICNSS2 feature for Helium"
 	default n
 
 if ICNSS2_HELIUM

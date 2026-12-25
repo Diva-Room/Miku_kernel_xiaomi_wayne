@@ -2,3 +2,4 @@
 
 obj-$(CONFIG_ARCH_QCOM) += dataipa/
 obj-$(CONFIG_ARCH_QCOM) += wlan/platform/
+obj-$(CONFIG_QCA_CLD_WLAN) += wlan/qcacld-3.0/
