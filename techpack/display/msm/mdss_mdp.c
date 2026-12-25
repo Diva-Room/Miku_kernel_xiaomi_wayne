@@ -447,6 +447,7 @@ static struct icc_path *mdss_mdp_get_icc(struct device *dev, const char *name)
 }
 
 #define MDSS_MDP_RT_MIN_PEAK_KBPS 8000
+#define MDSS_ICC_BW_STEP_KBPS 65536U
 
 static const u32 mdss_reg_bus_peak_kbps[VOTE_INDEX_MAX] = {
 	[VOTE_INDEX_DISABLE] = 0,
@@ -455,18 +456,69 @@ static const u32 mdss_reg_bus_peak_kbps[VOTE_INDEX_MAX] = {
 	[VOTE_INDEX_HIGH]    = 320000,
 };
 
-static void mdss_mdp_icc_set(struct mdss_data_type *mdata,
-			     u64 ab_quota, u64 ib_quota)
+static u32 mdss_mdp_icc_quantize(u64 bytes_per_sec)
 {
-	u32 avg_kbps = (u32)min_t(u64, div_u64(ab_quota, 1000), U32_MAX);
-	u32 peak_kbps = (u32)min_t(u64, div_u64(ib_quota, 1000), U32_MAX);
+	u64 kbps;
 
-	if (mdata->icc_mdp0)
-		icc_set_bw(mdata->icc_mdp0, avg_kbps >> 1, peak_kbps);
-	if (mdata->icc_mdp1)
-		icc_set_bw(mdata->icc_mdp1, avg_kbps >> 1, peak_kbps);
-	if (mdata->icc_rot)
-		icc_set_bw(mdata->icc_rot, 0, peak_kbps >> 2);
+	if (!bytes_per_sec)
+		return 0;
+
+	kbps = DIV_ROUND_UP_ULL(bytes_per_sec, 1000);
+	kbps = DIV_ROUND_UP_ULL(kbps, MDSS_ICC_BW_STEP_KBPS) *
+	       MDSS_ICC_BW_STEP_KBPS;
+	return (u32)min_t(u64, kbps, U32_MAX);
+}
+
+static int mdss_mdp_icc_set_path(struct icc_path *path,
+				 struct mdss_icc_vote *vote,
+				 const char *name,
+				 u32 avg_kbps, u32 peak_kbps)
+{
+	int ret;
+
+	if (!path)
+		return 0;
+
+	if (vote->valid && vote->avg_kbps == avg_kbps &&
+	    vote->peak_kbps == peak_kbps)
+		return 0;
+
+	ret = icc_set_bw(path, avg_kbps, peak_kbps);
+	if (ret) {
+		pr_err("%s icc_set_bw failed rc=%d\n", name, ret);
+		vote->valid = false;
+		return ret;
+	}
+
+	vote->avg_kbps = avg_kbps;
+	vote->peak_kbps = peak_kbps;
+	vote->valid = true;
+	return 0;
+}
+
+static int mdss_mdp_icc_set(struct mdss_data_type *mdata,
+			    u64 ab_quota, u64 ib_quota)
+{
+	u32 avg_kbps = mdss_mdp_icc_quantize(ab_quota);
+	u32 peak_kbps = mdss_mdp_icc_quantize(ib_quota);
+	int rc = 0, ret;
+
+	ret = mdss_mdp_icc_set_path(mdata->icc_mdp0, &mdata->icc_mdp0_vote,
+				    "icc_mdp0", avg_kbps >> 1, peak_kbps);
+	if (ret && !rc)
+		rc = ret;
+
+	ret = mdss_mdp_icc_set_path(mdata->icc_mdp1, &mdata->icc_mdp1_vote,
+				    "icc_mdp1", avg_kbps >> 1, peak_kbps);
+	if (ret && !rc)
+		rc = ret;
+
+	ret = mdss_mdp_icc_set_path(mdata->icc_rot, &mdata->icc_rot_vote,
+				    "icc_rot", 0, peak_kbps >> 2);
+	if (ret && !rc)
+		rc = ret;
+
+	return rc;
 }
 
 static int mdss_mdp_bus_scale_register(struct mdss_data_type *mdata)
@@ -499,6 +551,9 @@ static int mdss_mdp_bus_scale_register(struct mdss_data_type *mdata)
 static void mdss_mdp_bus_scale_unregister(struct mdss_data_type *mdata)
 {
 	mdss_mdp_icc_set(mdata, 0, 0);
+	mdata->icc_mdp0_vote.valid = false;
+	mdata->icc_mdp1_vote.valid = false;
+	mdata->icc_rot_vote.valid = false;
 	if (mdata->icc_rt)
 		icc_set_bw(mdata->icc_rt, 0, 0);
 	if (mdata->icc_reg)
@@ -1499,11 +1554,13 @@ void mdss_bus_bandwidth_ctrl(int enable)
 		mdata->bus_ref_cnt, changed, enable);
 
 	if (changed) {
+		int rc = 0;
+
 		MDSS_XLOG(mdata->bus_ref_cnt, enable);
 
 		if (!enable) {
 			if (!mdata->handoff_pending)
-				mdss_mdp_icc_set(mdata, 0, 0);
+				rc = mdss_mdp_icc_set(mdata, 0, 0);
 			pm_runtime_mark_last_busy(&mdata->pdev->dev);
 			pm_runtime_put_autosuspend(&mdata->pdev->dev);
 		} else {
@@ -1515,8 +1572,11 @@ void mdss_bus_bandwidth_ctrl(int enable)
 				total_ab += mdata->ab[i];
 				total_ib = max(total_ib, mdata->ib[i]);
 			}
-			mdss_mdp_icc_set(mdata, total_ab, total_ib);
+			rc = mdss_mdp_icc_set(mdata, total_ab, total_ib);
 		}
+		if (rc)
+			pr_err("%s: mdss_mdp_icc_set(%d) failed rc=%d\n",
+			       __func__, enable, rc);
 	}
 
 	mutex_unlock(&mdata->bus_lock);

@@ -288,6 +288,12 @@ struct mdss_smmu_ops {
 	void (*smmu_deinit)(struct mdss_data_type *mdata);
 };
 
+struct mdss_icc_vote {
+	u32 avg_kbps;
+	u32 peak_kbps;
+	bool valid;
+};
+
 struct mdss_data_type {
 	u32 mdp_rev;
 	struct clk *mdp_clk[MDSS_MAX_CLK];
@@ -405,6 +411,9 @@ struct mdss_data_type {
 	struct icc_path *icc_rot;
 	struct icc_path *icc_rt;
 	struct icc_path *icc_reg;
+	struct mdss_icc_vote icc_mdp0_vote;
+	struct mdss_icc_vote icc_mdp1_vote;
+	struct mdss_icc_vote icc_rot_vote;
 
 	u32 axi_port_cnt;
 	u32 nrt_axi_port_cnt;
