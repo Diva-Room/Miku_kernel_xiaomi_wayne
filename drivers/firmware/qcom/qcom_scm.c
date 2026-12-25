@@ -2400,7 +2400,7 @@ static int qcom_scm_qseecom_alloc_whitelists(void)
 
 	if (!qseecom_whitelists)
 		qseecom_whitelists = qcom_tzmem_alloc(__scm->mempool, sizeof(*qseecom_whitelists),
-						      GFP_KERNEL);
+						      GFP_KERNEL | GFP_DMA32);
 
 	return qseecom_whitelists ? 0 : -ENOMEM;
 }
