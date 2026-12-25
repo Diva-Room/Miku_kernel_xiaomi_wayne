@@ -313,7 +313,7 @@ static int tas2559_fs_put(struct snd_kcontrol *pKcontrol,
 
 	mutex_lock(&pTAS2559->codec_lock);
 
-	dev_info(pTAS2559->dev, "%s = %d\n", __func__, nFS);
+	dev_dbg(pTAS2559->dev, "%s = %d\n", __func__, nFS);
 	ret = tas2559_set_sampling_rate(pTAS2559, nFS);
 
 	mutex_unlock(&pTAS2559->codec_lock);
