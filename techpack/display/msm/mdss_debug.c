@@ -430,11 +430,13 @@ static bool mdss_debug_base_is_valid_range(u32 off, u32 cnt)
 	struct mdss_debug_data *mdd = mdata->debug_inf.debug_data;
 	struct range_dump_node *node;
 	struct mdss_debug_base *base;
+	bool has_ranges = false;
 
 	pr_debug("check offset=0x%x cnt=0x%x\n", off, cnt);
 
 	list_for_each_entry(base, &mdd->base_list, head) {
 		list_for_each_entry(node, &base->dump_list, head) {
+			has_ranges = true;
 			pr_debug("%s: start=0x%x end=0x%x\n", node->range_name,
 					node->offset.start, node->offset.end);
 
@@ -446,6 +448,9 @@ static bool mdss_debug_base_is_valid_range(u32 off, u32 cnt)
 			}
 		}
 	}
+
+	if (!has_ranges)
+		return true;
 
 	pr_err("invalid range requested\n");
 	return false;
@@ -752,7 +757,7 @@ static int parse_dt_xlog_dump_list(const u32 *arr, int count,
 {
 	struct range_dump_node *xlog_node;
 	u32 len;
-	int i, total_names, total_xin_ids, rc;
+	int i, total_names, total_xin_ids = 0, rc;
 	u32 *offsets = NULL;
 
 	/* Get the property with the name of the ranges */
