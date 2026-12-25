@@ -115,6 +115,15 @@ static struct clk_alpha_pll_postdiv mmpll1_out_even = {
 	},
 };
 
+static const struct alpha_pll_config mmpll3_config = {
+	.l = 0x37,
+	.alpha = 0x8556,
+	.config_ctl_val = 0x20485699,
+	.config_ctl_hi_val = 0x00002067,
+	.user_ctl_val = 0x1003,
+	.user_ctl_hi_val = 0x00004805,
+};
+
 static struct clk_alpha_pll mmpll3 = {
 	.offset = 0x0,
 	.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_FABIA],
@@ -141,6 +150,14 @@ static struct clk_alpha_pll_postdiv mmpll3_out_even = {
 		.num_parents = 1,
 		.ops = &clk_alpha_pll_postdiv_fabia_ops,
 	},
+};
+
+static const struct alpha_pll_config mmpll4_config = {
+	.l = 0x28,
+	.config_ctl_val = 0x20485699,
+	.config_ctl_hi_val = 0x00002067,
+	.user_ctl_val = 0x1000,
+	.user_ctl_hi_val = 0x00004805,
 };
 
 static struct clk_alpha_pll mmpll4 = {
@@ -171,6 +188,15 @@ static struct clk_alpha_pll_postdiv mmpll4_out_even = {
 	},
 };
 
+static const struct alpha_pll_config mmpll5_config = {
+	.l = 0x2a,
+	.alpha = 0xf800,
+	.config_ctl_val = 0x20485699,
+	.config_ctl_hi_val = 0x00002067,
+	.user_ctl_val = 0x1000,
+	.user_ctl_hi_val = 0x00004805,
+};
+
 static struct clk_alpha_pll mmpll5 = {
 	.offset = 0xa0,
 	.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_FABIA],
@@ -197,6 +223,15 @@ static struct clk_alpha_pll_postdiv mmpll5_out_even = {
 		.num_parents = 1,
 		.ops = &clk_alpha_pll_postdiv_fabia_ops,
 	},
+};
+
+static const struct alpha_pll_config mmpll6_config = {
+	.l = 0x2e,
+	.alpha = 0x4000,
+	.config_ctl_val = 0x20485699,
+	.config_ctl_hi_val = 0x00002067,
+	.user_ctl_val = 0x1003,
+	.user_ctl_hi_val = 0x00004805,
 };
 
 static struct clk_alpha_pll mmpll6 = {
@@ -227,6 +262,14 @@ static struct clk_alpha_pll_postdiv mmpll6_out_even = {
 	},
 };
 
+static const struct alpha_pll_config mmpll7_config = {
+	.l = 0x32,
+	.config_ctl_val = 0x20485699,
+	.config_ctl_hi_val = 0x00002067,
+	.user_ctl_val = 0x1000,
+	.user_ctl_hi_val = 0x00004805,
+};
+
 static struct clk_alpha_pll mmpll7 = {
 	.offset = 0x140,
 	.regs = clk_alpha_pll_regs[CLK_ALPHA_PLL_TYPE_FABIA],
@@ -253,6 +296,14 @@ static struct clk_alpha_pll_postdiv mmpll7_out_even = {
 		.num_parents = 1,
 		.ops = &clk_alpha_pll_postdiv_fabia_ops,
 	},
+};
+
+static const struct alpha_pll_config mmpll10_config = {
+	.l = 0x1e,
+	.config_ctl_val = 0x20485699,
+	.config_ctl_hi_val = 0x00002067,
+	.user_ctl_val = 0x1003,
+	.user_ctl_hi_val = 0x00004805,
 };
 
 static struct clk_alpha_pll mmpll10 = {
@@ -689,6 +740,7 @@ static const struct freq_tbl ftbl_dp_crypto_clk_src[] = {
 
 static struct clk_rcg2 dp_crypto_clk_src = {
 	.cmd_rcgr = 0x2220,
+	.mnd_width = 8,
 	.hid_width = 5,
 	.parent_map = mmss_xo_dp_map,
 	.freq_tbl = ftbl_dp_crypto_clk_src,
@@ -889,6 +941,7 @@ static const struct freq_tbl ftbl_mclk_clk_src[] = {
 
 static struct clk_rcg2 mclk0_clk_src = {
 	.cmd_rcgr = 0x3360,
+	.mnd_width = 8,
 	.hid_width = 5,
 	.parent_map = mmss_xo_mmpll4_mmpll7_mmpll10_gpll0_gpll0_div_map,
 	.freq_tbl = ftbl_mclk_clk_src,
@@ -902,6 +955,7 @@ static struct clk_rcg2 mclk0_clk_src = {
 
 static struct clk_rcg2 mclk1_clk_src = {
 	.cmd_rcgr = 0x3390,
+	.mnd_width = 8,
 	.hid_width = 5,
 	.parent_map = mmss_xo_mmpll4_mmpll7_mmpll10_gpll0_gpll0_div_map,
 	.freq_tbl = ftbl_mclk_clk_src,
@@ -915,6 +969,7 @@ static struct clk_rcg2 mclk1_clk_src = {
 
 static struct clk_rcg2 mclk2_clk_src = {
 	.cmd_rcgr = 0x33c0,
+	.mnd_width = 8,
 	.hid_width = 5,
 	.parent_map = mmss_xo_mmpll4_mmpll7_mmpll10_gpll0_gpll0_div_map,
 	.freq_tbl = ftbl_mclk_clk_src,
@@ -928,6 +983,7 @@ static struct clk_rcg2 mclk2_clk_src = {
 
 static struct clk_rcg2 mclk3_clk_src = {
 	.cmd_rcgr = 0x33f0,
+	.mnd_width = 8,
 	.hid_width = 5,
 	.parent_map = mmss_xo_mmpll4_mmpll7_mmpll10_gpll0_gpll0_div_map,
 	.freq_tbl = ftbl_mclk_clk_src,
@@ -1244,6 +1300,7 @@ static struct clk_branch video_maxi_clk = {
 
 static struct clk_branch video_subcore0_clk = {
 	.halt_reg = 0x1048,
+	.halt_check = BRANCH_HALT_SKIP,
 	.clkr = {
 		.enable_reg = 0x1048,
 		.enable_mask = BIT(0),
@@ -1259,6 +1316,7 @@ static struct clk_branch video_subcore0_clk = {
 
 static struct clk_branch video_subcore1_clk = {
 	.halt_reg = 0x104c,
+	.halt_check = BRANCH_HALT_SKIP,
 	.clkr = {
 		.enable_reg = 0x104c,
 		.enable_mask = BIT(0),
@@ -1284,7 +1342,7 @@ static struct clk_branch mdss_ahb_clk = {
 			.parent_hws = (const struct clk_hw *[]){ &ahb_clk_src.clkr.hw },
 			.num_parents = 1,
 			.ops = &clk_branch2_ops,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 		},
 	},
 };
@@ -1313,6 +1371,7 @@ static struct clk_branch mdss_axi_clk = {
 			.name = "mdss_axi_clk",
 			.parent_hws = (const struct clk_hw *[]){ &axi_clk_src.clkr.hw },
 			.num_parents = 1,
+			.flags = CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -1328,7 +1387,7 @@ static struct clk_branch mdss_pclk0_clk = {
 			.parent_hws = (const struct clk_hw *[]){ &pclk0_clk_src.clkr.hw },
 			.num_parents = 1,
 			.ops = &clk_branch2_ops,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 		},
 	},
 };
@@ -1343,7 +1402,7 @@ static struct clk_branch mdss_pclk1_clk = {
 			.parent_hws = (const struct clk_hw *[]){ &pclk1_clk_src.clkr.hw },
 			.num_parents = 1,
 			.ops = &clk_branch2_ops,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 		},
 	},
 };
@@ -1358,13 +1417,14 @@ static struct clk_branch mdss_mdp_clk = {
 			.parent_hws = (const struct clk_hw *[]){ &mdp_clk_src.clkr.hw },
 			.num_parents = 1,
 			.ops = &clk_branch2_ops,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 		},
 	},
 };
 
 static struct clk_branch mdss_mdp_lut_clk = {
 	.halt_reg = 0x2320,
+	.halt_check = BRANCH_HALT_DELAY,
 	.clkr = {
 		.enable_reg = 0x2320,
 		.enable_mask = BIT(0),
@@ -1433,7 +1493,7 @@ static struct clk_branch mdss_byte0_clk = {
 			.parent_hws = (const struct clk_hw *[]){ &byte0_clk_src.clkr.hw },
 			.num_parents = 1,
 			.ops = &clk_branch2_ops,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 		},
 	},
 };
@@ -1448,7 +1508,7 @@ static struct clk_branch mdss_byte1_clk = {
 			.parent_hws = (const struct clk_hw *[]){ &byte1_clk_src.clkr.hw },
 			.num_parents = 1,
 			.ops = &clk_branch2_ops,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 		},
 	},
 };
@@ -1463,7 +1523,7 @@ static struct clk_branch mdss_esc0_clk = {
 			.parent_hws = (const struct clk_hw *[]){ &esc0_clk_src.clkr.hw },
 			.num_parents = 1,
 			.ops = &clk_branch2_ops,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 		},
 	},
 };
@@ -1478,7 +1538,7 @@ static struct clk_branch mdss_esc1_clk = {
 			.parent_hws = (const struct clk_hw *[]){ &esc1_clk_src.clkr.hw },
 			.num_parents = 1,
 			.ops = &clk_branch2_ops,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 		},
 	},
 };
@@ -2491,7 +2551,7 @@ static struct clk_branch mnoc_ahb_clk = {
 			.parent_hws = (const struct clk_hw *[]){ &ahb_clk_src.clkr.hw },
 			.num_parents = 1,
 			.ops = &clk_branch2_ops,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 		},
 	},
 };
@@ -2509,7 +2569,7 @@ static struct clk_branch bimc_smmu_ahb_clk = {
 			.parent_hws = (const struct clk_hw *[]){ &ahb_clk_src.clkr.hw },
 			.num_parents = 1,
 			.ops = &clk_branch2_ops,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_ENABLE_HAND_OFF,
 		},
 	},
 };
@@ -2526,6 +2586,7 @@ static struct clk_branch bimc_smmu_axi_clk = {
 			.name = "bimc_smmu_axi_clk",
 			.parent_hws = (const struct clk_hw *[]){ &axi_clk_src.clkr.hw },
 			.num_parents = 1,
+			.flags = CLK_ENABLE_HAND_OFF,
 			.ops = &clk_branch2_ops,
 		},
 	},
@@ -2548,6 +2609,8 @@ static struct clk_branch mnoc_maxi_clk = {
 
 static struct clk_branch vmem_maxi_clk = {
 	.halt_reg = 0xf064,
+	.hwcg_reg = 0xf064,
+	.hwcg_bit = 1,
 	.clkr = {
 		.enable_reg = 0xf064,
 		.enable_mask = BIT(0),
@@ -2556,7 +2619,7 @@ static struct clk_branch vmem_maxi_clk = {
 			.parent_hws = (const struct clk_hw *[]){ &maxi_clk_src.clkr.hw },
 			.num_parents = 1,
 			.ops = &clk_branch2_ops,
-			.flags = CLK_SET_RATE_PARENT,
+			.flags = CLK_SET_RATE_PARENT | CLK_IGNORE_UNUSED,
 		},
 	},
 };
@@ -2588,26 +2651,22 @@ static struct gdsc video_top_gdsc = {
 
 static struct gdsc video_subcore0_gdsc = {
 	.gdscr = 0x1040,
-	.cxcs = (unsigned int []){ 0x1048 },
-	.cxc_count = 1,
 	.pd = {
 		.name = "video_subcore0",
 	},
 	.parent = &video_top_gdsc.pd,
 	.pwrsts = PWRSTS_OFF_ON,
-	.flags = HW_CTRL,
+	.flags = HW_CTRL_TRIGGER,
 };
 
 static struct gdsc video_subcore1_gdsc = {
 	.gdscr = 0x1044,
-	.cxcs = (unsigned int []){ 0x104c },
-	.cxc_count = 1,
 	.pd = {
 		.name = "video_subcore1",
 	},
 	.parent = &video_top_gdsc.pd,
 	.pwrsts = PWRSTS_OFF_ON,
-	.flags = HW_CTRL,
+	.flags = HW_CTRL_TRIGGER,
 };
 
 static struct gdsc mdss_gdsc = {
@@ -2904,6 +2963,20 @@ static const struct of_device_id mmcc_msm8998_match_table[] = {
 };
 MODULE_DEVICE_TABLE(of, mmcc_msm8998_match_table);
 
+static void mmcc_msm8998_configure_pll(struct clk_alpha_pll *pll,
+				       struct regmap *regmap,
+				       const struct alpha_pll_config *config)
+{
+	u32 mode = 0, opmode = 0;
+
+	regmap_read(regmap, pll->offset, &mode);
+	regmap_read(regmap, pll->offset + pll->regs[PLL_OFF_OPMODE], &opmode);
+	if ((mode & BIT(0)) && (opmode & BIT(0)))
+		return;
+
+	clk_fabia_pll_configure(pll, regmap, config);
+}
+
 static int mmcc_msm8998_probe(struct platform_device *pdev)
 {
 	struct regmap *regmap;
@@ -2911,6 +2984,13 @@ static int mmcc_msm8998_probe(struct platform_device *pdev)
 	regmap = qcom_cc_map(pdev, &mmcc_msm8998_desc);
 	if (IS_ERR(regmap))
 		return PTR_ERR(regmap);
+
+	mmcc_msm8998_configure_pll(&mmpll3, regmap, &mmpll3_config);
+	mmcc_msm8998_configure_pll(&mmpll4, regmap, &mmpll4_config);
+	mmcc_msm8998_configure_pll(&mmpll5, regmap, &mmpll5_config);
+	mmcc_msm8998_configure_pll(&mmpll6, regmap, &mmpll6_config);
+	mmcc_msm8998_configure_pll(&mmpll7, regmap, &mmpll7_config);
+	mmcc_msm8998_configure_pll(&mmpll10, regmap, &mmpll10_config);
 
 	return qcom_cc_really_probe(&pdev->dev, &mmcc_msm8998_desc, regmap);
 }
