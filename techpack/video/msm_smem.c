@@ -148,7 +148,7 @@ static int msm_dma_get_device_address(struct dma_buf *dbuf, unsigned long align,
 		 *		DMA_ATTR_IOMMU_USE_UPSTREAM_HINT;
 		 */
 
-		table = dma_buf_map_attachment(attach, DMA_BIDIRECTIONAL);
+		table = dma_buf_map_attachment_unlocked(attach, DMA_BIDIRECTIONAL);
 		if (IS_ERR_OR_NULL(table)) {
 			rc = PTR_ERR(table) ?: -ENOMEM;
 			dprintk(VIDC_ERR, "Failed to map table\n");
@@ -183,7 +183,7 @@ static int msm_dma_get_device_address(struct dma_buf *dbuf, unsigned long align,
 
 	return 0;
 mem_map_sg_failed:
-	dma_buf_unmap_attachment(attach, table, DMA_BIDIRECTIONAL);
+	dma_buf_unmap_attachment_unlocked(attach, table, DMA_BIDIRECTIONAL);
 mem_map_table_failed:
 	dma_buf_detach(dbuf, attach);
 mem_buf_size_mismatch:
@@ -211,7 +211,7 @@ static int msm_dma_put_device_address(u32 flags,
 	}
 
 	trace_msm_smem_buffer_iommu_op_start("UNMAP", 0, 0, 0, 0, 0);
-	dma_buf_unmap_attachment(mapping_info->attach,
+	dma_buf_unmap_attachment_unlocked(mapping_info->attach,
 		mapping_info->table, DMA_BIDIRECTIONAL);
 	dma_buf_detach(mapping_info->buf, mapping_info->attach);
 	trace_msm_smem_buffer_iommu_op_end("UNMAP", 0, 0, 0, 0, 0);
