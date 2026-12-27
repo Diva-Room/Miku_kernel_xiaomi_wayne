@@ -53,15 +53,24 @@
  #define LAB_CURRENT_LIMIT_OVERRIDE_EN	BIT(3)
  #define LABIBB_CURRENT_LIMIT_EN	BIT(7)
 
+#define REG_LABIBB_PS_CTL		0x50
+ #define LAB_PS_THRESH_MASK		GENMASK(1, 0)
+ #define LAB_PS_THRESH_70MA		0x2
+ #define LAB_PS_CTL_EN			BIT(7)
+ #define IBB_PS_CTL_EN			0x85
+
 #define REG_IBB_PWRUP_PWRDN_CTL_1	0x58
  #define IBB_CTL_1_DISCHARGE_EN		BIT(2)
 
 #define REG_LABIBB_SOFT_START_CTL	0x5f
+#define REG_IBB_NLIMIT_DAC		0x61
 #define REG_LABIBB_SEC_ACCESS		0xd0
  #define LABIBB_SEC_UNLOCK_CODE		0xa5
 
 #define LAB_ENABLE_CTL_MASK		BIT(7)
 #define IBB_ENABLE_CTL_MASK		(BIT(7) | BIT(6))
+
+#define LABIBB_IDLE_LOAD_UA		1000
 
 #define LABIBB_OFF_ON_DELAY		1000
 #define LAB_ENABLE_TIME			(LABIBB_OFF_ON_DELAY * 2)
@@ -91,6 +100,9 @@ struct labibb_regulator {
 	u8				type;
 	u8				dischg_sel;
 	u8				soft_start_sel;
+	unsigned int			saved_ps_ctl;
+	unsigned int			saved_nlimit_dac;
+	bool				idle_mode;
 	int				sc_irq;
 	int				sc_count;
 	int				ocp_irq;
@@ -672,9 +684,115 @@ static int qcom_labibb_of_parse_cb(struct device_node *np,
 	return 0;
 }
 
+static int qcom_labibb_set_idle_mode(struct labibb_regulator *vreg, bool idle)
+{
+	unsigned int ps_mask = LAB_PS_CTL_EN | LAB_PS_THRESH_MASK;
+	int ret;
+
+	if (vreg->idle_mode == idle)
+		return 0;
+
+	if (vreg->type == QCOM_LAB_TYPE) {
+		if (idle) {
+			ret = regmap_read(vreg->regmap,
+					  vreg->base + REG_LABIBB_PS_CTL,
+					  &vreg->saved_ps_ctl);
+			if (ret)
+				return ret;
+
+			ret = regmap_update_bits(vreg->regmap,
+						 vreg->base + REG_LABIBB_PS_CTL,
+						 ps_mask,
+						 LAB_PS_CTL_EN |
+						 LAB_PS_THRESH_70MA);
+			if (ret)
+				return ret;
+		} else {
+			ret = regmap_update_bits(vreg->regmap,
+						 vreg->base + REG_LABIBB_PS_CTL,
+						 ps_mask, vreg->saved_ps_ctl);
+			if (ret)
+				return ret;
+		}
+
+		vreg->idle_mode = idle;
+		return 0;
+	}
+
+	if (vreg->type == QCOM_IBB_TYPE) {
+		if (idle) {
+			ret = regmap_read(vreg->regmap,
+					  vreg->base + REG_LABIBB_PS_CTL,
+					  &vreg->saved_ps_ctl);
+			if (ret)
+				return ret;
+
+			ret = regmap_read(vreg->regmap,
+					  vreg->base + REG_IBB_NLIMIT_DAC,
+					  &vreg->saved_nlimit_dac);
+			if (ret)
+				return ret;
+
+			ret = regmap_write(vreg->regmap,
+					   vreg->base + REG_LABIBB_PS_CTL,
+					   IBB_PS_CTL_EN);
+			if (ret)
+				return ret;
+
+			ret = regmap_write(vreg->regmap,
+					   vreg->base + REG_IBB_NLIMIT_DAC, 0);
+			if (ret) {
+				if (regmap_write(vreg->regmap,
+						 vreg->base + REG_LABIBB_PS_CTL,
+						 vreg->saved_ps_ctl))
+					vreg->idle_mode = true;
+				return ret;
+			}
+		} else {
+			ret = regmap_write(vreg->regmap,
+					   vreg->base + REG_IBB_NLIMIT_DAC,
+					   vreg->saved_nlimit_dac);
+			if (ret)
+				return ret;
+
+			ret = regmap_write(vreg->regmap,
+					   vreg->base + REG_LABIBB_PS_CTL,
+					   vreg->saved_ps_ctl);
+			if (ret)
+				return ret;
+		}
+
+		vreg->idle_mode = idle;
+		return 0;
+	}
+
+	return -EINVAL;
+}
+
+static int qcom_labibb_set_load(struct regulator_dev *rdev, int load_uA)
+{
+	struct labibb_regulator *vreg = rdev_get_drvdata(rdev);
+	bool idle = load_uA > 0 && load_uA <= LABIBB_IDLE_LOAD_UA;
+
+	return qcom_labibb_set_idle_mode(vreg, idle);
+}
+
+static int qcom_labibb_disable(struct regulator_dev *rdev)
+{
+	struct labibb_regulator *vreg = rdev_get_drvdata(rdev);
+	int ret;
+
+	ret = qcom_labibb_set_idle_mode(vreg, false);
+	if (ret)
+		dev_err(vreg->dev, "Failed to exit %s idle mode: %d\n",
+			vreg->desc.name, ret);
+
+	return regulator_disable_regmap(rdev);
+}
+
 static const struct regulator_ops qcom_labibb_ops = {
 	.enable			= regulator_enable_regmap,
-	.disable		= regulator_disable_regmap,
+	.disable		= qcom_labibb_disable,
 	.is_enabled		= regulator_is_enabled_regmap,
 	.set_voltage_sel	= regulator_set_voltage_sel_regmap,
 	.get_voltage_sel	= regulator_get_voltage_sel_regmap,
@@ -684,6 +802,7 @@ static const struct regulator_ops qcom_labibb_ops = {
 	.set_pull_down		= regulator_set_pull_down_regmap,
 	.set_current_limit	= qcom_labibb_set_current_limit,
 	.get_current_limit	= qcom_labibb_get_current_limit,
+	.set_load		= qcom_labibb_set_load,
 	.set_soft_start		= qcom_labibb_set_soft_start,
 	.set_over_current_protection = qcom_labibb_set_ocp,
 };
