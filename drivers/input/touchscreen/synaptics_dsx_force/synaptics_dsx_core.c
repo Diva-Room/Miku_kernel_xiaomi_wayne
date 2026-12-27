@@ -4662,12 +4662,11 @@ static void synaptics_rmi4_reset_work(struct work_struct *work)
 }
 #endif
 
-static void synaptics_rmi4_sleep_enable(struct synaptics_rmi4_data *rmi4_data,
-		bool enable)
+static void synaptics_rmi4_set_device_ctrl(
+		struct synaptics_rmi4_data *rmi4_data, unsigned char mode)
 {
 	int retval;
 	unsigned char device_ctrl;
-	unsigned char no_sleep_setting = rmi4_data->no_sleep_setting;
 
 	retval = synaptics_rmi4_reg_read(rmi4_data,
 			rmi4_data->f01_ctrl_base_addr,
@@ -4680,11 +4679,7 @@ static void synaptics_rmi4_sleep_enable(struct synaptics_rmi4_data *rmi4_data,
 		return;
 	}
 
-	device_ctrl = device_ctrl & ~MASK_3BIT;
-	if (enable)
-		device_ctrl = device_ctrl | NO_SLEEP_OFF | SENSOR_SLEEP;
-	else
-		device_ctrl = device_ctrl | no_sleep_setting | NORMAL_OPERATION;
+	device_ctrl = (device_ctrl & ~MASK_3BIT) | mode;
 
 	retval = synaptics_rmi4_reg_write(rmi4_data,
 			rmi4_data->f01_ctrl_base_addr,
@@ -4697,9 +4692,20 @@ static void synaptics_rmi4_sleep_enable(struct synaptics_rmi4_data *rmi4_data,
 		return;
 	}
 
-	rmi4_data->sensor_sleep = enable;
+	rmi4_data->sensor_sleep = (mode & SENSOR_SLEEP) != 0;
+}
 
-	return;
+static void synaptics_rmi4_sleep_enable(struct synaptics_rmi4_data *rmi4_data,
+		bool enable)
+{
+	unsigned char mode;
+
+	if (enable)
+		mode = NO_SLEEP_OFF | SENSOR_SLEEP;
+	else
+		mode = rmi4_data->no_sleep_setting | NORMAL_OPERATION;
+
+	synaptics_rmi4_set_device_ctrl(rmi4_data, mode);
 }
 
 static void synaptics_rmi4_exp_fn_work(struct work_struct *work)
@@ -5680,6 +5686,8 @@ static int synaptics_rmi4_suspend(struct device *dev)
 		else {
 			if (rmi4_data->chip_is_tddi)
 				msleep(120);
+			synaptics_rmi4_set_device_ctrl(rmi4_data,
+					NO_SLEEP_OFF | NORMAL_OPERATION);
 			synaptics_rmi4_wakeup_gesture(rmi4_data, true);
 			if (rmi4_data->pwr_reg)
 				regulator_set_load(rmi4_data->pwr_reg,
@@ -5755,6 +5763,7 @@ static int synaptics_rmi4_resume(struct device *dev)
 		synaptics_secure_touch_stop(rmi4_data, 0);
 
 		if (rmi4_data->wakeup_en) {
+			synaptics_rmi4_sleep_enable(rmi4_data, false);
 			synaptics_rmi4_wakeup_gesture(rmi4_data, false);
 		} else {
 			rmi4_data->current_page = MASK_8BIT;
