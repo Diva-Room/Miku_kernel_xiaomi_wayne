@@ -2669,6 +2669,8 @@ static struct gdsc video_subcore1_gdsc = {
 	.flags = HW_CTRL_TRIGGER,
 };
 
+static struct gdsc bimc_smmu_gdsc;
+
 static struct gdsc mdss_gdsc = {
 	.gdscr = 0x2304,
 	.cxcs = (unsigned int []){ 0x2310, 0x2350, 0x231c, 0x2320 },
@@ -2676,6 +2678,7 @@ static struct gdsc mdss_gdsc = {
 	.pd = {
 		.name = "mdss",
 	},
+	.parent = &bimc_smmu_gdsc.pd,
 	.pwrsts = PWRSTS_OFF_ON,
 };
 
@@ -2727,7 +2730,7 @@ static struct gdsc bimc_smmu_gdsc = {
 		.name = "bimc_smmu",
 	},
 	.pwrsts = PWRSTS_OFF_ON,
-	.flags = VOTABLE | ALWAYS_ON,
+	.flags = VOTABLE,
 };
 
 static struct clk_regmap *mmcc_msm8998_clocks[] = {
