@@ -53,6 +53,22 @@
 	qcom,panel-supply-entries = <&dsi_panel_pwr_supply_lgd_td4322>;
 };
 
+&ibb {
+	regulator-allow-set-load;
+};
+
+&lab {
+	regulator-allow-set-load;
+};
+
+&vreg_l6a_1p8 {
+	regulator-allow-set-load;
+};
+
+&vreg_l14a_1p8 {
+	regulator-allow-set-load;
+};
+
 &blsp2_i2c4 {
 	status = "okay";
 
