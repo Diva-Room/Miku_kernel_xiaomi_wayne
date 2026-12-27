@@ -396,6 +396,8 @@ struct synaptics_rmi4_data {
 	bool external_afe_buttons;
 	bool fw_updating;
 	bool wakeup_en;
+	bool gesture_irq_wake;
+	bool pm_irq_disabled;
 	bool chip_is_tddi;
 	bool open_test_b7;
 	bool short_test_extend;
