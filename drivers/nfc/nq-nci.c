@@ -95,7 +95,7 @@ static int nfcc_reboot(struct notifier_block *notifier, unsigned long val,
 /*clock enable function*/
 static int nqx_clock_select(struct nqx_dev *nqx_dev);
 /*clock disable function*/
-static int nqx_clock_deselect(struct nqx_dev *nqx_dev);
+static void nqx_clock_deselect(struct nqx_dev *nqx_dev);
 static int nqx_standby_write(struct nqx_dev *nqx_dev,
 				const unsigned char *buf, size_t len);
 
@@ -853,11 +853,8 @@ static int nfc_ioctl_power_states(struct file *filp, unsigned long arg)
 			gpio_set_value(nqx_dev->en_gpio, 0);
 			usleep_range(10000, 10100);
 		}
-		if (nqx_dev->pdata->clk_pin_voting) {
-			r = nqx_clock_deselect(nqx_dev);
-			if (r < 0)
-				dev_err(&nqx_dev->client->dev, "unable to disable clock\n");
-		}
+		if (nqx_dev->pdata->clk_pin_voting)
+			nqx_clock_deselect(nqx_dev);
 		nqx_dev->nfc_ven_enabled = false;
 	} else if (arg == NFC_POWER_ON) {
 		nqx_enable_irq(nqx_dev);
@@ -1399,41 +1396,31 @@ static int nqx_clock_select(struct nqx_dev *nqx_dev)
 {
 	int r = 0;
 
-	nqx_dev->s_clk = clk_get(&nqx_dev->client->dev, "ref_clk");
+	if (!nqx_dev->s_clk)
+		return -ENODEV;
 
-	if (nqx_dev->s_clk == NULL)
-		goto err_clk;
-
-	if (!nqx_dev->clk_run)
+	if (!nqx_dev->clk_run) {
 		r = clk_prepare_enable(nqx_dev->s_clk);
+		if (r)
+			return r;
+		nqx_dev->clk_run = true;
+	}
 
-	if (r)
-		goto err_clk;
-
-	nqx_dev->clk_run = true;
-
-	return r;
-
-err_clk:
-	r = -1;
-	return r;
+	return 0;
 }
 
 /*
  * Routine to disable clocks
  */
-static int nqx_clock_deselect(struct nqx_dev *nqx_dev)
+static void nqx_clock_deselect(struct nqx_dev *nqx_dev)
 {
-	int r = -1;
+	if (!nqx_dev->s_clk)
+		return;
 
-	if (nqx_dev->s_clk != NULL) {
-		if (nqx_dev->clk_run) {
-			clk_disable_unprepare(nqx_dev->s_clk);
-			nqx_dev->clk_run = false;
-		}
-		return 0;
+	if (nqx_dev->clk_run) {
+		clk_disable_unprepare(nqx_dev->s_clk);
+		nqx_dev->clk_run = false;
 	}
-	return r;
 }
 
 static int nfc_parse_dt(struct device *dev, struct nqx_platform_data *pdata)
@@ -1559,6 +1546,17 @@ static int nqx_probe(struct i2c_client *client)
 			"failed to allocate memory for nqx_dev->kbuf\n");
 		r = -ENOMEM;
 		goto err_free_dev;
+	}
+
+	if (platform_data->clk_pin_voting) {
+		nqx_dev->s_clk = devm_clk_get(&client->dev, "ref_clk");
+		if (IS_ERR(nqx_dev->s_clk)) {
+			r = dev_err_probe(&client->dev, PTR_ERR(nqx_dev->s_clk),
+					  "%s: failed to get ref_clk\n",
+					  __func__);
+			nqx_dev->s_clk = NULL;
+			goto err_mem;
+		}
 	}
 
 	if (gpio_is_valid(platform_data->en_gpio)) {
@@ -1833,9 +1831,9 @@ err_free_data:
 	if (client->dev.of_node)
 		devm_kfree(&client->dev, platform_data);
 err_platform_data:
-	dev_err(&client->dev,
-	"%s: probing nqxx failed, check hardware\n",
-		 __func__);
+	if (r != -EPROBE_DEFER)
+		dev_err(&client->dev,
+			"%s: probing nqxx failed, check hardware\n", __func__);
 	return r;
 }
 
@@ -1855,6 +1853,8 @@ static void nqx_remove(struct i2c_client *client)
 	gpio_set_value(nqx_dev->en_gpio, 0);
 	// HW dependent delay before LDO goes into LPM mode
 	usleep_range(10000, 10100);
+	if (nqx_dev->pdata->clk_pin_voting)
+		nqx_clock_deselect(nqx_dev);
 	if (nqx_dev->reg) {
 		ret = nfc_ldo_unvote(nqx_dev);
 		regulator_put(nqx_dev->reg);
