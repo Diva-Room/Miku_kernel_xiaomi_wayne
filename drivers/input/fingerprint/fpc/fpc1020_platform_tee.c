@@ -898,6 +898,10 @@ static int fpc1020_probe(struct platform_device *pdev)
 	}
 #endif
 
+	fpc1020->fb_black = false;
+	fpc1020->wait_finger_down = false;
+	INIT_WORK(&fpc1020->work, notification_work);
+
 	rc = sysfs_create_group(&dev->kobj, &attribute_group);
 	if (rc) {
 		dev_err(dev, "could not create sysfs\n");
@@ -909,39 +913,38 @@ static int fpc1020_probe(struct platform_device *pdev)
 		(void)device_prepare(fpc1020, true);
 	}
 
-	if (!dev->parent || !dev->parent->parent) {
+	if (dev->parent && !strcmp(kobject_name(&dev->parent->kobj), "platform")) {
+		platform_dev = dev->parent;
+	} else if (dev->parent && dev->parent->parent &&
+		   !strcmp(kobject_name(&dev->parent->parent->kobj), "platform")) {
+		platform_dev = dev->parent->parent;
+	} else {
+		platform_dev = NULL;
 		dev_warn(dev, "Parent platform device not found\n");
-		goto exit;
 	}
 
-	platform_dev = dev->parent->parent;
-	if (strcmp(kobject_name(&platform_dev->kobj), "platform")) {
-		dev_warn(dev, "Parent platform device name not matched: %s\n",
-			 kobject_name(&platform_dev->kobj));
-		goto exit;
+	if (platform_dev) {
+		devices_node = kernfs_get_parent(platform_dev->kobj.sd);
+		soc_kobj = &dev->parent->kobj;
+		soc_node = soc_kobj->sd;
+		if (devices_node && soc_node) {
+			kernfs_get(soc_node);
+			soc_symlink = kernfs_create_link(devices_node, "soc",
+							 soc_node);
+			kernfs_put(soc_node);
+
+			if (IS_ERR(soc_symlink))
+				dev_warn(dev, "Unable to create soc symlink\n");
+		}
+		if (devices_node)
+			kernfs_put(devices_node);
 	}
 
-	devices_node = kernfs_get_parent(platform_dev->kobj.sd);
-	if (!devices_node)
-		goto exit;
-	soc_kobj = &dev->parent->kobj;
-	soc_node = soc_kobj->sd;
-	kernfs_get(soc_node);
-	soc_symlink = kernfs_create_link(devices_node, kobject_name(soc_kobj), soc_node);
-	kernfs_put(soc_node);
-	kernfs_put(devices_node);
-
-	if (IS_ERR(soc_symlink))
-		dev_warn(dev, "Unable to create soc symlink\n");
-
-	dev_info(dev, "%s: ok\n", __func__);
-	fpc1020->fb_black = false;
-	fpc1020->wait_finger_down = false;
-	INIT_WORK(&fpc1020->work, notification_work);
 #ifdef CONFIG_FB_MSM
 	fpc1020->fb_notifier = fpc_notif_block;
 	fb_register_client(&fpc1020->fb_notifier);
 #endif
+	dev_info(dev, "%s: ok\n", __func__);
 
 exit:
 	return rc;
@@ -957,8 +960,10 @@ static void fpc1020_remove(struct platform_device *pdev)
 {
 	struct fpc1020_data *fpc1020 = platform_get_drvdata(pdev);
 
-	if (!IS_ERR_OR_NULL(soc_symlink))
+	if (!IS_ERR_OR_NULL(soc_symlink)) {
 		kernfs_remove(soc_symlink);
+		soc_symlink = NULL;
+	}
 #ifdef CONFIG_FB_MSM
 	fb_unregister_client(&fpc1020->fb_notifier);
 #endif
